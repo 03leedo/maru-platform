@@ -1,0 +1,8 @@
+# 도메인과 traefik-acme.yaml이 있을 때 kustomization.yaml의 patches에 넣는다.
+# 이 주석이 있으면 Traefik이 이 주소를 HTTPS로만 받으므로, 도메인 없이 IP로 열 때는 넣지 않는다.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  annotations:
+    traefik.ingress.kubernetes.io/router.tls.certresolver: le

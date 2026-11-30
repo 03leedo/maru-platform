@@ -35,14 +35,14 @@ ROOT = Path(__file__).resolve().parents[1]
 from noticedelta import app_registry, budgets, flight  # noqa: E402
 from noticedelta.agent import build_gateway  # noqa: E402
 from noticedelta.blobstore import LocalBlobStore  # noqa: E402
-from noticedelta.config import load_env, open_db  # noqa: E402
+from noticedelta.config import load_env, open_db, snapshots_root  # noqa: E402
 from noticedelta.db.models import ChangeEvent, ItemVersion  # noqa: E402
 from noticedelta.drift import pending  # noqa: E402
 from noticedelta.events import new_ulid  # noqa: E402
 from noticedelta.jobs import counts, run_worker  # noqa: E402
 from noticedelta.llm import FileCassetteStore, Gateway, Mode, choose, make_provider  # noqa: E402
 from noticedelta.llm.extract import LLMExtractor, spec_for  # noqa: E402
-from noticedelta.parsing import DockerParser  # noqa: E402
+from noticedelta.parsing import parser_from_env  # noqa: E402
 from noticedelta.pipeline import (  # noqa: E402
     IMPACT,
     LOAD,
@@ -80,7 +80,7 @@ def _recent_corrected(session, n: int) -> list[str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default=str(ROOT / "data" / "snapshots"))
+    ap.add_argument("--root", default=str(snapshots_root()))
     ap.add_argument("--max-jobs", type=int, default=None)
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--backfill", action="store_true", help="변경 기록이 없는 버전을 모두 등록")
@@ -115,7 +115,7 @@ def main() -> None:
     if args.status:
         return
 
-    parser = DockerParser()
+    parser = parser_from_env()  # NOTICEDELTA_PARSER_URL이 있으면 파서 서비스(k3s)
     ctx = Context(root=root, store=LocalBlobStore(root / "blobs"), parser=parser)
     ctx.vault = load_cipher(ROOT / "data" / "vault.key")  # 판정 값은 금고에서(동의 안에서)
     budget = gateway = usage_trace = None
@@ -211,7 +211,9 @@ def main() -> None:
     todo = handlers(ctx)
     if not parser.available():
         # 파서 없이 파싱 작업을 꺼내면 재시도 횟수만 쓰고 실패로 굳는다. 적재만 하고 나머지는 둔다.
-        print("파서(Docker)를 쓸 수 없어 적재만 합니다. 파싱·비교는 다음 실행에서 이어집니다")
+        print(
+            "파서(Docker 또는 파서 서비스)를 쓸 수 없어 적재만 합니다. 파싱·비교는 다음 실행에서 이어집니다"
+        )
         todo = {LOAD: todo[LOAD]}
     worker_id = f"{socket.gethostname()}:{os.getpid()}"
     rest = {k: h for k, h in todo.items() if k != IMPACT}

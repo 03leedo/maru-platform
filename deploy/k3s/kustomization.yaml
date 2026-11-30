@@ -1,0 +1,33 @@
+# NoticeDelta on k3s (docs/deploy-k3s.md). 렌더: kubectl kustomize deploy/k3s  적용: kubectl apply -k deploy/k3s
+# 비밀값(noticedelta-env, noticedelta-vault)은 여기 없다. docs/deploy-k3s.md "비밀값"대로 따로 만든다.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: noticedelta
+resources:
+  - namespace.yaml
+  - storage.yaml
+  - postgres.yaml
+  - parser.yaml
+  - web.yaml
+  - migrate.yaml
+  - collector.yaml
+  - worker.yaml
+  - backup.yaml
+  - networkpolicy.yaml
+images:
+  # 빌드마다 git 커밋으로 태그를 붙이고 여기 newTag를 그 값으로 바꾼다(docs/deploy-k3s.md "새 판 배포").
+  # latest로 두면 명세가 바뀌지 않아 새 이미지를 넣어도 web·parser가 다시 뜨지 않는다.
+  - name: noticedelta-app
+    newTag: latest
+  - name: noticedelta-parser
+    newTag: latest
+# 도메인과 traefik-acme.yaml이 있을 때만 HTTPS 인증서를 붙인다(없으면 HTTP 80으로 연다)
+# patches:
+#   - path: tls-patch.yaml
+configMapGenerator:
+  - name: noticedelta-config
+    literals:
+      - NOTICEDELTA_SNAPSHOTS=/app/data/snapshots
+      - NOTICEDELTA_PARSER_URL=http://parser:8080
+      - PYTHONDONTWRITEBYTECODE=1
+      - TZ=Asia/Seoul

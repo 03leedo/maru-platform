@@ -8,3 +8,10 @@ __pycache__/
 dist/
 *.egg-info/
 data/
+# Terraform: 상태 파일과 변수 파일에는 주소·비밀값이 들어갈 수 있다
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+kubeconfig*

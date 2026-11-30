@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: noticedelta
+  labels:
+    # 파드 보안 기준: 기본은 baseline 강제, restricted는 경고만(파서·앱은 restricted를 맞춘다)
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted

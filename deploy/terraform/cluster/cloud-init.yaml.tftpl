@@ -1,0 +1,14 @@
+#cloud-config
+# VM이 처음 켜질 때 k3s를 설치한다. Terraform 없이 VM을 손으로 받았다면 이 내용을 그대로 cloud-init에
+# 넣거나, 아래 runcmd를 SSH로 한 번 돌리면 된다.
+package_update: true
+packages: [curl]
+write_files:
+  - path: /etc/rancher/k3s/config.yaml
+    permissions: "0600"
+    content: |
+      write-kubeconfig-mode: "0600"
+      # 쿠버네티스 Secret을 디스크에 암호화해 둔다
+      secrets-encryption: true
+runcmd:
+  - curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION='${k3s_version}' sh -s - server

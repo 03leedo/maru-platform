@@ -59,7 +59,7 @@ from noticedelta.jobs import Deferred, Handler, PermanentError, TransientError, 
 from noticedelta.llm.gateway import BudgetExceeded
 from noticedelta.names import ALERT_LABELS
 from noticedelta.notify import Channel, InboxChannel, deliver, note, prepare
-from noticedelta.parsing import Parser, ParserUnavailable
+from noticedelta.parsing import Parser, ParserBusy, ParserUnavailable
 from noticedelta.programs import LoadSummary, load_run, source_meta
 from noticedelta.sources import CATALOG
 from noticedelta.user_sources import sheets as _user_sheets
@@ -308,6 +308,9 @@ def handle_parse(ctx: Context) -> Handler:
                     parser=flight.RecordingParser(ctx.parser),
                     store=ctx.store,
                 )
+        except ParserBusy as e:
+            # 파서 서비스가 바쁘다(k3s): 고장이 아니므로 시도 횟수를 쓰지 않고 잠시 뒤에 다시
+            raise Deferred("파서가 바쁨", delay=timedelta(minutes=2)) from e
         except ParserUnavailable as e:
             raise TransientError("파서 컨테이너를 쓸 수 없음") from e
         env = emit(

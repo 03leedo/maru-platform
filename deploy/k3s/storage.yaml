@@ -1,0 +1,25 @@
+# 앱의 data 폴더(/app/data = 저장소의 data/). VM과 같은 자리라 코드가 그대로 쓴다:
+#   snapshots/(수집 실행 + 내용 해시 키 원문), cassettes/(LLM 녹화본), outbox/(개발용 메일)
+# 노드 하나라 local-path(RWO)로 수집·워커·웹이 함께 붙는다. 노드를 늘릴 때는 원문을 S3 저장소
+# (S3BlobStore, SeaweedFS·R2)로 옮긴다. 금고 열쇠(vault.key)는 Secret을 이 위에 겹쳐 붙인다.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: appdata
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 40Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backups
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi

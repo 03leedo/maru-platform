@@ -1,0 +1,54 @@
+# 6시간마다 수집(snapshot.py)하고 적재 작업만 큐에 넣는다(worker.py --max-jobs 0).
+# 처리는 worker.yaml의 ScaledJob이 큐를 보고 띄운 워커가 한다. VM의 noticedelta-collect.timer와 같다.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: collector
+spec:
+  schedule: "10 */6 * * *"
+  timeZone: Asia/Seoul
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 7200
+      template:
+        metadata:
+          labels: {app: collector, db-client: "true"}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            fsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: collector
+              image: noticedelta-app
+              imagePullPolicy: IfNotPresent
+              # 수집이 일부 실패해도(;) 이미 받은 것은 큐에 넣는다
+              command: [sh, -c, "python scripts/snapshot.py; python scripts/worker.py --max-jobs 0"]
+              envFrom:
+                - secretRef: {name: noticedelta-env}
+                - configMapRef: {name: noticedelta-config}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 1Gi}
+              volumeMounts:
+                - {name: appdata, mountPath: /app/data}
+                - {name: vault, mountPath: /app/data/vault.key, subPath: vault.key, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: appdata
+              persistentVolumeClaim: {claimName: appdata}
+            - name: vault
+              secret: {secretName: noticedelta-vault}
+            - name: tmp
+              emptyDir: {}

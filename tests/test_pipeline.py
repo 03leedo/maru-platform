@@ -134,6 +134,25 @@ def test_parser_outage_is_retried_later(env):
     assert env.jobs() == {"done": 3}  # 적재·파싱·비교, 파싱은 재시도 뒤 성공
 
 
+def test_busy_parser_service_defers_without_spending_attempts(env):
+    """k3s의 파서 서비스가 바쁘면(503) 고장이 아니므로 시도 횟수를 쓰지 않고 미룬다."""
+    from noticedelta.parsing import ParserBusy
+
+    class Busy:
+        def parse(self, data, mime):
+            raise ParserBusy("busy")
+
+    env.collect("2026-11-07", pdf(RULES, DOCS))
+    for _ in range(5):  # 시도 상한(3)보다 많이 바빠도 dead가 되지 않는다
+        env.work(parser=Busy())
+        env.clock.t += timedelta(minutes=3)
+    with env.factory() as s:
+        job = s.scalars(sa.select(models.Job).where(models.Job.kind == "parse")).one()
+        assert job.status != "dead" and job.attempts == 0
+    env.work(parser=ByContent())
+    assert env.count(models.ChangeEvent) == 1
+
+
 def test_late_attachment_is_filled_and_compared(env):
     """첫 수집에서 첨부 받기가 실패했다. 다음 수집에서 받으면 같은 버전을 다시 파싱해 기록한다."""
     env.collect("2026-11-07", None)  # 503

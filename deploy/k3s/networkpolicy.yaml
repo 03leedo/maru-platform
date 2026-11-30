@@ -1,0 +1,48 @@
+# k3s는 NetworkPolicy를 기본으로 지킨다(kube-router). 막는 것부터 정하고 필요한 길만 연다.
+# 1) 파서: 워커에게서 오는 요청만 받고, 밖으로는 아무 데도 못 나간다(악성 첨부가 있어도 새지 않게)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: parser-isolated
+spec:
+  podSelector:
+    matchLabels: {app: parser}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {parser-client: "true"}
+      ports: [{port: 8080}]
+  egress: []
+---
+# 2) DB: 앱 파드(db-client)와 KEDA(큐 길이 조회)만 붙는다
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-clients
+spec:
+  podSelector:
+    matchLabels: {app: postgres}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {db-client: "true"}
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: keda}
+      ports: [{port: 5432}]
+---
+# 3) 웹: Traefik(kube-system)에서 오는 요청만
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-from-ingress
+spec:
+  podSelector:
+    matchLabels: {app: web}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports: [{port: 8000}]
