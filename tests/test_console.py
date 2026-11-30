@@ -327,3 +327,46 @@ def test_draft_only_app_detail_shows_latest_definition(web):
     register_draft_only(web.factory, web.owner_id, "draft-only")
     page = web.client.get(f"/p/{web.token}/apps/draft-only").text
     assert "아직 켜지 않음" in page and "pblancNm" in page and 'id="budget"' in page
+
+
+def add_drift(factory, source, key, *, changed=32, compared=40):
+    with factory() as s:
+        s.add(models.SourceDrift(source=source, key=key, kind="changed", status="held",
+                                 first_run="20261130T060000", last_run="20261130T060000", runs=1,
+                                 changed=changed, compared=compared, samples=[]))  # fmt: skip
+        s.commit()
+
+
+def request_enable(web, app_id, version):
+    from noticedelta.agent import build_gateway
+
+    gate = build_gateway(web.factory)
+    with web.factory() as s:
+        sid = gate.open_session(s, app_id=APP.id, agent="builder", person_id=web.owner_id,
+                                now=T0).id  # fmt: skip
+        s.commit()
+    with web.factory() as s:
+        return gate.call(s, sid, "enable_app", {"app_id": app_id, "version": version}, now=T0)[
+            "action"
+        ]
+
+
+def test_sources_page_lists_platform_sources_read_by_my_apps(web):
+    add_drift(web.factory, "kstartup", "biz_trgt_age", changed=32, compared=40)
+    page = web.client.get(f"/p/{web.token}/sources").text
+    assert CATALOG["bizinfo"].title in page and CATALOG["kstartup"].title in page
+    assert "my-watch" in page and "pblancNm" in page
+    assert "biz_trgt_age" in page and "40개 중 32개" in page
+    assert "내가 등록한 출처가 없습니다" in page
+    other = web.client.get(f"/p/{web.other}/sources").text  # 앱이 없으면 플랫폼 출처도 없다
+    assert CATALOG["bizinfo"].title not in other
+
+
+def test_approvals_moved_into_console_and_show_kst(web):
+    held = request_enable(web, "my-watch", 2)
+    assert held["status"] == "held"
+    page = web.client.get(f"/p/{web.token}/approvals").text
+    assert 'class="console' in page and "승인" in page and "거절" in page
+    assert kst(held["decide_by"]) in page and "(UTC)" not in page
+    home = web.client.get(f"/p/{web.token}/console").text
+    assert "승인 기다림" in home and "판 2를 켜려 합니다" in home  # 2는 '를'

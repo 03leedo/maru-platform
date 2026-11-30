@@ -128,6 +128,15 @@ pre code { background: none; padding: 0; }
 .bar i { display: block; height: 100%; background: var(--ink); }
 .bar.hot i { background: var(--fix); }
 
+/* 출처·승인함 */
+td p { margin: 0 0 8px; }
+td p:last-child { margin-bottom: 0; }
+p.held code { color: var(--fix); }
+td.pre { white-space: pre-wrap; }
+.upload, .decide { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 12px 0; }
+.app-head h3 { margin: 0; }
+p.empty { padding: 18px 0 4px; margin: 0; }
+
 @media (max-width: 860px) {
   .console { grid-template-columns: minmax(0, 1fr); }
   nav.side {

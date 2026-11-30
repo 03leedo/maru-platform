@@ -378,10 +378,10 @@ def create_app(
                 .order_by(ToolActionRow.requested_at.desc())
                 .limit(20)
             ).all()
-            ctx = {**common, "token": token, "cards": cards, "sessions": sessions, "done": done}
-            ctx["FLAG_NAMES"] = FLAG_NAMES
-            ctx["STATUS_NAMES"] = ACTION_STATUS_NAMES
-            return templates.TemplateResponse(request, "approvals.html", ctx)
+            ctx = console_ctx(s, token, person_id)
+            ctx |= {"nav": "approvals", "cards": cards, "sessions": sessions, "done": done,
+                    "FLAG_NAMES": FLAG_NAMES, "STATUS_NAMES": ACTION_STATUS_NAMES}  # fmt: skip
+            return templates.TemplateResponse(request, "console/approvals.html", ctx)
 
     @app.post("/p/{token}/approvals/{action_id}")
     async def decide(request: Request, token: str, action_id: str):
@@ -519,19 +519,23 @@ def create_app(
     def sources_page(request: Request, token: str):
         with session_factory() as s:
             person_id = load(s, token).person_id
+            ctx = console_ctx(s, token, person_id)
             rows = []
             for sid, sheet in user_sources.sheets(s, owner=person_id).items():
                 kind = sheet.connector.kind
                 drops = user_sources.drops(s, sid, limit=10) if kind == "file_drop" else []
+                readers = [{"app_id": v.id, "title": v.latest.title, "read": list(u.read)}
+                           for v in ctx["apps"] for u in v.latest.sources if u.id == sid]  # fmt: skip
                 rows.append({"id": sid, "title": sheet.title, "kind": kind, "item": sheet.item,
-                             "drops": drops})  # fmt: skip
-            ctx = {
-                **common,
-                "token": token,
+                             "drops": drops, "readers": readers})  # fmt: skip
+            ctx |= {
+                "nav": "sources",
+                "platform": calc.platform_sources(ctx["apps"], CATALOG, drift.pending(s)),
                 "sources": rows,
                 "max_mb": file_drop.MAX_BYTES // 10**6,
+                "DRIFT_KINDS": calc.DRIFT_KINDS,
             }
-            return templates.TemplateResponse(request, "sources.html", ctx)
+            return templates.TemplateResponse(request, "console/sources.html", ctx)
 
     @app.post("/p/{token}/sources/{source_id}/drop")
     async def drop_upload(request: Request, token: str, source_id: str):
