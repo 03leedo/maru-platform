@@ -23,3 +23,16 @@ def test_open_db_migrates_to_head(tmp_path):
     assert migrate.current(engine) == migrate.head()
     with factory() as s:
         assert s.execute(sa.text("SELECT count(*) FROM item")).scalar() == 0
+
+
+def test_snapshots_root_resolves_relative_paths_against_the_repo(monkeypatch, tmp_path):
+    """상대 경로는 실행한 폴더가 아니라 저장소 폴더 기준이다(어디서 돌려도 같은 원문을 본다)."""
+    from noticedelta.config import ROOT, snapshots_root
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NOTICEDELTA_SNAPSHOTS", "data/snapshots")
+    assert snapshots_root() == ROOT / "data" / "snapshots"
+    monkeypatch.setenv("NOTICEDELTA_SNAPSHOTS", str(tmp_path / "x"))
+    assert snapshots_root() == tmp_path / "x"
+    monkeypatch.delenv("NOTICEDELTA_SNAPSHOTS")
+    assert snapshots_root() == ROOT / "data" / "snapshots"

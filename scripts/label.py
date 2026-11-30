@@ -9,7 +9,7 @@
     uv run python scripts/label.py --check-against claude   # Claude가 단 라벨의 30%를 사람이 다시 달아 비교
 
 
-DB는 .env의 DATABASE_URL(기본 sqlite:///data/dev.db), 첨부 원본은 data/snapshots/blobs.
+DB는 .env의 DATABASE_URL(기본 sqlite:///data/dev.db), 첨부 원본은 NOTICEDELTA_SNAPSHOTS(기본 data/snapshots)/blobs.
 지침: docs/labeling.md. 엔진 결과를 보기 전에 라벨한다.
 """
 
@@ -28,6 +28,7 @@ from noticedelta.labeling.store import check_sample, load_focus  # noqa: E402
 
 
 def main() -> None:
+    load_env()  # 인자 기본값(원문 폴더 등)이 .env를 따르도록 먼저 읽는다
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=str(snapshots_root()))
     ap.add_argument("--labeler", default="me", help="두 번째 사람이 라벨할 때 다른 이름")
@@ -39,7 +40,6 @@ def main() -> None:
         help="이 라벨러가 단 정정의 30%%를 뽑아 먼저 보이고, 일치도 화면에서 비교한다 (예: claude)",
     )
     args = ap.parse_args()
-    load_env()
     engine, factory = open_db()
     focus = load_focus(args.focus)
     if args.check_against:

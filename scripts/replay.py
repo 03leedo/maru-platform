@@ -34,6 +34,7 @@ from noticedelta.replay import (  # noqa: E402
 
 
 def main() -> None:
+    load_env()  # 인자 기본값(원문 폴더 등)이 .env를 따르도록 먼저 읽는다
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=str(snapshots_root()))
     ap.add_argument("--upto", help="이 실행까지(이름, 예: 20261117T103910)")
@@ -43,7 +44,6 @@ def main() -> None:
     ap.add_argument("--save", type=Path, help="이번 재생을 기준선으로 남긴다")
     ap.add_argument("--against", type=Path, help="기준선과 비교한다(플랫폼 회귀 시험)")
     args = ap.parse_args()
-    load_env()
     # 원래 DB는 읽기만 한다. open_db()는 최신 스키마로 올리므로 쓰지 않는다
     # (아직 머지하지 않은 브랜치에서 돌리면 운영 DB의 스키마가 바뀐다).
     factory = sessionmaker(make_engine(database_url()))

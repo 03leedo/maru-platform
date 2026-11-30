@@ -19,10 +19,10 @@ from noticedelta.programs import load_snapshots  # noqa: E402
 
 
 def main() -> None:
+    load_env()  # 인자 기본값(원문 폴더 등)이 .env를 따르도록 먼저 읽는다
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=str(snapshots_root()))
     args = ap.parse_args()
-    load_env()
     engine, _ = open_db()
     root = Path(args.root)
     with Session(engine) as session:

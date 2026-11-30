@@ -12,11 +12,9 @@ import argparse
 import json
 import os
 from datetime import UTC, datetime, timedelta, timezone
-from pathlib import Path
 
 from sqlalchemy.orm import sessionmaker
 
-ROOT = Path(__file__).resolve().parents[1]
 from noticedelta import app_registry  # noqa: E402
 from noticedelta.app_status import app_status, describe  # noqa: E402
 from noticedelta.config import database_url, load_env, snapshots_root  # noqa: E402

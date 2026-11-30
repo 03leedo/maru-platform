@@ -11,11 +11,9 @@ from __future__ import annotations
 import argparse
 import json
 from datetime import timedelta
-from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-ROOT = Path(__file__).resolve().parents[1]
 from noticedelta.config import load_env, open_db, snapshots_root  # noqa: E402
 from noticedelta.metrics import collect  # noqa: E402
 

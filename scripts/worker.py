@@ -79,6 +79,7 @@ def _recent_corrected(session, n: int) -> list[str]:
 
 
 def main() -> None:
+    load_env()  # 인자 기본값(원문 폴더 등)이 .env를 따르도록 먼저 읽는다
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=str(snapshots_root()))
     ap.add_argument("--max-jobs", type=int, default=None)
@@ -96,7 +97,6 @@ def main() -> None:
         "--extract-items", type=int, default=0, help="최근 정정된 사업 n개를 첫 판부터 추출"
     )
     args = ap.parse_args()
-    load_env()
     engine, factory = open_db()
     root = Path(args.root)
 
