@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 import secrets
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -53,6 +53,8 @@ from noticedelta.sources import file_drop
 from noticedelta.sources.base import SourceError
 from noticedelta.tool_gateway import ToolGateway
 from noticedelta.web import consent
+from noticedelta.web.console import changed_paths, kst_today
+from noticedelta.web.console import full as _full
 from noticedelta.web.history_views import alert_evidence, program_detail
 from noticedelta.web.ics import calendar
 from noticedelta.web.views import GROUP_NAMES, GROUPS, OUTCOME_NAMES, humanize, my_programs
@@ -70,30 +72,6 @@ ACTION_STATUS_NAMES = {
     "undoing": "되돌리는 중",
     "undone": "되돌림",
 }
-
-
-def _kst_today(at: datetime) -> datetime:
-    kst = timezone(timedelta(hours=9))
-    return at.astimezone(kst).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
-
-
-def changed_paths(a: Any, b: Any, path: str = "") -> list[tuple[str, Any, Any]]:
-    """두 정의에서 값이 다른 자리(점으로 이은 경로, 앞 값, 뒤 값). 판 사이에 무엇을 고쳤는지 보인다.
-    판 번호(최상위 version)는 빼고 본다."""
-    out: list[tuple[str, Any, Any]] = []
-    if isinstance(a, dict) and isinstance(b, dict):
-        for k in sorted(set(a) | set(b)):
-            if k == "version" and not path:
-                continue
-            out += changed_paths(a.get(k), b.get(k), f"{path}.{k}" if path else k)
-    elif a != b:
-        out.append((path, a, b))
-    return out
-
-
-def _full(body: dict) -> dict:
-    """저장된 정의(기본값 칸이 빠져 있다)에 기본값을 채운다. 기본값으로 되돌린 칸이 지운 것처럼 보이지 않게."""
-    return AppDefinition.model_validate(body).model_dump(mode="json", by_alias=True)
 
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -563,7 +541,7 @@ def create_app(
                     at = now()
                     status = describe(app_status(
                         s, current, root=snapshots_root(), since=at - timedelta(days=7),
-                        now=at, primary=consent.APP.id, daily=daily, today=_kst_today(at),
+                        now=at, primary=consent.APP.id, daily=daily, today=kst_today(at),
                     ))  # fmt: skip
                 rows.append({"id": app_id, "current": current, "versions": vs, "status": status})
             ctx = {**common, "token": token, "apps": rows}

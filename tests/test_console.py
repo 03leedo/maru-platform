@@ -1,0 +1,191 @@
+"""플랫폼 콘솔: 주의할 일, 예산, 정의, 플랫폼 출처 (docs/superpowers/specs/2026-11-30-platform-console-design.md)."""
+
+from __future__ import annotations
+
+import copy
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+from noticedelta.db import models
+from noticedelta.grants import APP
+from noticedelta.sources import CATALOG
+from noticedelta.web.console import (
+    AppView,
+    attention,
+    budget_view,
+    definition_view,
+    kst,
+    platform_sources,
+)
+
+T0 = datetime(2026, 12, 1, 0, tzinfo=UTC)
+
+
+def body(app_id, version, *, title="(가상) 지킴이", alert_fields=("deadline",)):
+    data = APP.model_dump(mode="json", by_alias=True, exclude_none=True)
+    data.update(id=app_id, version=version, title=title, owner="person:x")
+    data["alerts"]["rules"] = [{"on": "field_changed", "fields": list(alert_fields)}]
+    return data
+
+
+def row(app_id, version, **kw):
+    return models.AppDefinitionRow(
+        app_id=app_id, version=version, body=body(app_id, version, **kw), content_hash="x",
+        created_at=T0, enabled_at=T0 if version <= 2 else None,
+    )  # fmt: skip
+
+
+def view(app_id, status, *, title="(가상) 지킴이", requested=("deadline",)):
+    from noticedelta.appspec import AppDefinition
+
+    versions = [row(app_id, 1, title=title), row(app_id, 2, title=title),
+                row(app_id, 3, title=title, alert_fields=requested)]  # fmt: skip
+    current = AppDefinition.model_validate(versions[1].body)
+    lines = [] if status is None else ["(상태 문장)"]
+    return AppView(app_id, current if status is not None else None, current, versions, status,
+                   lines)  # fmt: skip
+
+
+def st(*, held=0, today=0, daily=20_000, failed=None, gap=6.0, fields=None, collect=True,
+       runs=28, shared_today=None, shared_daily=None):  # fmt: skip
+    failed = failed or {}
+    sources = ("bizinfo", "kstartup")
+    return {
+        "app": "w@2",
+        "since": "2026-11-24T00:00",
+        "collect": {
+            "runs": runs,
+            "longest_gap_hours": gap,
+            "sources": {s: {"runs": runs, "failed": failed.get(s, 0)} for s in sources},
+        }
+        if collect
+        else None,
+        "drift_held": [],
+        "attachments": {},
+        "fields": fields or {},
+        "alerts": {"held": held, "sent": 3},
+        "budget": {
+            "daily": daily,
+            "today": today,
+            "period": today * 3,
+            "all_daily": 200_000,
+            "all_today": today,
+            "shared_daily": shared_daily,
+            "shared_today": shared_today,
+        },  # fmt: skip
+    }
+
+
+def card(tool, status, *, what="앱을 켠다", **arguments):
+    return {"id": f"c-{tool}", "tool": tool, "status": status, "what": what,
+            "arguments": arguments, "decide_by": "2026-12-01T09:00:00+00:00",
+            "commit_after": "2026-12-01T03:40:00+00:00" if status == "approved" else None}  # fmt: skip
+
+
+def drift(source, key, *, kind="changed", changed=32, compared=40):
+    return SimpleNamespace(source=source, key=key, kind=kind, changed=changed, compared=compared)
+
+
+def kinds(status):
+    return [i.kind for i in attention([view("watch", status=status)], [], [], now=T0)]
+
+
+def test_attention_orders_kinds_and_reads_each_condition():
+    items = attention([view("watch", status=st(held=1, today=16_000, daily=20_000,
+                                            failed={"bizinfo": 1}, gap=13.0,
+                                            fields={"ok": 6, "needs_review": 4}))],
+                      [card("enable_app", "held", app_id="watch", version=3),
+                       card("send_inquiry", "approved", what="문의 메일을 보낸다")],
+                      [drift("kstartup", "biz_trgt_age", changed=32, compared=40)], now=T0)  # fmt: skip
+    assert [i.kind for i in items] == ["approval", "outgoing", "held_alerts", "drift",
+                                       "collect", "collect", "budget", "review"]  # fmt: skip
+    assert "「(가상) 지킴이」 판 3을 켜려 합니다" in items[0].text and items[0].href == "approvals"
+    assert "12월 1일 18:00까지 승인하지 않으면 버립니다" in items[0].detail
+    assert "문의 메일을 보낸다" in items[1].text  # enable_app이 아닌 카드는 what으로
+    assert "12월 1일 12:40에 나갑니다" in items[1].detail
+    assert items[2].href == "apps/watch#status" and items[2].app_id == "watch"
+    assert "40개 중 32개" in items[3].text and items[3].href == "sources"
+    assert CATALOG["kstartup"].title in items[3].text
+    assert "bizinfo 1번" in items[4].text and "13.0시간" in items[5].text
+    assert items[6].href == "apps/watch#budget" and "16,000 / 20,000" in items[6].text
+    assert "10개 중 4개" in items[7].text
+
+
+def test_attention_thresholds():
+    assert not kinds(st(today=15_999, daily=20_000))  # 79.995%: 없음
+    assert kinds(st(today=16_000, daily=20_000)) == ["budget"]  # 80%
+    assert not kinds(st(gap=12.0)) and kinds(st(gap=12.1)) == ["collect"]
+    assert not kinds(st(fields={"ok": 7, "needs_review": 3}))  # 30%: 없음
+    assert kinds(st(fields={"ok": 6, "needs_review": 4})) == ["review"]
+    assert kinds(st(shared_today=48_000, shared_daily=60_000)) == ["budget"]  # 공동 몫 80%
+    assert kinds(st(runs=0)) == ["collect"]
+
+
+def test_attention_is_empty_without_problems_and_without_snapshots():
+    assert attention([view("watch", status=st())], [], [], now=T0) == []
+    assert attention([view("watch", status=st(collect=False))], [], [], now=T0) == []
+    assert attention([view("watch", status=None)], [], [], now=T0) == []  # 켠 판이 없음
+
+
+def test_attention_ignores_drift_on_sources_no_app_reads_and_dedupes():
+    two = [view("app-a", status=st(failed={"kstartup": 1})),
+           view("app-b", status=st(failed={"kstartup": 1}))]  # fmt: skip
+    items = attention(two, [], [drift("kstartup", "x"), drift("nowhere", "y")], now=T0)
+    assert [i.kind for i in items] == ["drift", "collect"]  # 같은 수집 문장은 한 번
+
+
+def test_enable_request_shows_alert_fields_before_and_after():
+    w = view("watch", status=st(), requested=("deadline", "amount"))
+    [item] = attention([w], [card("enable_app", "held", app_id="watch", version=3)], [], now=T0)
+    assert item.before == "마감일" and item.after == "마감일, 지원 금액"
+    same = view("watch", status=st())  # 알림 필드가 같으면 고친 곳 수를 적는다
+    [item] = attention([same], [card("enable_app", "held", app_id="watch", version=3)], [], now=T0)
+    assert item.before is None and item.after is None and "판 2 대비 고친 곳" in item.detail
+    unknown = card("enable_app", "held", what="앱을 켠다", app_id="gone", version=1)
+    [item] = attention([same], [unknown], [], now=T0)  # 내 앱 목록에 없는 앱
+    assert "앱을 켠다" in item.text
+
+
+def test_budget_view_and_kst():
+    assert budget_view(st(today=18_400, daily=20_000))["ratio"] == 0.92
+    assert budget_view(st(today=5, daily=0))["ratio"] == 0
+    assert budget_view(st(today=30_000, daily=20_000))["ratio"] == 1
+    view_ = budget_view(st(today=1, shared_today=30_000, shared_daily=60_000))
+    assert view_["shared_ratio"] == 0.5 and budget_view(st())["shared_ratio"] is None
+    assert kst(datetime(2026, 12, 1, 9, tzinfo=UTC)) == "12월 1일 18:00"
+    assert kst(datetime(2026, 12, 1, 9)) == "12월 1일 18:00"  # 시간대 없으면 UTC
+    assert kst("2026-12-01T09:00:00+00:00") == "12월 1일 18:00" and kst(None) == ""
+
+
+def test_definition_view_reads_labels_and_where_values_come_from():
+    d = definition_view(APP, CATALOG)
+    assert d["sources"][0]["title"] == CATALOG["bizinfo"].title
+    assert "pblancNm" in d["sources"][0]["read"]
+    deadline = next(f for f in d["fields"] if f["name"] == "deadline")
+    assert deadline["label"] == "마감일" and deadline["from"] == "출처 값(apply_end)"
+    assert deadline["fallback"] == "글에서 뽑음" and deadline["type"] == "날짜·시각"
+    assert any(f["from"] == "글에서 뽑음" for f in d["fields"])
+    assert d["subjects"]["attributes"][0]["label"] == "창업일"
+    rule = d["alerts"]["rules"][1]
+    assert rule["fields"] == ["마감일", "지원 금액", "제출 서류"]
+    assert d["alerts"]["hold"]["mass_impact"] == APP.alerts.hold.mass_impact
+
+
+def test_definition_view_names_unknown_sources_by_id():
+    data = copy.deepcopy(body("watch", 1))
+    data["sources"] = [{"id": "f_mine", "read": ["사업명"]}]
+    from noticedelta.appspec import AppDefinition
+
+    d = definition_view(AppDefinition.model_validate(data), {})
+    assert d["sources"][0]["title"] == "f_mine"
+
+
+def test_platform_sources_lists_readers_and_held_keys():
+    two = [view("app-a", status=st(), title="(가상) 가"), view("app-b", status=st(), title="(가상) 나")]
+    rows = platform_sources(two, CATALOG, [drift("kstartup", "biz_trgt_age")])
+    ks = next(r for r in rows if r["id"] == "kstartup")
+    assert [r["app_id"] for r in ks["readers"]] == ["app-a", "app-b"] and ks["kind"] == "API"
+    assert ks["held"] == [{"key": "biz_trgt_age", "kind": "changed", "changed": 32,
+                           "compared": 40}]  # fmt: skip
+    assert next(r for r in rows if r["id"] == "bizinfo")["held"] == []
+    assert platform_sources([], CATALOG, []) == []  # 내 앱이 읽지 않는 출처는 보이지 않는다
