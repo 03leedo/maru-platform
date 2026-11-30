@@ -13,6 +13,10 @@
 /p/<토큰>/alerts/<id> 알림 근거: 바뀐 원문 조각과 근거 문장
 /programs/<id>        공고 상세와 변경 이력 (누구나)
 /metrics              운영 지표 (Prometheus 형식, metrics_token이 있을 때만, Bearer 토큰)
+
+플랫폼 콘솔 (앱 소유자, 이름은 brand.py):
+/p/<토큰>/console     주의할 일과 내 앱
+/static/...           콘솔·소개 홈의 CSS
 """
 
 from __future__ import annotations
@@ -28,11 +32,12 @@ from urllib.parse import urlsplit
 import sqlalchemy as sa
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.orm import Session
 
-from noticedelta import app_registry, managers, people, user_sources, vault
+from noticedelta import app_registry, drift, managers, people, user_sources, vault
 from noticedelta.agent import CASSETTES, DAILY_ENV, build_gateway
 from noticedelta.app_status import app_status, describe
 from noticedelta.app_tools import Preview, backtest_preview
@@ -52,8 +57,9 @@ from noticedelta.notify import inbox
 from noticedelta.sources import file_drop
 from noticedelta.sources.base import SourceError
 from noticedelta.tool_gateway import ToolGateway
-from noticedelta.web import consent
-from noticedelta.web.console import changed_paths, kst_today
+from noticedelta.web import brand, consent
+from noticedelta.web import console as calc
+from noticedelta.web.console import changed_paths, kst, kst_today
 from noticedelta.web.console import full as _full
 from noticedelta.web.history_views import alert_evidence, program_detail
 from noticedelta.web.ics import calendar
@@ -75,6 +81,7 @@ ACTION_STATUS_NAMES = {
 
 
 TEMPLATES = Path(__file__).parent / "templates"
+STATIC = Path(__file__).parent / "static"
 
 
 def _int_or_none(v: str | None) -> int | None:
@@ -118,19 +125,33 @@ def create_app(
     cipher: vault.Cipher | None = None,
     gateway: ToolGateway | None = None,
     preview: Preview | None = None,
+    snapshots: Path | None = None,
+    demo_link: str | None = None,
 ) -> FastAPI:
     """cipher: 개인정보 금고의 열쇠. 없으면 NOTICEDELTA_VAULT_KEY, 그것도 없으면 개발용 열쇠 파일.
 
     gateway: 승인함이 쓰는 도구 게이트웨이. 없으면 에이전트 도구를 모아 만든다(효과는 워커가 실행한다).
+    snapshots: 수집 기록(runs/*.json)이 있는 스냅샷 폴더. 없으면 NOTICEDELTA_SNAPSHOTS(snapshots_root).
+    demo_link: 데모로 띄웠을 때 소개 홈의 "콘솔 열기"가 바로 갈 주소.
     """
     cipher = cipher or vault.load_cipher(ROOT / "data" / "vault.key")
     gate = gateway or build_gateway(session_factory, cipher=cipher)
     run_preview = preview or backtest_preview(CASSETTES, session_factory)
     daily = int(os.environ.get(DAILY_ENV, "200000") or 200000)
     app = FastAPI(title="NoticeDelta", docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["human"] = humanize
+    env.filters["kst"] = kst
+    env.filters["comma"] = lambda n: f"{n:,}"
+    env.globals["budget_view"] = calc.budget_view
     templates = Jinja2Templates(env=env)
+
+    def snapshot_runs() -> Path | None:
+        """수집 기록 폴더. runs가 없는 서버(웹만 띄운 곳)는 기록을 볼 수 없는 것으로 본다."""
+        root = snapshots or snapshots_root()
+        return root if (root / "runs").is_dir() else None
+
     common = {
         "GROUPS": GROUPS,
         "GROUP_NAMES": GROUP_NAMES,
@@ -140,6 +161,9 @@ def create_app(
         "FIELD_NAMES": FIELD_NAMES,
         "CONSENT": consent,
         "CONTACT": contact,
+        "BRAND": brand,
+        "KIND_NAMES": calc.KIND_NAMES,
+        "GO_NAMES": calc.GO_NAMES,
     }
 
     def attrs_of(session: Session, person_id: str) -> dict[str, Any]:
@@ -286,6 +310,39 @@ def create_app(
                 raise HTTPException(404, "없는 알림입니다")
             ctx = {**common, "token": token, "ev": ev}
             return templates.TemplateResponse(request, "evidence.html", ctx)
+
+    # --- 플랫폼 콘솔: 앱 소유자가 주의할 일, 내 앱, 출처, 승인함을 본다 (콘솔 설계 2026-11-30) ---
+
+    def console_ctx(s: Session, token: str, person_id: str) -> dict[str, Any]:
+        """모든 콘솔 쪽이 함께 쓰는 문맥: 내 앱, 주의할 일, 승인 카드, 메뉴의 수."""
+        at = now()
+        apps = calc.collect(s, person_id, now=at, root=snapshot_runs(), primary=consent.APP.id,
+                            daily=daily)  # fmt: skip
+        cards = gate.inbox(s, person_id=person_id)
+        items = calc.attention(apps, cards, drift.pending(s), now=at)
+        runs = [v.status["collect"]["runs"] for v in apps if v.status and v.status["collect"]]
+        return {
+            **common,
+            "token": token,
+            "apps": apps,
+            "items": items,
+            "cards": cards,
+            "counts": {
+                "attention": len(items),
+                "approvals": sum(c["status"] == "held" for c in cards),
+            },
+            "as_of": kst(at),
+            "quiet": {
+                "runs": max(runs) if runs else None,
+                "sent": sum(v.status["alerts"]["sent"] for v in apps if v.status),
+            },
+        }
+
+    @app.get("/p/{token}/console", response_class=HTMLResponse)
+    def console_home(request: Request, token: str):
+        with session_factory() as s:
+            ctx = console_ctx(s, token, load(s, token).person_id)
+        return templates.TemplateResponse(request, "console/home.html", {**ctx, "nav": "home"})
 
     # --- 승인함: 에이전트가 요청한 효과를 승인·거절·고치기·취소하고, 세션을 닫는다 (5.5) ---
 

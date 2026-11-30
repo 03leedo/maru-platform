@@ -46,6 +46,15 @@ KIND_NAMES = {
     "budget": "하루 한도",
     "review": "확인 필요 많음",
 }
+GO_NAMES = {  # 항목 줄의 링크 글
+    "approval": "승인함에서 보기",
+    "outgoing": "승인함에서 보기",
+    "held_alerts": "상태 보기",
+    "drift": "출처 보기",
+    "collect": "상태 보기",
+    "budget": "예산 보기",
+    "review": "상태 보기",
+}
 BUDGET_WARN = 0.8  # 오늘 토큰이 한도의 이만큼이면 알린다
 REVIEW_WARN = 0.3  # 뽑은 값 가운데 확인 필요가 이만큼을 넘으면 알린다
 

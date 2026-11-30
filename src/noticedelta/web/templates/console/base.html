@@ -1,0 +1,15 @@
+{% extends "site.html" %}
+{% block title %}{% block page_title %}{% endblock %} · {{ BRAND.PLATFORM_NAME }} 콘솔{% endblock %}
+{% block body %}
+<div class="console">
+  <nav class="side" aria-label="콘솔 메뉴">
+    <a class="wordmark" href="/p/{{ token }}/console">{{ BRAND.PLATFORM_NAME }}<small>콘솔</small></a>
+    <a class="item" href="/p/{{ token }}/console"{% if nav == "home" %} aria-current="page"{% endif %}>주의할 일{% if counts.attention %}<span class="count">{{ counts.attention }}</span>{% endif %}</a>
+    <a class="item" href="/p/{{ token }}/apps"{% if nav == "apps" %} aria-current="page"{% endif %}>내 앱</a>
+    <a class="item" href="/p/{{ token }}/sources"{% if nav == "sources" %} aria-current="page"{% endif %}>출처</a>
+    <a class="item" href="/p/{{ token }}/approvals"{% if nav == "approvals" %} aria-current="page"{% endif %}>승인함{% if counts.approvals %}<span class="count">{{ counts.approvals }}</span>{% endif %}</a>
+    <a class="item app-link" href="/p/{{ token }}">내 지원사업({{ BRAND.APP_NAME }})</a>
+  </nav>
+  <main class="page">{% block content %}{% endblock %}</main>
+</div>
+{% endblock %}

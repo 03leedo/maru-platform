@@ -1,0 +1,52 @@
+{% extends "console/base.html" %}
+{% block page_title %}주의할 일{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>주의할 일</h1>
+  <p>{{ as_of }} 기준, 지난 7일을 봅니다.</p>
+</header>
+
+{% if items %}
+<ul class="items">
+  {% for i in items %}
+  <li>
+    <span class="kind">{{ KIND_NAMES[i.kind] }}</span>
+    <span class="what">{{ i.text }}
+      {% if i.before is not none %}<small class="delta"><s class="before">{{ i.before }}</s><span class="arrow" aria-hidden="true">→</span><span class="sr">에서</span><strong class="after">{{ i.after }}</strong></small>{% endif %}
+      {% if i.detail %}<small>{{ i.detail }}</small>{% endif %}
+    </span>
+    <span class="go">{% if i.href %}<a href="/p/{{ token }}/{{ i.href }}">{{ GO_NAMES[i.kind] }}</a>{% endif %}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty">
+  <p><strong>지금 확인할 일이 없습니다.</strong></p>
+  {% if quiet.runs is not none %}<p class="muted">지난 7일 수집 {{ quiet.runs }}번이 모두 제대로 돌았고, 알림 {{ quiet.sent }}개가 나갔습니다.</p>
+  {% elif apps %}<p class="muted">지난 7일 알림 {{ quiet.sent }}개가 나갔습니다.</p>{% endif %}
+</div>
+{% endif %}
+
+<h2>내 앱</h2>
+{% if apps %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>앱</th><th>켠 판</th><th>지난 7일</th><th>오늘 토큰</th></tr></thead>
+  <tbody>
+  {% for v in apps %}
+  {% set drafts = v.versions | selectattr("enabled_at", "none") | list | length %}
+  <tr>
+    <td><a href="/p/{{ token }}/apps/{{ v.id }}"><strong>{{ v.latest.title }}</strong></a><span class="id">{{ v.id }}</span></td>
+    <td>{% if v.current %}판 {{ v.current.version }}{% else %}아직 켜지 않음{% endif %}{% if drafts %}<span class="muted">, 초안 {{ drafts }}</span>{% endif %}</td>
+    <td>{% if v.status %}{% set c = v.status.collect %}알림 {{ v.status.alerts.sent }}개{% if c and c.runs and not (c.sources.values() | selectattr("failed") | list) %}<span class="good">, 수집 {{ c.runs }}번 모두 정상</span>{% endif %}{% else %}<span class="muted">켜면 보입니다</span>{% endif %}</td>
+    <td>{% if v.status %}{% set b = budget_view(v.status) %}<span{% if b.ratio >= 0.8 %} class="warn-num"{% endif %}>{{ b.today | comma }} / {{ b.daily | comma }}</span>{% else %}<span class="muted">없음</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p>아직 만든 앱이 없습니다. 쓰는 AI 에이전트에게 앱을 만들어 달라고 하면 여기에 보입니다.</p>
+<p class="muted">에이전트는 MCP로 이 링크에 연결하고, 앱 켜기는 승인함에서 내가 확인합니다.</p>
+{% endif %}
+{% endblock %}

@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import copy
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
-from noticedelta.db import models
+import pytest
+from sqlalchemy.orm import sessionmaker
+
+from noticedelta import app_registry, people, vault
+from noticedelta.appspec import AppDefinition
+from noticedelta.db import make_engine, models
 from noticedelta.grants import APP
 from noticedelta.sources import CATALOG
+from noticedelta.web import brand
 from noticedelta.web.console import (
     AppView,
     attention,
@@ -192,3 +198,102 @@ def test_platform_sources_lists_readers_and_held_keys():
                            "compared": 40}]  # fmt: skip
     assert next(r for r in rows if r["id"] == "bizinfo")["held"] == []
     assert platform_sources([], CATALOG, []) == []  # 내 앱이 읽지 않는 출처는 보이지 않는다
+
+
+# --- 웹: 콘솔 쪽들 ---
+
+
+def definition(app_id, version, **change):
+    data = APP.model_dump(mode="json", by_alias=True, exclude_none=True)
+    data.update(id=app_id, version=version, owner="person:x", **change)
+    return AppDefinition.model_validate(data)
+
+
+@pytest.fixture
+def web(tmp_path):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from noticedelta.web.app import create_app
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'c.db'}")
+    models.Base.metadata.create_all(engine)
+    factory = sessionmaker(engine)
+    with factory() as s:
+        owner, token = people.create(s, at=T0)
+        other, other_token = people.create(s, at=T0)
+        for p in (owner, other):
+            s.add(models.Profile(person_id=p.id, attributes={}))
+        app_registry.register(s, definition("my-watch", 1), at=T0)
+        app_registry.enable(s, "my-watch", 1, at=T0)
+        app_registry.register(s, definition("my-watch", 2, title="(가상) 고친 지킴이"), at=T0)
+        app_registry.add_member(s, "my-watch", owner.id, "owner", at=T0)
+        s.commit()
+        owner_id = owner.id
+    app = create_app(
+        factory,
+        today=lambda: date(2026, 12, 1),
+        now=lambda: T0,
+        cipher=vault.Cipher(vault.Cipher.new_key()),
+        preview=lambda draft, on: {"summary": {}, "diff": {}},
+        snapshots=tmp_path / "snap",  # 수집 기록이 없는 서버
+    )
+    client = TestClient(app, follow_redirects=False)
+    return SimpleNamespace(client=client, token=token, other=other_token, factory=factory,
+                           owner_id=owner_id, tmp=tmp_path)  # fmt: skip
+
+
+def add_held_alert(factory, app_id):
+    with factory() as s:
+        s.add(models.OutboxAlert(idempotency_key=f"held-{app_id}", person_id="someone",
+                                 item_id="item-1", payload={}, status="held", app_id=app_id,
+                                 app_version=1))  # fmt: skip
+        s.commit()
+
+
+def register_draft_only(factory, owner_id, app_id, **change):
+    with factory() as s:
+        app_registry.register(s, definition(app_id, 1, **change), at=T0)
+        app_registry.add_member(s, app_id, owner_id, "owner", at=T0)
+        s.commit()
+
+
+def test_console_home_shows_attention_then_apps(web):
+    client, token, other_token = web.client, web.token, web.other
+    page = client.get(f"/p/{token}/console").text
+    assert "주의할 일" in page and "내 앱" in page and "my-watch" in page
+    assert page.index("주의할 일") < page.index("내 앱")
+    assert 'href="/static/console.css"' in page and 'content="no-referrer"' in page
+    assert brand.PLATFORM_NAME in page and f'href="/p/{token}"' in page  # 앱 화면으로 가는 길
+    assert "my-watch" not in client.get(f"/p/{other_token}/console").text
+    assert "아직 만든 앱이 없습니다" in client.get(f"/p/{other_token}/console").text
+    assert client.get("/p/nope/console").status_code == 404
+
+
+def test_console_home_with_nothing_to_do_says_so(web):
+    page = web.client.get(f"/p/{web.token}/console").text
+    assert "지금 확인할 일이 없습니다" in page
+    assert "수집이 한 번도" not in page  # 수집 기록이 없는 서버라고 경고하지 않는다
+
+
+def test_console_home_counts_a_held_alert(web):
+    add_held_alert(web.factory, "my-watch")
+    page = web.client.get(f"/p/{web.token}/console").text
+    assert "붙잡힌 알림" in page and f'href="/p/{web.token}/apps/my-watch#status"' in page
+
+
+def test_console_home_reads_snapshot_runs_when_there_are_some(web):
+    (web.tmp / "snap" / "runs").mkdir(parents=True)  # 폴더는 있는데 이 기간 실행이 없다
+    page = web.client.get(f"/p/{web.token}/console").text
+    assert "수집 문제" in page and "한 번도 돌지 않았습니다" in page
+
+
+def test_an_app_with_drafts_only_still_renders(web):
+    register_draft_only(web.factory, web.owner_id, "draft-only")  # 켜지 않은 판 1
+    page = web.client.get(f"/p/{web.token}/console").text
+    assert "draft-only" in page and "아직 켜지 않음" in page
+
+
+def test_static_css_is_served(web):
+    r = web.client.get("/static/console.css")
+    assert r.status_code == 200 and "#B3261E" in r.text
