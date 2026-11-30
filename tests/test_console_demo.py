@@ -86,6 +86,8 @@ def test_console_demo_fills_every_screen_and_is_idempotent(tmp_path):
     for name in ("승인 기다림", "붙잡힌 알림", "출처 형식 변화", "하루 한도", "수집 문제"):
         assert name in home, name
     assert "18,400 / 20,000" in home and "판 3을 켜려 합니다" in home
+    assert "알림 9개" in home and "알림 3개" in home  # 지난 7일 나간 알림(가상)
+    assert "바뀌기 전" in home and "바뀐 뒤" in home  # 대비 무늬를 화면 읽기 프로그램도 읽는다
     detail = c.get(f"/p/{DEMO_TOKEN}/apps/deadline-watch").text
     assert "판 3" in detail and "초안" in detail
     sources = c.get(f"/p/{DEMO_TOKEN}/sources").text

@@ -1,0 +1,15 @@
+{# 주의할 일 줄. rows: Item 목록, here: 이 쪽의 앵커로 가는 링크는 숨길 때 True #}
+<ul class="items">
+  {% for i in rows %}
+  <li>
+    <span class="dot {{ SEVERITY[i.kind] }}" aria-hidden="true"></span>
+    <span class="what">
+      <span class="kind {{ SEVERITY[i.kind] }}">{{ KIND_NAMES[i.kind] }}</span>
+      <span class="text">{{ i.text }}</span>
+      {% if i.before is not none %}<small class="delta"><span class="sr">바뀌기 전 </span><s class="before">{{ i.before }}</s><span class="arrow" aria-hidden="true">→</span><span class="sr">, 바뀐 뒤 </span><strong class="after">{{ i.after }}</strong></small>{% endif %}
+      {% if i.detail %}<small>{{ i.detail }}</small>{% endif %}
+    </span>
+    <span class="go">{% if i.href and not (here and i.href.startswith("apps/")) %}<a href="/p/{{ token }}/{{ i.href }}">{{ GO_NAMES[i.kind] }}</a>{% endif %}</span>
+  </li>
+  {% endfor %}
+</ul>

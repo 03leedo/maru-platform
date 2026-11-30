@@ -47,6 +47,15 @@ KIND_NAMES = {
     "budget": "하루 한도",
     "review": "확인 필요 많음",
 }
+SEVERITY = {  # 색 점: hold 확인 필요(주황), block 막힘(빨강), info 알림만(파랑)
+    "approval": "hold",
+    "outgoing": "info",
+    "held_alerts": "hold",
+    "drift": "block",
+    "collect": "block",
+    "budget": "hold",
+    "review": "hold",
+}
 GO_NAMES = {  # 항목 줄의 링크 글
     "approval": "승인함에서 보기",
     "outgoing": "승인함에서 보기",

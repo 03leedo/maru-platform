@@ -14,20 +14,7 @@
 
 <section id="status">
   <h2>개요와 상태</h2>
-  {% if mine %}
-  <ul class="items">
-    {% for i in mine %}
-    <li>
-      <span class="kind">{{ KIND_NAMES[i.kind] }}</span>
-      <span class="what">{{ i.text }}
-        {% if i.before is not none %}<small class="delta"><s class="before">{{ i.before }}</s><span class="arrow" aria-hidden="true">→</span><span class="sr">에서</span><strong class="after">{{ i.after }}</strong></small>{% endif %}
-        {% if i.detail %}<small>{{ i.detail }}</small>{% endif %}
-      </span>
-      <span class="go">{% if i.href and not i.href.startswith("apps/") %}<a href="/p/{{ token }}/{{ i.href }}">{{ GO_NAMES[i.kind] }}</a>{% endif %}</span>
-    </li>
-    {% endfor %}
-  </ul>
-  {% endif %}
+  {% if mine %}{% set rows = mine %}{% set here = true %}{% include "console/_items.html" %}{% endif %}
   {% if view.status %}
   {% set st = view.status %}
   <h3>지난 7일 상태 보고</h3>
@@ -121,7 +108,7 @@
   {% if note %}<p class="warn" role="alert">{{ note }}</p>{% endif %}
 
   {% if changes is not none %}
-  <h3>판 {{ a }}에서 판 {{ b }}로 고친 곳</h3>
+  <h3>판 {{ a }} → 판 {{ b }}에서 고친 곳</h3>
   {% if not changes %}<p class="muted">판 번호 말고는 같습니다.</p>{% else %}
   <div class="table-wrap">
   <table class="ledger">

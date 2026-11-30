@@ -214,6 +214,7 @@ DEMO_APPS = ("deadline-watch", "busan-watch")
 DEMO_SOURCE = "f_busan"
 DEMO_AGENT = "(가상) 앱 만들기 에이전트"
 USAGE = {"deadline-watch": 18_400, "busan-watch": 2_100}  # 오늘 쓴 토큰(한도 2만)
+SENT = {"deadline-watch": (9, 2), "busan-watch": (3, 1)}  # 지난 7일 나간 알림 수, 앱 판
 BUSAN_V1 = (
     "번호,사업명,마감,링크\n"
     "1,(가상) 부산 보육기업 판로 지원,2026-12-18,https://busan.example/1\n"
@@ -377,6 +378,19 @@ def refresh_console_demo(factory: Callable[[], Session], *, now: datetime, root:
             ref = app_registry.usage_ref(app_id, APP.id)
             if not flight.spent_tokens(s, today, refs=[ref]):
                 flight.add_record(s, trace, "llm_usage", ref=ref, at=now, cost=tokens)
+        for app_id, (count, version) in SENT.items():  # 지난 7일 안에 나간 알림(가상)
+            for i in range(count):
+                key = f"demo-sent-{app_id}-{i}"
+                row = s.scalar(sa.select(models.OutboxAlert).where(
+                    models.OutboxAlert.idempotency_key == key))  # fmt: skip
+                if row is None:
+                    row = models.OutboxAlert(idempotency_key=key, person_id="demo-subscriber",
+                                             item_id="demo-voucher", status="sent", app_id=app_id,
+                                             app_version=version,
+                                             payload={"message": "(가상) 마감이 바뀌었습니다",
+                                                      "kind": "field_changed"})  # fmt: skip
+                    s.add(row)
+                row.sent_at = now - timedelta(hours=7 + 15 * i)
         s.commit()
     gate = build_gateway(factory)
     with factory() as s:

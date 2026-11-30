@@ -19,7 +19,7 @@
   <table class="facts">
     <tbody>
     {% for k, v in c.to.items() %}<tr><th>받는 쪽</th><td>{{ v }}</td></tr>{% endfor %}
-    {% for k, v in c.arguments.items() %}{% if k not in c.to %}<tr><th>{{ k }}</th><td class="pre">{{ v }}</td></tr>{% endif %}{% endfor %}
+    {% for k, v in c.arguments.items() %}{% if k not in c.to and k != "actor" %}<tr><th>{{ k }}</th><td class="pre">{{ v }}</td></tr>{% endif %}{% endfor %}
     </tbody>
   </table>
   </div>

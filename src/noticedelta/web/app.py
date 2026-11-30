@@ -174,6 +174,7 @@ def create_app(
         "BRAND": brand,
         "KIND_NAMES": calc.KIND_NAMES,
         "GO_NAMES": calc.GO_NAMES,
+        "SEVERITY": calc.SEVERITY,
         "SENSITIVITY": calc.SENSITIVITY,
     }
 
@@ -361,6 +362,7 @@ def create_app(
                 "approvals": sum(c["status"] == "held" for c in cards),
             },
             "as_of": kst(at),
+            "kind_counts": [(k, n) for k in calc.KINDS if (n := sum(i.kind == k for i in items))],
             "quiet": {
                 "runs": max(runs) if runs else None,
                 "sent": sum(v.status["alerts"]["sent"] for v in apps if v.status),
