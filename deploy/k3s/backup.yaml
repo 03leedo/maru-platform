@@ -1,0 +1,39 @@
+# 매일 04:30 DB 덤프, 14일 보관(VM의 noticedelta-backup.timer와 같다). 원문(snapshots)은 크고 다시 받을 수
+# 없는 과거 판이 있으니 가끔 노드 밖으로 복사한다(docs/deploy-k3s.md).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+spec:
+  schedule: "30 4 * * *"
+  timeZone: Asia/Seoul
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels: {app: backup, db-client: "true"}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsUser: 999
+            fsGroup: 999
+          containers:
+            - name: backup
+              image: pgvector/pgvector:pg16
+              command:
+                - sh
+                - -c
+                - >-
+                  pg_dump -h postgres -U noticedelta -Fc noticedelta > /backups/db-$(date +%Y%m%d).dump &&
+                  find /backups -name 'db-*.dump' -mtime +14 -delete && ls -la /backups
+              env:
+                - name: PGPASSWORD
+                  valueFrom: {secretKeyRef: {name: noticedelta-env, key: POSTGRES_PASSWORD}}
+              volumeMounts:
+                - {name: backups, mountPath: /backups}
+          volumes:
+            - name: backups
+              persistentVolumeClaim: {claimName: backups}

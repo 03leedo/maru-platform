@@ -1,0 +1,74 @@
+# 구독자 화면(FastAPI). Traefik(k3s 기본 Ingress)이 80/443을 받는다. 도메인은 ingress의 host를 고친다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector: {app: web}
+  ports: [{port: 80, targetPort: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1  # 마이그레이션은 migrate Job이 먼저 한다. 늘릴 때는 그 순서를 지킨다
+  selector:
+    matchLabels: {app: web}
+  template:
+    metadata:
+      labels: {app: web, db-client: "true"}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: noticedelta-app
+          imagePullPolicy: IfNotPresent
+          command: [python, scripts/web.py, --host, 0.0.0.0, --port, "8000"]
+          envFrom:
+            - secretRef: {name: noticedelta-env}
+            - configMapRef: {name: noticedelta-config}
+          ports: [{containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /privacy, port: 8000}
+            periodSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: snapshots, mountPath: /data/snapshots, readOnly: true}
+            - {name: vault, mountPath: /app/data/vault.key, subPath: vault.key, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: snapshots
+          persistentVolumeClaim: {claimName: snapshots}
+        - name: vault
+          secret: {secretName: noticedelta-vault}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  annotations:
+    # traefik-acme.yaml을 적용했으면 Let's Encrypt 인증서를 받는다(도메인이 있을 때)
+    traefik.ingress.kubernetes.io/router.tls.certresolver: le
+spec:
+  rules:
+    - host: notice.example.com  # 실제 도메인으로 바꾼다. 도메인이 없으면 host 줄을 지운다
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: web, port: {number: 80}}

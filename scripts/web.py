@@ -27,6 +27,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--demo", action="store_true", help="가상 사업이 든 data/demo.db로 띄운다")
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--host", default="127.0.0.1", help="컨테이너에서는 0.0.0.0")
     args = ap.parse_args()
     load_env()
     _, factory = open_db(f"sqlite:///{ROOT / 'data' / 'demo.db'}" if args.demo else None)
@@ -39,7 +40,7 @@ def main() -> None:
         metrics_token=os.environ.get("NOTICEDELTA_METRICS_TOKEN"),
         contact=os.environ.get("NOTICEDELTA_CONTACT"),
     )
-    uvicorn.run(app, host="127.0.0.1", port=args.port)
+    uvicorn.run(app, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

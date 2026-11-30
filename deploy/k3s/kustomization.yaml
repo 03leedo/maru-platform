@@ -1,0 +1,29 @@
+# NoticeDelta on k3s (docs/deploy-k3s.md). 렌더: kubectl kustomize deploy/k3s  적용: kubectl apply -k deploy/k3s
+# 비밀값(noticedelta-env, noticedelta-vault)은 여기 없다. docs/deploy-k3s.md "비밀값"대로 따로 만든다.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: noticedelta
+resources:
+  - namespace.yaml
+  - storage.yaml
+  - postgres.yaml
+  - parser.yaml
+  - web.yaml
+  - migrate.yaml
+  - collector.yaml
+  - worker.yaml
+  - backup.yaml
+  - networkpolicy.yaml
+images:
+  # 집 PC·CI에서 만든 이미지를 k3s에 넣는다(docs: 이미지). 레지스트리를 쓰면 newName을 바꾼다
+  - name: noticedelta-app
+    newTag: latest
+  - name: noticedelta-parser
+    newTag: latest
+configMapGenerator:
+  - name: noticedelta-config
+    literals:
+      - NOTICEDELTA_SNAPSHOTS=/data/snapshots
+      - NOTICEDELTA_PARSER_URL=http://parser:8080
+      - PYTHONDONTWRITEBYTECODE=1
+      - TZ=Asia/Seoul

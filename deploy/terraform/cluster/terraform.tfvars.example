@@ -1,0 +1,8 @@
+# 복사해 terraform.tfvars로 쓴다(.gitignore). 값은 OpenStack 콘솔에서 확인한다.
+cloud            = "pickle"
+image_name       = "Ubuntu 24.04"
+flavor_name      = "m1.medium"
+network_name     = "private"
+key_pair         = "my-laptop"
+admin_cidr       = "203.0.113.10/32"
+floating_ip_pool = "public"

@@ -8,6 +8,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 python3
 WORKDIR /parser
 RUN npm init -y >/dev/null \
  && npm install --omit=optional --no-audit --no-fund kordoc@4.18.13 pdfjs-dist@4.10.38
-COPY parse.mjs fallback.py ./
+COPY parse.mjs fallback.py server.mjs ./
 USER node
 ENTRYPOINT ["node", "/parser/parse.mjs"]

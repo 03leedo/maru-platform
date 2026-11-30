@@ -1,0 +1,23 @@
+# 원문 기록(수집 실행 + 내용 해시 키 원문). VM의 data/snapshots와 같다. 노드 하나라 local-path(RWO)로
+# 수집·워커·웹이 함께 붙는다. 노드를 늘릴 때는 S3 저장소(S3BlobStore, SeaweedFS·R2)로 옮긴다.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: snapshots
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 30Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backups
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi

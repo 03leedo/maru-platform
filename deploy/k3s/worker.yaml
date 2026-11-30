@@ -1,0 +1,71 @@
+# 파이프라인 워커. KEDA가 PostgreSQL 작업 큐(job 표)를 보고 할 일이 있을 때만 워커 Job을 띄운다(0→N→0).
+# 워커는 꺼낼 작업이 없으면 끝난다(jobs.run_worker). 여러 워커가 함께 돌아도 SKIP LOCKED로 나눠 꺼낸다.
+# LLM 추출(영향 계산)까지 돌리려면 command에 --extract를 더한다(하루 한도는 그대로 지킨다).
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: noticedelta-pg
+spec:
+  secretTargetRef:
+    - parameter: connection
+      name: noticedelta-env
+      key: KEDA_PG_CONNECTION  # postgresql://noticedelta:<비밀번호>@postgres.noticedelta:5432/noticedelta?sslmode=disable
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: worker
+spec:
+  pollingInterval: 30
+  maxReplicaCount: 3  # 파서 서비스의 동시 처리(MAX_RUNNING × 파서 수)보다 크게 두지 않는다
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTargetRef:
+    backoffLimit: 2
+    activeDeadlineSeconds: 10800
+    template:
+      metadata:
+        labels: {app: worker, db-client: "true", parser-client: "true"}
+      spec:
+        restartPolicy: Never
+        automountServiceAccountToken: false
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          fsGroup: 10001
+          seccompProfile: {type: RuntimeDefault}
+        containers:
+          - name: worker
+            image: noticedelta-app
+            imagePullPolicy: IfNotPresent
+            command: [python, scripts/worker.py]
+            envFrom:
+              - secretRef: {name: noticedelta-env}
+              - configMapRef: {name: noticedelta-config}
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: {drop: [ALL]}
+            resources:
+              requests: {cpu: 250m, memory: 512Mi}
+              limits: {memory: 1536Mi}
+            volumeMounts:
+              - {name: snapshots, mountPath: /data/snapshots}
+              - {name: vault, mountPath: /app/data/vault.key, subPath: vault.key, readOnly: true}
+              - {name: tmp, mountPath: /tmp}
+        volumes:
+          - name: snapshots
+            persistentVolumeClaim: {claimName: snapshots}
+          - name: vault
+            secret: {secretName: noticedelta-vault}
+          - name: tmp
+            emptyDir: {}
+  triggers:
+    - type: postgresql
+      metadata:
+        # 지금 꺼낼 수 있는 작업 수. 워커 하나가 targetQueryValue개씩 맡는다고 보고 Job 수를 정한다
+        query: "SELECT count(*) FROM job WHERE status IN ('queued', 'retry') AND run_after <= now()"
+        targetQueryValue: "50"
+        activationTargetQueryValue: "0"
+      authenticationRef:
+        name: noticedelta-pg

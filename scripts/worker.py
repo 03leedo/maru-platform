@@ -42,7 +42,7 @@ from noticedelta.events import new_ulid  # noqa: E402
 from noticedelta.jobs import counts, run_worker  # noqa: E402
 from noticedelta.llm import FileCassetteStore, Gateway, Mode, choose, make_provider  # noqa: E402
 from noticedelta.llm.extract import LLMExtractor, spec_for  # noqa: E402
-from noticedelta.parsing import DockerParser  # noqa: E402
+from noticedelta.parsing import parser_from_env  # noqa: E402
 from noticedelta.pipeline import (  # noqa: E402
     IMPACT,
     LOAD,
@@ -115,7 +115,7 @@ def main() -> None:
     if args.status:
         return
 
-    parser = DockerParser()
+    parser = parser_from_env()  # NOTICEDELTA_PARSER_URL이 있으면 파서 서비스(k3s)
     ctx = Context(root=root, store=LocalBlobStore(root / "blobs"), parser=parser)
     ctx.vault = load_cipher(ROOT / "data" / "vault.key")  # 판정 값은 금고에서(동의 안에서)
     budget = gateway = usage_trace = None
@@ -211,7 +211,9 @@ def main() -> None:
     todo = handlers(ctx)
     if not parser.available():
         # 파서 없이 파싱 작업을 꺼내면 재시도 횟수만 쓰고 실패로 굳는다. 적재만 하고 나머지는 둔다.
-        print("파서(Docker)를 쓸 수 없어 적재만 합니다. 파싱·비교는 다음 실행에서 이어집니다")
+        print(
+            "파서(Docker 또는 파서 서비스)를 쓸 수 없어 적재만 합니다. 파싱·비교는 다음 실행에서 이어집니다"
+        )
         todo = {LOAD: todo[LOAD]}
     worker_id = f"{socket.gethostname()}:{os.getpid()}"
     rest = {k: h for k, h in todo.items() if k != IMPACT}

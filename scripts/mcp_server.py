@@ -30,7 +30,7 @@ from noticedelta import people  # noqa: E402
 from noticedelta.agent import build_gateway  # noqa: E402
 from noticedelta.config import load_env, open_db  # noqa: E402
 from noticedelta.grants import APP  # noqa: E402
-from noticedelta.parsing import DockerParser  # noqa: E402
+from noticedelta.parsing import parser_from_env  # noqa: E402
 from noticedelta.tooling import CAPABILITIES  # noqa: E402
 from noticedelta.usage import UsageLog  # noqa: E402
 from noticedelta.vault import load_cipher  # noqa: E402
@@ -64,7 +64,7 @@ def main() -> None:
     usage = UsageLog(factory, client=args.client)  # 도구 호출과 피드백을 남긴다(usage.py)
     gate = build_gateway(
         factory,
-        parser=DockerParser(),
+        parser=parser_from_env(),
         roots=[Path(p) for p in args.files],
         cipher=load_cipher(ROOT / "data" / "vault.key") if person_id else None,
         usage=usage,

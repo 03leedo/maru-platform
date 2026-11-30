@@ -271,3 +271,64 @@ class StaticParser:
         if isinstance(r, ParsedDocument):
             return r
         return ParsedDocument("ok", "static", "0", blocks=list(r))
+
+
+class HttpParser:
+    """격리 파서를 서비스로 부른다 (k3s 배포, docs/deploy-k3s.md).
+
+    쿠버네티스에서는 워커가 docker 소켓을 가질 수 없으므로 파서를 따로 띄운다(infra/parser/server.mjs).
+    파서 쪽은 요청마다 새 프로세스로 파싱하고, 파드는 밖으로 나가는 연결이 막혀 있다(NetworkPolicy).
+    응답 본문은 DockerParser와 같은 표지 줄 계약이다.
+    """
+
+    def __init__(self, url: str, *, timeout_s: float = 180, client: Any = None):
+        import httpx
+
+        self.url = url.rstrip("/")
+        self.timeout_s = timeout_s
+        self.client = client or httpx.Client(timeout=timeout_s + 10)
+
+    def available(self) -> bool:
+        try:
+            return self.client.get(f"{self.url}/healthz", timeout=10).status_code == 200
+        except Exception:  # noqa: BLE001 - 연결 실패는 모두 '쓸 수 없음'
+            return False
+
+    def parse(self, data: bytes, mime: str) -> ParsedDocument:
+        import httpx
+
+        try:
+            resp = self.client.post(
+                f"{self.url}/parse",
+                content=data,
+                headers={"X-Mime": mime},
+                timeout=self.timeout_s + 10,
+            )
+        except httpx.TimeoutException:
+            return ParsedDocument("failed", "service", "", error=f"{self.timeout_s:.0f}초 초과")
+        except httpx.TransportError as e:
+            # 파서 서비스가 내려가 있다. 문서 탓이 아니므로 needs_review로 굳히지 않는다
+            raise ParserUnavailable(f"파서 서비스 연결 실패: {type(e).__name__}") from None
+        if resp.status_code in (502, 503):
+            raise ParserUnavailable(f"파서 서비스 {resp.status_code}")
+        if len(resp.content) > MAX_OUTPUT_BYTES:
+            return ParsedDocument("failed", "service", "", error="파서 출력이 상한을 넘음")
+        line = _result_line(resp.content.decode("utf-8", "replace"))
+        if line is None:
+            tail = resp.content.decode("utf-8", "replace")[-300:]
+            return ParsedDocument("failed", "service", "", error=f"HTTP {resp.status_code}: {tail}")
+        try:
+            return ParsedDocument.from_json(json.loads(line))
+        except (ValueError, KeyError, TypeError) as e:
+            return ParsedDocument("failed", "service", "", error=f"파서 출력 오류: {e}"[:300])
+
+
+PARSER_URL_ENV = "NOTICEDELTA_PARSER_URL"
+
+
+def parser_from_env() -> DockerParser | HttpParser:
+    """NOTICEDELTA_PARSER_URL이 있으면 파서 서비스(k3s), 없으면 파일마다 docker run(VM 한 대)."""
+    import os
+
+    url = os.environ.get(PARSER_URL_ENV)
+    return HttpParser(url) if url else DockerParser()

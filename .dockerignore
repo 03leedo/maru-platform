@@ -1,0 +1,9 @@
+# 이미지에 원문·DB·비밀값이 들어가지 않게 한다
+.git
+.venv
+.env
+data
+tests
+docs
+infra/parser-bench
+**/__pycache__

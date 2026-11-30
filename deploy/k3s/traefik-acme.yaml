@@ -1,0 +1,15 @@
+# (선택, 도메인이 있을 때 한 번) k3s에 들어 있는 Traefik에 Let's Encrypt를 켠다. kustomization에는 넣지 않는다:
+#   kubectl apply -f deploy/k3s/traefik-acme.yaml    (이메일을 먼저 바꾼다)
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    additionalArguments:
+      - "--certificatesresolvers.le.acme.email=admin@example.com"
+      - "--certificatesresolvers.le.acme.storage=/data/acme.json"
+      - "--certificatesresolvers.le.acme.tlschallenge=true"
+    persistence:
+      enabled: true

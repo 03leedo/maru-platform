@@ -284,3 +284,67 @@ def test_same_file_is_parsed_once_and_failures_are_not_remembered(session, tmp_p
     )
     assert parse_attachments(session, "V3", parser=failing, store=store)[0].status == "needs_review"
     assert session.get(models.ParseCache, (hwpx.blob_key, hwpx.mime)) is None
+
+
+def _service(handler):
+    from noticedelta.parsing import HttpParser
+
+    return HttpParser(
+        "http://parser:8080", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+
+
+def test_http_parser_reads_the_same_marker_contract_as_docker():
+    """k3s의 파서 서비스(infra/parser/server.mjs)도 표준 출력 그대로를 돌려준다."""
+    seen = {}
+
+    def handler(request):
+        if request.url.path == "/healthz":
+            return httpx.Response(200, text="ok")
+        seen["mime"], seen["body"] = request.headers["X-Mime"], request.content
+        doc = {
+            "contract": 1,
+            "status": "ok",
+            "parser": "kordoc",
+            "parser_version": "4",
+            "blocks": [],
+        }
+        return httpx.Response(200, text="잡음\n@@PARSED@@" + json.dumps(doc) + "\n")
+
+    p = _service(handler)
+    assert p.available()
+    doc = p.parse(b"%PDF", "application/pdf")
+    assert doc.status == "ok" and doc.parser == "kordoc"
+    assert seen == {"mime": "application/pdf", "body": b"%PDF"}
+
+
+def test_http_parser_tells_infra_trouble_from_document_trouble():
+    from noticedelta.parsing import ParserUnavailable
+
+    # 서비스가 내려갔거나 바쁘면 문서 탓이 아니다: 첨부를 pending으로 두고 다시 돈다
+    def down(request):
+        raise httpx.ConnectError("refused")
+
+    with pytest.raises(ParserUnavailable):
+        _service(down).parse(b"x", "application/pdf")
+    assert not _service(down).available()
+    with pytest.raises(ParserUnavailable):
+        _service(lambda r: httpx.Response(503, text="busy")).parse(b"x", "application/pdf")
+    # 시간 초과·형식 거절은 그 문서의 실패
+    timeout = _service(lambda r: httpx.Response(504, text="timeout")).parse(b"x", "application/pdf")
+    assert timeout.status == "failed" and "504" in timeout.error
+
+    def slow(request):
+        raise httpx.ReadTimeout("slow")
+
+    assert _service(slow).parse(b"x", "application/pdf").status == "failed"
+
+
+def test_parser_from_env_picks_the_service_only_when_configured(monkeypatch):
+    from noticedelta.parsing import DockerParser, HttpParser, parser_from_env
+
+    monkeypatch.delenv("NOTICEDELTA_PARSER_URL", raising=False)
+    assert isinstance(parser_from_env(), DockerParser)
+    monkeypatch.setenv("NOTICEDELTA_PARSER_URL", "http://parser:8080/")
+    p = parser_from_env()
+    assert isinstance(p, HttpParser) and p.url == "http://parser:8080"
