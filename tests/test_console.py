@@ -370,3 +370,57 @@ def test_approvals_moved_into_console_and_show_kst(web):
     assert kst(held["decide_by"]) in page and "(UTC)" not in page
     home = web.client.get(f"/p/{web.token}/console").text
     assert "승인 기다림" in home and "판 2를 켜려 합니다" in home  # 2는 '를'
+
+
+# --- 소개 홈과 콘솔 열기 ---
+
+
+def test_intro_home_is_the_platforms_not_the_apps(web):
+    page = web.client.get("/").text
+    assert "앱은 설정 한 장," in page and f"나머지는 {brand.PLATFORM_NAME}가 합니다" in page
+    assert f"<title>{brand.PLATFORM_NAME}" in page
+    assert "문의처도 알리기" in page and "120건" in page and "80건" in page  # 판 대비표(F15)
+    assert 'id="apps"' in page and brand.APP_NAME in page and 'href="/grants"' in page
+    assert "앱이 고른다" in page  # 엔진은 바꿔 끼울 수 있다
+    for n in ("0 / 375", "72%", "68%", "94%", "22개"):
+        assert n in page
+    assert "재현율 0.91" in page  # 숫자에 조건을 붙인다
+    assert 'action="/console"' in page  # 데모가 아니면 링크 붙여 넣기 폼
+    assert 'content="no-referrer"' in page
+
+
+def test_platform_name_lives_in_one_place():
+    from noticedelta.web.app import TEMPLATES
+
+    # 새 템플릿에 이름 글자가 직접 적혀 있지 않다(바꿀 때 brand.py만 고친다)
+    for path in [*(TEMPLATES / "console").glob("*.html"), TEMPLATES / "site.html",
+                 TEMPLATES / "home.html"]:  # fmt: skip
+        text = path.read_text(encoding="utf-8")
+        assert brand.PLATFORM_NAME not in text and brand.PLATFORM_LATIN not in text, path.name
+
+
+def test_intro_links_straight_to_demo_console(web):
+    from fastapi.testclient import TestClient
+
+    from noticedelta.web.app import create_app
+
+    app = create_app(web.factory, now=lambda: T0, cipher=vault.Cipher(vault.Cipher.new_key()),
+                     demo_link="/p/demo-console/console")  # fmt: skip
+    page = TestClient(app).get("/").text
+    assert 'href="/p/demo-console/console"' in page and 'action="/console"' not in page
+
+
+def test_console_link_form_accepts_any_shape_of_my_link(web):
+    token = web.token
+    for link in (f"http://x/p/{token}", f"http://x/p/{token}/", f"http://x/p/{token}/alerts",
+                 f"http://x/p/{token}?group=near#top", f"  {token}  ", f"/p/{token}/console"):  # fmt: skip
+        r = web.client.post("/console", data={"link": link})
+        assert r.status_code == 303 and r.headers["location"] == f"/p/{token}/console", link
+    assert web.client.post("/console", data={"link": "http://x/p/nope"}).status_code == 400
+    assert web.client.post("/console", data={"link": ""}).status_code == 400
+
+
+def test_subscriber_screens_link_to_the_console_and_the_new_form_address(web):
+    page = web.client.get(f"/p/{web.token}").text
+    assert f'href="/p/{web.token}/console"' in page
+    assert 'href="/grants"' in web.client.get("/privacy").text

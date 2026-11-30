@@ -2,7 +2,8 @@
 
 토큰은 DB에 해시로만 있다(people.py). 화면은 토큰으로 사람 ID를 찾아 그 ID로 읽는다.
 
-/                     프로필 입력과 개인정보 수집·이용 동의
+/                     플랫폼 소개 홈 (이름은 brand.py)
+/grants               지원사업 알림 앱: 프로필 입력과 개인정보 수집·이용 동의
 /privacy              개인정보 처리 안내 (누구나)
 /p/<토큰>             내 공고: 해당 · 거의 해당 · 확인 필요, 근거, 자격 변경 예정일
 /p/<토큰>/list        목록 조각 (HTMX가 탭을 바꿀 때)
@@ -15,7 +16,11 @@
 /metrics              운영 지표 (Prometheus 형식, metrics_token이 있을 때만, Bearer 토큰)
 
 플랫폼 콘솔 (앱 소유자, 이름은 brand.py):
+POST /console         내 링크를 붙여 넣으면 그 콘솔로
 /p/<토큰>/console     주의할 일과 내 앱
+/p/<토큰>/apps        내 앱, /apps/<앱>: 정의·판 비교·상태·예산
+/p/<토큰>/sources     내 앱이 읽는 플랫폼 출처와 내 출처(파일 올리기)
+/p/<토큰>/approvals   승인함
 /static/...           콘솔·소개 홈의 CSS
 """
 
@@ -93,6 +98,12 @@ def _date_or_none(v: str | None) -> str | None:
         return date.fromisoformat(v).isoformat() if v else None
     except ValueError:
         return None
+
+
+def token_from_link(text: str) -> str:
+    """붙여 넣은 내 링크(전체 주소, 하위 경로, 쿼리·조각이 붙은 것, 토큰만)에서 토큰을 꺼낸다."""
+    path = urlsplit(text.strip()).path.rstrip("/")
+    return path.rsplit("/p/", 1)[-1].split("/", 1)[0] if "/p/" in path else path.strip("/")
 
 
 def attributes_from_form(form: dict[str, Any]) -> dict[str, Any]:
@@ -186,7 +197,25 @@ def create_app(
         return profile
 
     @app.get("/", response_class=HTMLResponse)
-    def home(request: Request, deleted: int = 0):
+    def intro(request: Request):
+        """플랫폼 소개 홈. 앱(지원사업 알림)의 조건 입력은 /grants에 있다."""
+        ctx = {**common, "demo_link": demo_link}
+        return templates.TemplateResponse(request, "home.html", ctx)
+
+    @app.post("/console")
+    async def open_console(request: Request):
+        """내 링크 주소를 붙여 넣으면 그 링크의 콘솔로 간다(토큰은 주소에만 둔다)."""
+        form = dict(await request.form())
+        token = token_from_link(str(form.get("link", "")))
+        with session_factory() as s:
+            if not token or people.resolve(s, token) is None:
+                raise HTTPException(
+                    400, "내 링크 주소가 아닙니다. 내 링크(/p/로 시작)를 붙여 넣습니다"
+                )
+        return RedirectResponse(f"/p/{token}/console", status_code=303)
+
+    @app.get("/grants", response_class=HTMLResponse)
+    def grants_home(request: Request, deleted: int = 0):
         ctx = {**common, "attrs": {}, "token": None, "deleted": bool(deleted)}
         return templates.TemplateResponse(request, "form.html", ctx)
 
@@ -283,7 +312,7 @@ def create_app(
                 raise HTTPException(404, "없는 링크입니다")
             people.forget(s, person_id, at=now())
             s.commit()
-        return RedirectResponse("/?deleted=1", status_code=303)
+        return RedirectResponse("/grants?deleted=1", status_code=303)
 
     @app.get("/p/{token}/alerts", response_class=HTMLResponse)
     def alerts(request: Request, token: str):
@@ -467,8 +496,7 @@ def create_app(
     async def invite_open(request: Request, code: str):
         """내 링크 주소를 붙여 넣으면 내 링크로 초대를 연다(토큰은 주소에만 둔다)."""
         form = dict(await request.form())
-        path = urlsplit(str(form.get("link", "")).strip()).path.rstrip("/")
-        token = path.rsplit("/p/", 1)[-1].split("/", 1)[0] if "/p/" in path else path.strip("/")
+        token = token_from_link(str(form.get("link", "")))
         with session_factory() as s:
             if people.resolve(s, token) is None:
                 raise HTTPException(
