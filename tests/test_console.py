@@ -181,7 +181,10 @@ def test_definition_view_names_unknown_sources_by_id():
 
 
 def test_platform_sources_lists_readers_and_held_keys():
-    two = [view("app-a", status=st(), title="(가상) 가"), view("app-b", status=st(), title="(가상) 나")]
+    two = [
+        view("app-a", status=st(), title="(가상) 가"),
+        view("app-b", status=st(), title="(가상) 나"),
+    ]
     rows = platform_sources(two, CATALOG, [drift("kstartup", "biz_trgt_age")])
     ks = next(r for r in rows if r["id"] == "kstartup")
     assert [r["app_id"] for r in ks["readers"]] == ["app-a", "app-b"] and ks["kind"] == "API"

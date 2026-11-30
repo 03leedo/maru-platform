@@ -58,45 +58,77 @@
 
 ```python
 def test_attention_orders_kinds_and_reads_each_condition():
-    items = attention([view("w", status=st(held=1, today=16_000, daily=20_000,
-                                            failed={"bizinfo": 1}, gap=13.0,
-                                            fields={"ok": 6, "needs_review": 4}))],
-                      [card("enable_app", "held", app_id="w", version=3),
-                       card("send_inquiry", "approved", what="문의 메일을 보낸다")],
-                      [drift("kstartup", "biz_trgt_age", changed=32, compared=40)], now=T0)
-    assert [i.kind for i in items] == ["approval", "outgoing", "held_alerts", "drift",
-                                       "collect", "collect", "budget", "review"]
+    items = attention(
+        [
+            view(
+                "w",
+                status=st(
+                    held=1,
+                    today=16_000,
+                    daily=20_000,
+                    failed={"bizinfo": 1},
+                    gap=13.0,
+                    fields={"ok": 6, "needs_review": 4},
+                ),
+            )
+        ],
+        [
+            card("enable_app", "held", app_id="w", version=3),
+            card("send_inquiry", "approved", what="문의 메일을 보낸다"),
+        ],
+        [drift("kstartup", "biz_trgt_age", changed=32, compared=40)],
+        now=T0,
+    )
+    assert [i.kind for i in items] == [
+        "approval",
+        "outgoing",
+        "held_alerts",
+        "drift",
+        "collect",
+        "collect",
+        "budget",
+        "review",
+    ]
     assert "「(가상) 지킴이」 판 3을 켜려 합니다" in items[0].text and items[0].href == "approvals"
     assert "문의 메일을 보낸다" in items[1].text  # enable_app이 아닌 카드는 what으로
     assert "40개 중 32개" in items[3].text and items[3].href == "sources"
     assert items[6].href == "apps/w#budget" and "16,000 / 20,000" in items[6].text
 
+
 def test_attention_thresholds():
-    assert not kinds(st(today=15_999, daily=20_000))          # 79.995%: 없음
+    assert not kinds(st(today=15_999, daily=20_000))  # 79.995%: 없음
     assert kinds(st(today=16_000, daily=20_000)) == ["budget"]  # 80%
     assert not kinds(st(gap=12.0)) and kinds(st(gap=12.1)) == ["collect"]
-    assert not kinds(st(fields={"ok": 7, "needs_review": 3}))   # 30%: 없음
+    assert not kinds(st(fields={"ok": 7, "needs_review": 3}))  # 30%: 없음
     assert kinds(st(fields={"ok": 6, "needs_review": 4})) == ["review"]
+
 
 def test_attention_is_empty_without_problems_and_without_snapshots():
     assert attention([view("w", status=st())], [], [], now=T0) == []
     assert attention([view("w", status=st(collect=None))], [], [], now=T0) == []
     assert attention([view("w", status=None)], [], [], now=T0) == []  # 켠 판이 없음
 
+
 def test_attention_ignores_drift_on_sources_no_app_reads_and_dedupes():
-    two = [view("a", status=st(failed={"kstartup": 1})), view("b", status=st(failed={"kstartup": 1}))]
+    two = [
+        view("a", status=st(failed={"kstartup": 1})),
+        view("b", status=st(failed={"kstartup": 1})),
+    ]
     items = attention(two, [], [drift("kstartup", "x"), drift("nowhere", "y")], now=T0)
     assert [i.kind for i in items] == ["drift", "collect"]  # 같은 수집 문장은 한 번
+
 
 def test_enable_request_shows_alert_fields_before_and_after():
     # 켠 판의 알림 필드 [deadline], 요청 판 [deadline, amount] → before "마감일", after "마감일, 지원 금액"
     ...
+
 
 def test_budget_view_and_kst():
     assert budget_view(st(today=18_400, daily=20_000))["ratio"] == 0.92
     assert budget_view(st(today=5, daily=0))["ratio"] == 0
     assert kst(datetime(2026, 12, 1, 9, tzinfo=UTC)) == "12월 1일 18:00"
     assert kst("2026-12-01T09:00:00+00:00") == "12월 1일 18:00" and kst(None) == ""
+
 
 def test_definition_view_reads_labels_and_where_values_come_from():
     d = definition_view(APP, CATALOG)
@@ -105,8 +137,8 @@ def test_definition_view_reads_labels_and_where_values_come_from():
     assert deadline["label"] == "마감일" and deadline["from"] == "출처 값(apply_end)"
     assert any(f["from"] == "글에서 뽑음" for f in d["fields"])
 
-def test_platform_sources_lists_readers_and_held_keys():
-    ...  # 두 앱이 kstartup을 읽으면 readers 둘, held에 biz_trgt_age
+
+def test_platform_sources_lists_readers_and_held_keys(): ...  # 두 앱이 kstartup을 읽으면 readers 둘, held에 biz_trgt_age
 ```
 
   `test_enable_request_shows_alert_fields_before_and_after`와 `test_platform_sources_lists_readers_and_held_keys`는 주석의 값으로 단언을 채운다. 알림 필드가 같으면 before/after는 None이고 detail에 `"판 2 대비 고친 곳 N곳"`(`app.changed_paths` 개수)을 적는다.
@@ -147,18 +179,24 @@ def test_console_home_shows_attention_then_apps(web):
     assert "아직 만든 앱이 없습니다" in client.get(f"/p/{other_token}/console").text
     assert client.get("/p/nope/console").status_code == 404
 
+
 def test_console_home_with_nothing_to_do_says_so(web):
     assert "지금 확인할 일이 없습니다" in web.client.get(f"/p/{web.token}/console").text
 
+
 def test_console_home_counts_a_held_alert(web):
-    add_held_alert(web.factory, "my-watch")   # OutboxAlert(status="held", app_id="my-watch", app_version=1)
+    add_held_alert(
+        web.factory, "my-watch"
+    )  # OutboxAlert(status="held", app_id="my-watch", app_version=1)
     page = web.client.get(f"/p/{web.token}/console").text
     assert "붙잡힌 알림" in page and f'href="/p/{web.token}/apps/my-watch#status"' in page
+
 
 def test_an_app_with_drafts_only_still_renders(web):
     register_draft_only(web.factory, web.owner_id, "draft-only")  # 켜지 않은 판 1
     page = web.client.get(f"/p/{web.token}/console").text
     assert "draft-only" in page and "아직 켜지 않음" in page
+
 
 def test_static_css_is_served(web):
     r = web.client.get("/static/console.css")
@@ -200,9 +238,11 @@ def test_app_detail_shows_definition_budget_and_versions(web):
     assert "공동 몫" in page
     assert "<details>" in page  # 원본 JSON
 
+
 def test_compare_uses_the_ledger_pattern(web):
     page = web.client.get(f"/p/{web.token}/apps/my-watch?a=1&b=2").text
     assert '<s class="before">' in page and '<strong class="after">(가상) 고친 지킴이' in page
+
 
 def test_user_titles_are_escaped_in_console(web):
     register_draft_only(web.factory, web.owner_id, "xss-app", title="<script>x</script>")
@@ -236,6 +276,7 @@ def test_sources_page_lists_platform_sources_read_by_my_apps(web):
     assert "기업마당" in page and "K-Startup" in page and "my-watch" in page
     assert "biz_trgt_age" in page and "40개 중 32개" in page
     assert "내가 등록한 출처가 없습니다" in page
+
 
 def test_approvals_moved_into_console_and_show_kst(web_with_gateway):
     held = request_enable(web_with_gateway, "my-watch", 2)  # enable_app → held
@@ -277,6 +318,7 @@ def test_intro_home_is_the_platforms_not_the_apps(env):
     assert "재현율 0.91" in page  # 숫자에 조건을 붙인다
     assert 'action="/console"' in page  # 데모가 아니면 링크 붙여 넣기 폼
 
+
 def test_platform_name_lives_in_one_place():
     # 새 템플릿에 이름 글자가 직접 적혀 있지 않다(바꿀 때 brand.py만 고친다)
     for path in (TEMPLATES / "console").glob("*.html"):
@@ -284,17 +326,25 @@ def test_platform_name_lives_in_one_place():
     for name in ("site.html", "home.html"):
         assert brand.PLATFORM_NAME not in (TEMPLATES / name).read_text(encoding="utf-8")
 
+
 def test_intro_links_straight_to_demo_console(tmp_path):
     page = client(env_with(demo_link="/p/demo-console/console")).get("/").text
     assert 'href="/p/demo-console/console"' in page and 'action="/console"' not in page
 
+
 def test_console_link_form_accepts_any_shape_of_my_link(env):
     c, token = client(env), make_profile(env)
-    for link in (f"http://x/p/{token}", f"http://x/p/{token}/", f"http://x/p/{token}/alerts",
-                 f"http://x/p/{token}?group=near#top", token):
+    for link in (
+        f"http://x/p/{token}",
+        f"http://x/p/{token}/",
+        f"http://x/p/{token}/alerts",
+        f"http://x/p/{token}?group=near#top",
+        token,
+    ):
         r = c.post("/console", data={"link": link})
         assert r.status_code == 303 and r.headers["location"] == f"/p/{token}/console"
     assert c.post("/console", data={"link": "http://x/p/nope"}).status_code == 400
+
 
 def test_mine_links_to_the_console(env):
     assert f'href="/p/{token}/console"' in client(env).get(f"/p/{token}").text
@@ -333,7 +383,8 @@ def test_mine_links_to_the_console(env):
 def test_console_demo_fills_every_screen_and_is_idempotent(tmp_path):
     factory = fresh_db(tmp_path)
     with factory() as s:
-        seed_demo(s, date(2026, 12, 1)); s.commit()
+        seed_demo(s, date(2026, 12, 1))
+        s.commit()
     link = seed_console_demo(factory, now=T0, root=tmp_path / "snap")
     assert link == "/p/demo-console/console"
     counts = table_counts(factory)
@@ -341,8 +392,16 @@ def test_console_demo_fills_every_screen_and_is_idempotent(tmp_path):
     assert table_counts(factory) == counts  # 두 번 넣어도 늘지 않는다
     for app_id in DEMO_APPS:  # 정의가 검증을 통과한다
         assert check_app(body(factory, app_id), sources=catalog_and(factory, DEMO_SOURCE)) == []
-    c = TestClient(create_app(factory, now=lambda: T0, today=lambda: date(2026, 12, 1),
-                              snapshots=tmp_path / "snap", demo_link=link, cipher=new_cipher()))
+    c = TestClient(
+        create_app(
+            factory,
+            now=lambda: T0,
+            today=lambda: date(2026, 12, 1),
+            snapshots=tmp_path / "snap",
+            demo_link=link,
+            cipher=new_cipher(),
+        )
+    )
     home = c.get(link).text
     for name in ("승인 기다림", "붙잡힌 알림", "출처 형식 변화", "하루 한도", "수집 문제"):
         assert name in home
@@ -351,8 +410,10 @@ def test_console_demo_fills_every_screen_and_is_idempotent(tmp_path):
     assert "(가상) 부산 창업지원단 공고 목록" in c.get("/p/demo-console/sources").text
     assert 'href="/p/demo-console/console"' in c.get("/").text
 
-def test_refresh_replaces_an_expired_request(tmp_path):
-    ...  # T0 + 25시간에 refresh → 옛 카드는 discarded, held enable_app 카드가 새로 하나
+
+def test_refresh_replaces_an_expired_request(
+    tmp_path,
+): ...  # T0 + 25시간에 refresh → 옛 카드는 discarded, held enable_app 카드가 새로 하나
 ```
 
   `check_app`의 실제 인자 이름과 반환 모양은 `appspec.py:485`을 보고 맞춘다(문제가 없다는 뜻의 값으로 단언).
