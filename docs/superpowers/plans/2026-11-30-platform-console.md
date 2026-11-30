@@ -22,6 +22,7 @@
 - 글: 한국어 문장, 대문자 꼬리표·가운뎃점으로 이은 꼬리표 줄·단추 글 끝의 "→"를 쓰지 않는다. 연구 숫자는 조건과 함께(예: "토큰 72% 덜(재현율 0.91, B2 0.97)").
 - 시각은 한국 시간으로 보인다(`kst` 필터).
 - 콘솔은 그 사람이 소유자인 앱만 보인다. 남의 앱은 404.
+- **이름**: 플랫폼 이름은 `src/noticedelta/web/brand.py`의 `PLATFORM_NAME = "마루"`, `PLATFORM_LATIN = "Maru"`, 앱 이름은 `APP_NAME = "NoticeDelta"`. 새 템플릿과 시험은 이 상수(`BRAND` 문맥, `from noticedelta.web import brand`)로만 이름을 쓰고 글자를 직접 적지 않는다. 소개 홈과 콘솔은 플랫폼 이름, 구독자 화면(`base.html`)은 앱 이름 그대로.
 - 새로 바꾸는 동작을 넣지 않는다(판 비교, 파일 올리기·거두기, 승인함의 결정만).
 
 ## Review Focus
@@ -118,7 +119,7 @@ def test_platform_sources_lists_readers_and_held_keys():
 ### Task 2: 공통 머리·CSS·콘솔 홈
 
 **Files:**
-- Create: `src/noticedelta/web/static/console.css`, `src/noticedelta/web/templates/site.html`, `src/noticedelta/web/templates/console/base.html`, `src/noticedelta/web/templates/console/home.html`
+- Create: `src/noticedelta/web/brand.py`, `src/noticedelta/web/static/console.css`, `src/noticedelta/web/templates/site.html`, `src/noticedelta/web/templates/console/base.html`, `src/noticedelta/web/templates/console/home.html`
 - Modify: `src/noticedelta/web/app.py` (`create_app` 인자, `StaticFiles`, 새 경로, 공통 콘솔 문맥), 머리 주석의 경로 목록
 - Test: `tests/test_console.py`
 
@@ -128,7 +129,7 @@ def test_platform_sources_lists_readers_and_held_keys():
   - `create_app(..., snapshots: Path | None = None, demo_link: str | None = None)` — `snapshots`가 없으면 `snapshots_root()`. `demo_link`는 Task 5·6이 쓴다.
   - `app.mount("/static", StaticFiles(directory=STATIC), name="static")`, `STATIC = Path(__file__).parent / "static"`.
   - 내부 함수 `console_ctx(s, token, person_id) -> dict` — 키 `token, apps, items, cards, counts`(`counts = {"attention": len(items), "approvals": held 카드 수}`), `as_of`(`kst(now())`). 모든 콘솔 쪽이 이것을 문맥에 섞는다.
-  - `env.filters["kst"] = kst`
+  - `env.filters["kst"] = kst`, `common["BRAND"] = brand` (모듈 그대로: `BRAND.PLATFORM_NAME` 등)
   - `GET /p/{token}/console` → `console/home.html`
   - `site.html` 블록: `title`, `head`, `body`. `console/base.html` 블록: `page_title`, `content`; 메뉴 항목의 `aria-current="page"`는 문맥 `nav`(`"home" | "apps" | "sources" | "approvals"`)로 정한다.
 
@@ -141,6 +142,7 @@ def test_console_home_shows_attention_then_apps(web):
     assert "주의할 일" in page and "내 앱" in page and "my-watch" in page
     assert page.index("주의할 일") < page.index("내 앱")
     assert 'href="/static/console.css"' in page and 'content="no-referrer"' in page
+    assert brand.PLATFORM_NAME in page and f'href="/p/{token}"' in page  # 앱 화면으로 가는 길
     assert "my-watch" not in client.get(f"/p/{other_token}/console").text
     assert "아직 만든 앱이 없습니다" in client.get(f"/p/{other_token}/console").text
     assert client.get("/p/nope/console").status_code == 404
@@ -166,7 +168,7 @@ def test_static_css_is_served(web):
 - [ ] **Step 2: 실패 확인** — `uv run pytest tests/test_console.py -q -k "console_home or drafts_only or static"` → 404.
 - [ ] **Step 3: 구현**
   - `site.html`: `lang="ko"`, 문자 집합, 뷰포트, no-referrer, Google Fonts `<link>`(Hahmlet 600, IBM Plex Sans KR 400;500;600, `display=swap`), `/static/console.css`, htmx(지금 `base.html`과 같은 주소).
-  - `console/base.html`: 왼쪽 메뉴(글자 표지 `Notice<span class="delta">Δ</span>elta`, 주의할 일(수), 내 앱, 출처, 승인함(수), 구독자 화면 `/p/<토큰>`), 본문 `<main>`. 메뉴의 수는 0이면 숨긴다.
+  - `console/base.html`: 왼쪽 메뉴(글자 표지 `{{ BRAND.PLATFORM_NAME }}` + 작은 "콘솔", 주의할 일(수), 내 앱, 출처, 승인함(수), 선 아래 "내 지원사업({{ BRAND.APP_NAME }})" `/p/<토큰>`), 본문 `<main>`. 메뉴의 수는 0이면 숨긴다. 쪽 `<title>`은 `"<쪽 이름> · {{ BRAND.PLATFORM_NAME }} 콘솔"`.
   - `console/home.html`: 제목, 기준 시각(`as_of`, "· 지난 7일"), 항목 줄(종류 · 문장과 자세히(before/after가 있으면 대비 무늬) · 링크), 빈 경우 문장, 그 아래 "내 앱" 표(설계 문서의 네 칸). 링크 글은 항목 종류별로 "승인함에서 보기", "출처 보기", "상태 보기", "예산 보기".
   - `console.css`: Global Constraints의 값. 860px보다 좁으면 메뉴가 위쪽 가로 줄(넘치면 가로로 밀기)이 되고, 표는 `overflow-x: auto` 상자 안에서만 가로로 민다. 포커스 윤곽선. 소개 홈용 클래스는 Task 5에서 더한다.
 - [ ] **Step 4: 통과 확인** — `uv run pytest tests/test_console.py tests/test_web.py tests/test_app_console.py -q` → PASS.
@@ -263,13 +265,24 @@ def test_approvals_moved_into_console_and_show_kst(web_with_gateway):
   - 새 시험:
 
 ```python
-def test_intro_home_explains_the_platform(env):
+def test_intro_home_is_the_platforms_not_the_apps(env):
     page = client(env).get("/").text
-    assert "공고가 고쳐지면" in page and "정정 전" in page and "정정 후" in page
-    for n in ("0 / 375", "72%", "68%", "94%"):
+    assert f"앱은 설정 한 장, 나머지는 {brand.PLATFORM_NAME}가 합니다" in page
+    assert f"<title>{brand.PLATFORM_NAME}" in page
+    assert "문의처도 알리기" in page and "120건" in page and "80건" in page  # 판 대비표(F15)
+    assert 'id="apps"' in page and brand.APP_NAME in page and 'href="/grants"' in page
+    assert "앱이 고른다" in page  # 엔진은 바꿔 끼울 수 있다
+    for n in ("0 / 375", "72%", "68%", "94%", "22개"):
         assert n in page
     assert "재현율 0.91" in page  # 숫자에 조건을 붙인다
     assert 'action="/console"' in page  # 데모가 아니면 링크 붙여 넣기 폼
+
+def test_platform_name_lives_in_one_place():
+    # 새 템플릿에 이름 글자가 직접 적혀 있지 않다(바꿀 때 brand.py만 고친다)
+    for path in (TEMPLATES / "console").glob("*.html"):
+        assert brand.PLATFORM_NAME not in path.read_text(encoding="utf-8")
+    for name in ("site.html", "home.html"):
+        assert brand.PLATFORM_NAME not in (TEMPLATES / name).read_text(encoding="utf-8")
 
 def test_intro_links_straight_to_demo_console(tmp_path):
     page = client(env_with(demo_link="/p/demo-console/console")).get("/").text
@@ -288,7 +301,7 @@ def test_mine_links_to_the_console(env):
 ```
 
 - [ ] **Step 2: 실패 확인** — `uv run pytest tests/test_web.py tests/test_console.py -q` → FAIL.
-- [ ] **Step 3: 구현** — `home.html`은 `site.html`을 넓히고 설계 문서 "소개 홈"의 1~7을 그 순서로. 대비표 예시의 값: (가상) 2026 부산 청년 창업 지원사업 · 정정공고 제2차, 신청 마감 `2026. 12. 10.(목) 18:00` → `2026. 12. 3.(목) 18:00`, 대표자 연령 `만 39세 이하` → `만 34세 이하`, 지원 금액 `최대 5천만 원` 바뀌지 않음, 결과 `12명`(마감이 당겨졌다고 알림) · `3명`(자격이 바뀌어 따로 알림) · `26명`(해당이 없어 알리지 않음), "(가상) 예시". 흐름 여섯 단계와 숫자: 출처(기업마당·K-Startup API, 게시판, 파일) → 수집(6시간마다, 원문과 첨부까지 · 첨부 94%를 읽음) → 조각 맞추기(정정 전후를 문단·표 행으로 · 바뀐 글 놓침 0 / 375, 합성 정정 340건) → 앱(읽는 키·필드·자격 규칙 · 토큰 72% 덜, 전체 재추출 대비 재현율 0.91, B2 0.97) → 알림(바뀐 사람에게만, 근거 조각과 함께) → 구독자(내 정보는 금고에 · 승인 요청 68% 줄임). 단계 사이는 화살표, 번호 없음. 860px보다 좁으면 세로로 쌓는다. "앱은 설정 한 장"의 발췌는 `grants.APP`의 `sources[0]`, `engine.fields.deadline`, `alerts.rules[1]`을 YAML 모양으로 손으로 적은 몇 줄.
+- [ ] **Step 3: 구현** — `home.html`은 `site.html`을 넓히고 설계 문서 "소개 홈"의 1~7을 그 순서로, 이름은 모두 `{{ BRAND.PLATFORM_NAME }}`·`{{ BRAND.APP_NAME }}`. 제목의 조사 "가"는 상수 뒤에 그대로 붙인다(이름을 바꿀 때 조사도 함께 볼 것을 `brand.py` 주석에 적는다). 판 대비표 값: 머리 "지원사업 정정 알림 · 켠 판 대 초안 「문의처도 알리기」", 알림 필드 `<s class="before">마감일, 지원 금액, 제출 서류</s>` → `<strong class="after">마감일, 지원 금액, 제출 서류, 문의처</strong>`, 읽는 출처 "기업마당, K-Startup" 그대로, 결과 `120건`(생기는 알림) · `80건`(그중 가짜 알림, 사람 라벨) · `0`(쓴 토큰), 끝줄 "지난 정정 30건과 가상 구독자 20명으로 미리 돌렸습니다. 그래서 이 초안은 켜지 않았습니다." 흐름 여섯 단계: 출처(기업마당·K-Startup API, 게시판, 올린 파일) → 수집(6시간마다, 원문과 첨부까지 · 첨부 94%를 읽음) → 원문 맞추기(정정 전후를 문단·표 행으로 · 바뀐 글 놓침 0 / 375, 합성 정정 340건) → 엔진(앱이 고른다. 지금은 변경 영향 엔진 · 토큰 72% 덜, 전체 재추출 대비, 재현율 0.91 대 0.97) → 알림(바뀐 사람에게만, 근거 조각과 함께) → 구독자(내 정보는 금고에). 흐름 아래 한 줄: "수집과 맞추기는 출처마다 한 번, 엔진과 알림은 앱마다 따로 돕니다." 앱 목록과 공통 부품의 문장·숫자는 설계 문서 4·5번 그대로(F12 "실행 22개 모두 같음", F3 "조각 84.7만 개 불일치 0", F16 "승인 요청 68% 줄임, 내 정보 샘 0, 직접 짠 과제 20개 파일럿"). 단계 사이는 화살표, 번호 없음. 860px보다 좁으면 세로로 쌓는다.
 - [ ] **Step 4: 통과 확인** — `uv run pytest -q` → PASS.
 - [ ] **Step 5: 커밋** — `git commit -m "소개 홈과 콘솔 열기, 조건 입력은 /grants로"`
 
