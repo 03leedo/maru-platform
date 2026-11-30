@@ -32,6 +32,7 @@ from noticedelta.sources.rss import fetch_bytes, fetch_feed, to_record  # noqa: 
 
 OPERATOR = ("kstartup", "bizinfo")  # 운영자 출처(실패하면 알린다)
 
+load_env()  # OUT이 .env의 NOTICEDELTA_SNAPSHOTS를 따르도록 먼저(main에서 다시 불러도 같다)
 OUT = snapshots_root()  # NOTICEDELTA_SNAPSHOTS, 기본 data/snapshots
 LOCK = OUT / ".lock"
 STALE_LOCK_S = 2 * 3600

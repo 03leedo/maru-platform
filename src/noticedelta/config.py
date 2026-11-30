@@ -37,7 +37,9 @@ def database_url() -> str:
 
 
 def snapshots_root() -> Path:
-    return Path(os.environ.get("NOTICEDELTA_SNAPSHOTS", ROOT / "data" / "snapshots"))
+    """원문 폴더. NOTICEDELTA_SNAPSHOTS가 상대 경로면 저장소 폴더 기준으로 푼다(실행한 폴더와 무관하게)."""
+    path = Path(os.environ.get("NOTICEDELTA_SNAPSHOTS", ROOT / "data" / "snapshots"))
+    return path if path.is_absolute() else ROOT / path
 
 
 def blob_store(root: Path | None = None) -> LocalBlobStore:

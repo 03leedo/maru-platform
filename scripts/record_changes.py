@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 ROOT = Path(__file__).resolve().parents[1]
 from noticedelta.blobstore import LocalBlobStore  # noqa: E402
-from noticedelta.config import load_env, open_db  # noqa: E402
+from noticedelta.config import load_env, open_db, snapshots_root  # noqa: E402
 from noticedelta.db import models  # noqa: E402
 from noticedelta.history import record_item, replay  # noqa: E402
 from noticedelta.ingest import parse_attachments  # noqa: E402
@@ -26,11 +26,11 @@ from noticedelta.parsing import DockerParser  # noqa: E402
 
 
 def main() -> None:
+    load_env()  # 인자 기본값(원문 폴더 등)이 .env를 따르도록 먼저 읽는다
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default=str(ROOT / "data" / "snapshots"))
+    ap.add_argument("--root", default=str(snapshots_root()))
     ap.add_argument("--all", action="store_true", help="버전이 하나인 사업도 기록")
     args = ap.parse_args()
-    load_env()
     engine, _ = open_db()
     store = LocalBlobStore(Path(args.root) / "blobs")
     parser = DockerParser()
