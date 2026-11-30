@@ -25,13 +25,13 @@
   <tbody>
   {% for v in apps %}
   {% set drafts = v.versions | selectattr("enabled_at", "none") | list | length %}
-  {% set mine = items | selectattr("app_id", "equalto", v.id) | list | length %}
+  {% set mine = per_app[v.id] %}
   <tr>
     <td><a href="/p/{{ token }}/apps/{{ v.id }}"><strong>{{ v.latest.title }}</strong></a><span class="id">{{ v.id }}</span></td>
     <td>{% if v.current %}판 {{ v.current.version }}{% else %}아직 켜지 않음{% endif %}{% if drafts %}<span class="muted">, 초안 {{ drafts }}</span>{% endif %}</td>
     <td>{% if v.status %}{% set c = v.status.collect %}{% if mine %}<span class="pill hold">확인 {{ mine }}</span>{% else %}<span class="pill ok">정상</span>{% endif %} 알림 {{ v.status.alerts.sent }}개{% if c and c.runs and not (c.sources.values() | selectattr("failed") | list) %}<span class="muted">, 수집 {{ c.runs }}번 모두 정상</span>{% endif %}{% else %}<span class="pill neutral">초안</span>{% endif %}</td>
-    <td>{% if v.status %}{% set b = budget_view(v.status) %}<span{% if b.ratio >= 0.8 %} class="warn-num"{% endif %}>{{ b.today | comma }} / {{ b.daily | comma }}</span>
-      <div class="bar{% if b.ratio >= 0.8 %} hot{% endif %}" aria-hidden="true"><i style="width: {{ (b.ratio * 100) | round(1) }}%"></i></div>{% else %}<span class="muted">없음</span>{% endif %}</td>
+    <td>{% if v.status %}{% set b = budget_view(v.status) %}<span{% if b.ratio >= WARN %} class="warn-num"{% endif %}>{{ b.today | comma }} / {{ b.daily | comma }}</span>
+      <div class="bar{% if b.ratio >= WARN %} hot{% endif %}" aria-hidden="true"><i style="width: {{ (b.ratio * 100) | round(1) }}%"></i></div>{% else %}<span class="muted">없음</span>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>

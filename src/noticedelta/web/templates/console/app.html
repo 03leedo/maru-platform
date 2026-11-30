@@ -145,14 +145,14 @@
   {% if budget %}
   <div class="meter">
     <p><strong>하루 한도</strong> 오늘 {{ budget.today | comma }} / {{ budget.daily | comma }} 토큰</p>
-    <div class="bar{% if budget.ratio >= 0.8 %} hot{% endif %}" role="img" aria-label="하루 한도의 {{ (budget.ratio * 100) | round | int }}%"><i style="width: {{ (budget.ratio * 100) | round(1) }}%"></i></div>
+    <div class="bar{% if budget.ratio >= WARN %} hot{% endif %}" role="img" aria-label="하루 한도의 {{ (budget.ratio * 100) | round | int }}%"><i style="width: {{ (budget.ratio * 100) | round(1) }}%"></i></div>
     <p class="muted">지난 7일 {{ budget.period | comma }} 토큰.</p>
   </div>
   {% if budget.shared_daily is not none %}
   <div class="meter">
     <p><strong>다른 앱들의 공동 몫</strong> 오늘 {{ budget.shared_today | comma }} / {{ budget.shared_daily | comma }} 토큰</p>
-    <div class="bar{% if budget.shared_ratio >= 0.8 %} hot{% endif %}" role="img" aria-label="공동 몫의 {{ (budget.shared_ratio * 100) | round | int }}%"><i style="width: {{ (budget.shared_ratio * 100) | round(1) }}%"></i></div>
-    <p class="muted">주 앱 밖의 앱들이 하루 전체 한도의 30%를 함께 씁니다.</p>
+    <div class="bar{% if budget.shared_ratio >= WARN %} hot{% endif %}" role="img" aria-label="공동 몫의 {{ (budget.shared_ratio * 100) | round | int }}%"><i style="width: {{ (budget.shared_ratio * 100) | round(1) }}%"></i></div>
+    <p class="muted">주 앱 밖의 앱들이 하루 전체 한도의 {{ SHARED_PCT }}%를 함께 씁니다.</p>
   </div>
   {% endif %}
   {% else %}

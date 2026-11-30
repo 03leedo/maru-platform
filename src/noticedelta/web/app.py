@@ -158,9 +158,10 @@ def create_app(
     templates = Jinja2Templates(env=env)
 
     def snapshot_runs() -> Path | None:
-        """수집 기록 폴더. runs가 없는 서버(웹만 띄운 곳)는 기록을 볼 수 없는 것으로 본다."""
+        """수집 기록 폴더. 폴더가 없으면 볼 수 없다고 알리고(주의할 일), 있는데 runs가 없으면
+        수집이 한 번도 돌지 않은 것으로 센다."""
         root = snapshots or snapshots_root()
-        return root if (root / "runs").is_dir() else None
+        return root if root.is_dir() else None
 
     common = {
         "GROUPS": GROUPS,
@@ -175,6 +176,8 @@ def create_app(
         "KIND_NAMES": calc.KIND_NAMES,
         "GO_NAMES": calc.GO_NAMES,
         "SEVERITY": calc.SEVERITY,
+        "SHARED_PCT": round(budgets.OTHERS_SHARE * 100),
+        "WARN": calc.BUDGET_WARN,
         "SENSITIVITY": calc.SENSITIVITY,
     }
 
@@ -349,7 +352,10 @@ def create_app(
         apps = calc.collect(s, person_id, now=at, root=snapshot_runs(), primary=consent.APP.id,
                             daily=daily)  # fmt: skip
         cards = gate.inbox(s, person_id=person_id)
-        items = calc.attention(apps, cards, drift.pending(s), now=at)
+        mine = user_sources.sheets(s, owner=person_id)
+        drifts = drift.pending(s)
+        titles = {sid: sheet.title for sid, sheet in mine.items()}
+        items = calc.attention(apps, cards, drifts, now=at, titles=titles)
         runs = [v.status["collect"]["runs"] for v in apps if v.status and v.status["collect"]]
         return {
             **common,
@@ -363,6 +369,9 @@ def create_app(
             },
             "as_of": kst(at),
             "kind_counts": [(k, n) for k in calc.KINDS if (n := sum(i.kind == k for i in items))],
+            "per_app": {v.id: sum(v.id in i.apps for i in items) for v in apps},
+            "sheets": mine,
+            "drifts": drifts,
             "quiet": {
                 "runs": max(runs) if runs else None,
                 "sent": sum(v.status["alerts"]["sent"] for v in apps if v.status),
@@ -388,7 +397,8 @@ def create_app(
     def approvals(request: Request, token: str):
         with session_factory() as s:
             person_id = load(s, token).person_id
-            cards = gate.inbox(s, person_id=person_id)
+            ctx = console_ctx(s, token, person_id)  # 승인 카드도 여기서 한 번만 읽는다
+            cards = ctx["cards"]
             sessions = s.scalars(
                 sa.select(AgentSessionRow)
                 .where(
@@ -409,7 +419,6 @@ def create_app(
                 .order_by(ToolActionRow.requested_at.desc())
                 .limit(20)
             ).all()
-            ctx = console_ctx(s, token, person_id)
             ctx |= {"nav": "approvals", "cards": cards, "sessions": sessions, "done": done,
                     "FLAG_NAMES": FLAG_NAMES, "STATUS_NAMES": ACTION_STATUS_NAMES}  # fmt: skip
             return templates.TemplateResponse(request, "console/approvals.html", ctx)
@@ -551,16 +560,18 @@ def create_app(
             person_id = load(s, token).person_id
             ctx = console_ctx(s, token, person_id)
             rows = []
-            for sid, sheet in user_sources.sheets(s, owner=person_id).items():
+            for sid, sheet in ctx["sheets"].items():
                 kind = sheet.connector.kind
                 drops = user_sources.drops(s, sid, limit=10) if kind == "file_drop" else []
                 readers = [{"app_id": v.id, "title": v.latest.title, "read": list(u.read)}
                            for v in ctx["apps"] for u in v.latest.sources if u.id == sid]  # fmt: skip
+                held = [{"key": d.key, "kind": d.kind, "changed": d.changed,
+                         "compared": d.compared} for d in ctx["drifts"] if d.source == sid]  # fmt: skip
                 rows.append({"id": sid, "title": sheet.title, "kind": kind, "item": sheet.item,
-                             "drops": drops, "readers": readers})  # fmt: skip
+                             "drops": drops, "readers": readers, "held": held})  # fmt: skip
             ctx |= {
                 "nav": "sources",
-                "platform": calc.platform_sources(ctx["apps"], CATALOG, drift.pending(s)),
+                "platform": calc.platform_sources(ctx["apps"], CATALOG, ctx["drifts"]),
                 "sources": rows,
                 "max_mb": file_drop.MAX_BYTES // 10**6,
                 "DRIFT_KINDS": calc.DRIFT_KINDS,
@@ -641,7 +652,7 @@ def create_app(
         ctx |= {
             "nav": "apps",
             "view": view,
-            "mine": [i for i in ctx["items"] if i.app_id == app_id],
+            "mine": [i for i in ctx["items"] if app_id in i.apps],
             "definition": calc.definition_view(view.latest, sheets),
             "budget": calc.budget_view(view.status) if view.status else None,
             "cap": cap,

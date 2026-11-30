@@ -396,8 +396,9 @@ def refresh_console_demo(factory: Callable[[], Session], *, now: datetime, root:
     with factory() as s:
         pid = people.resolve(s, DEMO_TOKEN)
         for card in gate.inbox(s, person_id=pid):
-            due = _aware(card.get("decide_by"))
-            if card["status"] == "held" and due is not None and due <= now:
+            # 기한이 지난 승인 요청, 그리고 승인했지만 워커가 없는 데모라 실행되지 않고 남은 것
+            due = _aware(card.get("decide_by" if card["status"] == "held" else "commit_after"))
+            if due is not None and due <= now:
                 gate.discard(s, card["id"], by="svc:demo", now=now, why="데모 기한 지남")
         s.commit()
         waiting = [c for c in gate.inbox(s, person_id=pid) if c["tool"] == "enable_app"]

@@ -124,3 +124,29 @@ def test_refresh_tops_up_today_usage_once(tmp_path):
     refresh_console_demo(factory, now=nxt, root=root)
     with factory() as s:
         assert flight.spent_tokens(s, nxt - timedelta(hours=9), refs=[ref]) == 18_400
+
+
+def test_demo_shows_the_held_source_on_every_app_that_reads_it(tmp_path):
+    factory = fresh_db(tmp_path)
+    root = tmp_path / "snap"
+    link = seed_console_demo(factory, now=T0, root=root)
+    c = TestClient(create_app(factory, now=lambda: T0, snapshots=root, demo_link=link,
+                              cipher=vault.Cipher(vault.Cipher.new_key())))  # fmt: skip
+    assert "출처 형식 변화" in c.get(f"/p/{DEMO_TOKEN}/apps/busan-watch").text  # kstartup을 읽는다
+
+
+def test_refresh_drops_an_approved_request_the_worker_never_ran(tmp_path):
+    from noticedelta.agent import build_gateway
+
+    factory = fresh_db(tmp_path)
+    root = tmp_path / "snap"
+    seed_console_demo(factory, now=T0, root=root)
+    [card] = held_enable_cards(factory)
+    gate = build_gateway(factory)
+    with factory() as s:
+        gate.approve(s, card.id, by="person:demo", now=T0)  # 데모에는 워커가 없다
+        s.commit()
+    refresh_console_demo(factory, now=T0 + timedelta(hours=25), root=root)
+    with factory() as s:
+        assert s.get(models.ToolActionRow, card.id).status == "discarded"
+    assert len(held_enable_cards(factory)) == 1  # 다음 데모에서 다시 승인할 수 있다

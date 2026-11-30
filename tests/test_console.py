@@ -109,7 +109,8 @@ def test_attention_orders_kinds_and_reads_each_condition():
     assert "12월 1일 18:00까지 승인하지 않으면 버립니다" in items[0].detail
     assert "문의 메일을 보낸다" in items[1].text  # enable_app이 아닌 카드는 what으로
     assert "12월 1일 12:40에 나갑니다" in items[1].detail
-    assert items[2].href == "apps/watch#status" and items[2].app_id == "watch"
+    assert items[2].href == "apps/watch#status" and items[2].apps == ("watch",)
+    assert items[3].apps == ("watch",) and items[4].apps == ("watch",)  # 출처·수집도 앱에 붙는다
     assert "40개 중 32개" in items[3].text and items[3].href == "sources"
     assert CATALOG["kstartup"].title in items[3].text
     assert "bizinfo 1번" in items[4].text and "13.0시간" in items[5].text
@@ -127,17 +128,51 @@ def test_attention_thresholds():
     assert kinds(st(runs=0)) == ["collect"]
 
 
-def test_attention_is_empty_without_problems_and_without_snapshots():
+def test_attention_is_empty_without_problems():
     assert attention([view("watch", status=st())], [], [], now=T0) == []
-    assert attention([view("watch", status=st(collect=False))], [], [], now=T0) == []
     assert attention([view("watch", status=None)], [], [], now=T0) == []  # 켠 판이 없음
 
 
-def test_attention_ignores_drift_on_sources_no_app_reads_and_dedupes():
+def test_attention_says_when_collect_records_cannot_be_read():
+    # 스냅샷 폴더가 없는 서버: 조용히 넘어가지 않고 볼 수 없다고 알린다(리뷰 #87)
+    [item] = attention([view("watch", status=st(collect=False))], [], [], now=T0)
+    assert item.kind == "collect" and "수집 기록을 볼 수 없습니다" in item.text
+    assert item.apps == ("watch",)
+
+
+def test_attention_reports_daily_total_and_attachment_problems():
+    full = st()
+    full["budget"] |= {"all_today": 160_000, "all_daily": 200_000}  # 하루 전체의 80%
+    assert [i.text for i in attention([view("watch", status=full)], [], [], now=T0)] == [
+        "하루 전체 한도의 오늘 토큰이 160,000 / 200,000입니다."
+    ]
+    att = st()
+    att["collect"]["sources"]["bizinfo"]["attachment_errors"] = 2
+    assert (
+        "첨부를 받지 못한 적이 2번"
+        in attention([view("watch", status=att)], [], [], now=T0)[0].text
+    )
+    parse = st()
+    parse["attachments"] = {"ok": 6, "needs_review": 3, "unsupported": 1}  # 40%
+    [item] = attention([view("watch", status=parse)], [], [], now=T0)
+    assert item.kind == "review" and "새 첨부 10개 중 4개" in item.text
+
+
+def test_attention_ignores_drift_on_sources_no_app_reads_and_merges_shared_problems():
     two = [view("app-a", status=st(failed={"kstartup": 1})),
            view("app-b", status=st(failed={"kstartup": 1}))]  # fmt: skip
     items = attention(two, [], [drift("kstartup", "x"), drift("nowhere", "y")], now=T0)
-    assert [i.kind for i in items] == ["drift", "collect"]  # 같은 수집 문장은 한 번
+    assert [i.kind for i in items] == ["drift", "collect"]  # 같은 출처의 문제는 한 줄에
+    assert items[0].apps == ("app-a", "app-b") and items[1].apps == ("app-a", "app-b")
+
+
+def test_attention_keeps_items_from_different_apps_and_requests():
+    two = [view("app-a", status=st(held=1)), view("app-b", status=st(held=1))]
+    mail = [card("send_inquiry", "held", what="문의 메일을 보낸다"),
+            {**card("send_inquiry", "held", what="문의 메일을 보낸다"), "id": "c-2"}]  # fmt: skip
+    items = attention(two, mail, [], now=T0)
+    assert [i.kind for i in items] == ["approval", "approval", "held_alerts", "held_alerts"]
+    assert [i.apps for i in items[2:]] == [("app-a",), ("app-b",)]
 
 
 def test_enable_request_shows_alert_fields_before_and_after():
@@ -220,6 +255,9 @@ def web(tmp_path):
     engine = make_engine(f"sqlite:///{tmp_path / 'c.db'}")
     models.Base.metadata.create_all(engine)
     factory = sessionmaker(engine)
+    from noticedelta.agent import build_gateway
+
+    gate = build_gateway(factory)
     with factory() as s:
         owner, token = people.create(s, at=T0)
         other, other_token = people.create(s, at=T0)
@@ -237,11 +275,24 @@ def web(tmp_path):
         now=lambda: T0,
         cipher=vault.Cipher(vault.Cipher.new_key()),
         preview=lambda draft, on: {"summary": {}, "diff": {}},
-        snapshots=tmp_path / "snap",  # 수집 기록이 없는 서버
+        snapshots=write_runs(tmp_path / "snap"),  # 지난 7일 6시간마다 모두 정상
+        gateway=gate,
     )
     client = TestClient(app, follow_redirects=False)
     return SimpleNamespace(client=client, token=token, other=other_token, factory=factory,
-                           owner_id=owner_id, tmp=tmp_path)  # fmt: skip
+                           owner_id=owner_id, tmp=tmp_path, gate=gate)  # fmt: skip
+
+
+def write_runs(root, sources=("bizinfo", "kstartup")):
+    import json
+    from datetime import timedelta
+
+    (root / "runs").mkdir(parents=True, exist_ok=True)
+    for i in range(28):
+        at = (T0 - timedelta(hours=6 * i)).astimezone().replace(tzinfo=None)
+        body = {"sources": {src: {"changed": 0} for src in sources}}
+        (root / "runs" / f"{at:%Y%m%dT%H%M%S}.json").write_text(json.dumps(body), encoding="utf-8")
+    return root
 
 
 def add_held_alert(factory, app_id):
@@ -273,8 +324,15 @@ def test_console_home_shows_attention_then_apps(web):
 
 def test_console_home_with_nothing_to_do_says_so(web):
     page = web.client.get(f"/p/{web.token}/console").text
-    assert "지금 확인할 일이 없습니다" in page
-    assert "수집이 한 번도" not in page  # 수집 기록이 없는 서버라고 경고하지 않는다
+    assert "지금 확인할 일이 없습니다" in page and "수집 28번이 모두 제대로 돌았고" in page
+
+
+def test_console_home_warns_when_the_snapshot_folder_is_missing(web):
+    import shutil
+
+    shutil.rmtree(web.tmp / "snap")  # 경로가 틀렸거나 웹만 띄운 서버
+    page = web.client.get(f"/p/{web.token}/console").text
+    assert "수집 기록을 볼 수 없습니다" in page and "지금 확인할 일이 없습니다" not in page
 
 
 def test_console_home_counts_a_held_alert(web):
@@ -283,10 +341,70 @@ def test_console_home_counts_a_held_alert(web):
     assert "붙잡힌 알림" in page and f'href="/p/{web.token}/apps/my-watch#status"' in page
 
 
-def test_console_home_reads_snapshot_runs_when_there_are_some(web):
-    (web.tmp / "snap" / "runs").mkdir(parents=True)  # 폴더는 있는데 이 기간 실행이 없다
+def test_console_home_says_when_no_collect_ran(web):
+    import shutil
+
+    shutil.rmtree(web.tmp / "snap" / "runs")  # 폴더는 있는데 수집이 아직 한 번도 돌지 않았다
     page = web.client.get(f"/p/{web.token}/console").text
     assert "수집 문제" in page and "한 번도 돌지 않았습니다" in page
+
+
+def test_an_app_reading_a_held_source_is_not_shown_as_fine(web):
+    add_drift(web.factory, "kstartup", "biz_trgt_age")
+    page = web.client.get(f"/p/{web.token}/console").text
+    assert "확인 1" in page and ">정상<" not in page  # 내 앱 표의 상태 알약
+    detail = web.client.get(f"/p/{web.token}/apps/my-watch").text
+    assert "출처 형식 변화" in detail  # 앱 상세의 개요에도
+
+
+def test_my_file_source_drift_uses_its_name_and_shows_on_my_sources(web):
+    from noticedelta import user_sources
+    from noticedelta.catalog import SourceSheet
+
+    sheet = {"kind": "source", "id": "f_mine", "title": "(가상) 내 공고 목록", "status": "private",
+             "owner": f"person:{web.owner_id}", "connector": {"kind": "file_drop", "format": "csv"},
+             "fetch": {"every_hours": 6, "rate_per_second": 1},
+             "item": {"id": "번호", "title": "사업명"},
+             "keys": {"번호": {"about": "칸 번호"}, "사업명": {"about": "칸 사업명"}},
+             "terms": {"license": "올린 사람의 파일", "quote_limit": 300}}  # fmt: skip
+    with web.factory() as s:
+        user_sources.register(s, SourceSheet.model_validate(sheet), owner=web.owner_id, at=T0,
+                              operator=CATALOG)  # fmt: skip
+        data = definition("mine-app", 1).model_dump(mode="json", by_alias=True, exclude_none=True)
+        data["sources"] = [{"id": "f_mine", "read": ["사업명"]}]
+        app_registry.register(s, AppDefinition.model_validate(data), at=T0)
+        app_registry.enable(s, "mine-app", 1, at=T0)
+        app_registry.add_member(s, "mine-app", web.owner_id, "owner", at=T0)
+        s.commit()
+    add_drift(web.factory, "f_mine", "사업명")
+    home = web.client.get(f"/p/{web.token}/console").text
+    assert "(가상) 내 공고 목록의 사업명 값이" in home  # id(f_mine)가 아니라 이름
+    mine = web.client.get(f"/p/{web.token}/sources").text.split("내 출처", 1)[1]
+    assert "사업명" in mine and "40개 중 32개" in mine  # 내 출처에도 붙잡은 키
+
+
+def test_budget_wording_follows_the_constants(web, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from noticedelta import budgets
+    from noticedelta.web import console
+    from noticedelta.web.app import create_app
+
+    monkeypatch.setattr(budgets, "OTHERS_SHARE", 0.4)
+    monkeypatch.setattr(console, "BUDGET_WARN", 0.0)  # 0 토큰도 경고 색
+    app = create_app(web.factory, now=lambda: T0, cipher=vault.Cipher(vault.Cipher.new_key()),
+                     snapshots=web.tmp / "snap")  # fmt: skip
+    c = TestClient(app)
+    assert "하루 전체 한도의 40%" in c.get(f"/p/{web.token}/apps/my-watch").text
+    assert 'class="warn-num"' in c.get(f"/p/{web.token}/console").text
+
+
+def test_approvals_reads_the_inbox_once(web):
+    calls = []
+    real = web.gate.inbox
+    web.gate.inbox = lambda *a, **k: calls.append(1) or real(*a, **k)
+    web.client.get(f"/p/{web.token}/approvals")
+    assert len(calls) == 1
 
 
 def test_an_app_with_drafts_only_still_renders(web):
@@ -424,3 +542,8 @@ def test_subscriber_screens_link_to_the_console_and_the_new_form_address(web):
     page = web.client.get(f"/p/{web.token}").text
     assert f'href="/p/{web.token}/console"' in page
     assert 'href="/grants"' in web.client.get("/privacy").text
+
+
+def test_font_stylesheet_is_pinned_to_a_commit(web):
+    page = web.client.get("/").text
+    assert "SUIT@55118d981336d8fce005eb62888c12c0568ef7b0/" in page and "SUIT@2/" not in page

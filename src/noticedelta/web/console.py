@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -98,7 +98,7 @@ class Item:
     before: str | None = None
     after: str | None = None
     href: str = ""
-    app_id: str | None = None
+    apps: tuple[str, ...] = ()  # 이 일이 닿는 내 앱(같은 출처의 문제는 여러 앱에 닿는다)
 
 
 @dataclass
@@ -186,7 +186,8 @@ def _approval(card: dict, apps: Mapping[str, AppView]) -> Item:
             if held
             else f"승인한 요청이 곧 나갑니다: {card['what']}"
         )
-        return Item("approval" if held else "outgoing", text, when, href="approvals")
+        return Item("approval" if held else "outgoing", text, when, href="approvals",
+                    apps=(v.id,) if v else ())  # fmt: skip
     target = AppDefinition.model_validate(wanted.body)
     n = wanted.version
     text = (
@@ -205,45 +206,92 @@ def _approval(card: dict, apps: Mapping[str, AppView]) -> Item:
             count = len(changed_paths(full(cur.body), full(wanted.body))) if cur else 0
             detail = f"판 {v.current.version} 대비 고친 곳 {count}곳. {when}"
     kind = "approval" if held else "outgoing"
-    return Item(kind, text, detail, before, after, "approvals", v.id)
+    return Item(kind, text, detail, before, after, "approvals", (v.id,))
 
 
 def _collect_items(v: AppView) -> list[Item]:
-    c = (v.status or {}).get("collect")
-    if c is None:
-        return []
-    href = f"apps/{v.id}#status"
+    c = v.status.get("collect")
+    href, mine = f"apps/{v.id}#status", (v.id,)
+    if c is None:  # 스냅샷 폴더가 없다: 수집이 멈춘 것을 묻지 않게 볼 수 없다고 알린다
+        detail = "스냅샷 폴더(NOTICEDELTA_SNAPSHOTS)가 이 서버에 없거나 다른 곳을 가리킵니다."
+        return [Item("collect", "이 서버에서는 수집 기록을 볼 수 없습니다.", detail, href=href,
+                     apps=mine)]  # fmt: skip
     out: list[Item] = []
     if c["runs"] == 0:
-        out.append(Item("collect", "이 기간에 수집이 한 번도 돌지 않았습니다.", href=href))
+        out.append(
+            Item("collect", "이 기간에 수집이 한 번도 돌지 않았습니다.", href=href, apps=mine)
+        )
     else:
         missing = [src for src, s in c["sources"].items() if not s.get("runs")]
         failed = {src: s["failed"] for src, s in c["sources"].items() if s.get("failed")}
         if missing:
             text = f"이 기간에 수집되지 않은 출처가 있습니다: {', '.join(missing)}."
-            out.append(Item("collect", text, href=href))
+            out.append(Item("collect", text, href=href, apps=mine))
         if failed:
             what = ", ".join(f"{src} {n}번" for src, n in failed.items())
             text = f"수집 {c['runs']}번 중 출처가 멈춘 적이 있습니다({what})."
-            out.append(Item("collect", text, "다음 수집에서 다시 받습니다.", href=href))
+            out.append(Item("collect", text, "다음 수집에서 다시 받습니다.", href=href, apps=mine))
     if c["longest_gap_hours"] > GAP_WARN.total_seconds() / 3600:
         text = f"수집 사이가 가장 길게는 {c['longest_gap_hours']}시간 비었습니다."
-        out.append(Item("collect", text, "그 사이의 중간 판은 놓쳤을 수 있습니다.", href=href))
+        detail = "그 사이의 중간 판은 놓쳤을 수 있습니다."
+        out.append(Item("collect", text, detail, href=href, apps=mine))
+    att = sum(int(s.get("attachment_errors") or 0) for s in c["sources"].values())
+    if att:
+        text = f"첨부를 받지 못한 적이 {att}번 있습니다."
+        out.append(Item("collect", text, "다음 수집에서 다시 받습니다.", href=href, apps=mine))
     return out
 
 
 def _budget_items(v: AppView) -> list[Item]:
     b = v.status["budget"]
-    href = f"apps/{v.id}#budget"
+    href, mine = f"apps/{v.id}#budget", (v.id,)
     later = "다 쓰면 새 정정의 영향 계산은 내일로 미뤄집니다(수집은 계속합니다)."
     out = []
     if b["daily"] and b["today"] >= BUDGET_WARN * b["daily"]:
         text = f"「{v.latest.title}」의 오늘 토큰이 {b['today']:,} / {b['daily']:,}입니다."
-        out.append(Item("budget", text, later, href=href, app_id=v.id))
+        out.append(Item("budget", text, later, href=href, apps=mine))
     shared, used = b.get("shared_daily"), b.get("shared_today")
     if shared and used is not None and used >= BUDGET_WARN * shared:
         text = f"다른 앱들이 함께 쓰는 몫의 오늘 토큰이 {used:,} / {shared:,}입니다."
-        out.append(Item("budget", text, later, href=href))
+        out.append(Item("budget", text, later, href=href, apps=mine))
+    total, cap = b.get("all_today") or 0, b.get("all_daily") or 0
+    if cap and total >= BUDGET_WARN * cap:
+        text = f"하루 전체 한도의 오늘 토큰이 {total:,} / {cap:,}입니다."
+        detail = "다 쓰면 모든 앱의 영향 계산이 내일로 미뤄집니다(수집은 계속합니다)."
+        out.append(Item("budget", text, detail, href=href, apps=mine))
+    return out
+
+
+def _review_items(v: AppView) -> list[Item]:
+    href, mine, out = f"apps/{v.id}#status", (v.id,), []
+    f = v.status["fields"]
+    total, weak = sum(f.values()), f.get("needs_review", 0)
+    if total and weak / total > REVIEW_WARN:
+        text = f"뽑은 값 {total}개 중 {weak}개는 근거가 약해 확인이 필요합니다."
+        out.append(Item("review", text, href=href, apps=mine))
+    a = v.status["attachments"]
+    total, bad = sum(a.values()), a.get("needs_review", 0) + a.get("unsupported", 0)
+    if total and bad / total > REVIEW_WARN:
+        text = f"새 첨부 {total}개 중 {bad}개는 읽지 못했거나 확인이 필요합니다."
+        out.append(Item("review", text, href=href, apps=mine))
+    return out
+
+
+MERGE = ("drift", "collect", "budget")  # 같은 출처·같은 몫의 문제는 한 줄로 모으고 닿는 앱을 잇는다
+
+
+def _merged(items: list[Item]) -> list[Item]:
+    out: list[Item] = []
+    at: dict[tuple[str, str], int] = {}
+    for i in items:
+        key = (i.kind, i.text)
+        if i.kind in MERGE and key in at:
+            j = at[key]
+            out[j] = replace(out[j], apps=tuple(dict.fromkeys(out[j].apps + i.apps)))
+            continue
+        if i.kind in MERGE:
+            at[key] = len(out)
+        out.append(i)
     return out
 
 
@@ -259,6 +307,7 @@ def attention(
 
     drifts는 source·key·kind·changed·compared를 가진 것(SourceDrift). 내 앱이 읽는 출처의 것만 쓴다.
     titles는 출처 id → 이름(없으면 출처 카탈로그의 이름, 그것도 없으면 id).
+    항목마다 닿는 내 앱(apps)을 붙인다. 같은 출처·같은 몫의 문제만 한 줄로 모은다(MERGE).
     """
     names = {k: s.title for k, s in CATALOG.items()} | dict(titles or {})
     by_id = {v.id: v for v in apps}
@@ -269,36 +318,24 @@ def attention(
         if v.status and v.status["alerts"]["held"]:
             text = f"붙잡혀 확인을 기다리는 알림이 {v.status['alerts']['held']}개 있습니다."
             detail = f"「{v.latest.title}」의 알림입니다."
-            items.append(Item("held_alerts", text, detail, href=f"apps/{v.id}#status", app_id=v.id))
-    read = {u.id for v in apps for u in v.latest.sources}
+            items.append(Item("held_alerts", text, detail, href=f"apps/{v.id}#status",
+                              apps=(v.id,)))  # fmt: skip
     for d in drifts:
-        if d.source not in read:
+        readers = tuple(v.id for v in apps if d.source in {u.id for u in v.latest.sources})
+        if not readers:
             continue
         verb = DRIFT_VERBS.get(d.kind, "한꺼번에 바뀌어")
         text = (
             f"{names.get(d.source, d.source)}의 {d.key} 값이 항목 {d.compared}개 중 "
             f"{d.changed}개에서 {verb} 붙잡아 두었습니다."
         )
-        items.append(
-            Item("drift", text, "확인 전까지 이 키의 변경은 알리지 않습니다.", href="sources")
-        )
+        detail = "확인 전까지 이 키의 변경은 알리지 않습니다."
+        items.append(Item("drift", text, detail, href="sources", apps=readers))
     for v in apps:
         if v.status is None:
             continue
-        items += _collect_items(v)
-        items += _budget_items(v)
-        f = v.status["fields"]
-        total, weak = sum(f.values()), f.get("needs_review", 0)
-        if total and weak / total > REVIEW_WARN:
-            text = f"뽑은 값 {total}개 중 {weak}개는 근거가 약해 확인이 필요합니다."
-            items.append(Item("review", text, href=f"apps/{v.id}#status", app_id=v.id))
-    seen: set[tuple[str, str]] = set()
-    unique = []
-    for i in items:
-        if (i.kind, i.text) not in seen:
-            seen.add((i.kind, i.text))
-            unique.append(i)
-    return sorted(unique, key=lambda i: KINDS.index(i.kind))
+        items += _collect_items(v) + _budget_items(v) + _review_items(v)
+    return sorted(_merged(items), key=lambda i: KINDS.index(i.kind))
 
 
 def _ratio(used: int, cap: int) -> float:

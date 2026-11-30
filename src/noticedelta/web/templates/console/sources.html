@@ -42,6 +42,7 @@
       <span class="id">{{ src.id }}</span>
       <span class="muted">{% if src.kind == "file_drop" %}파일 올리기{% elif src.kind == "html_list" %}게시판{% else %}피드{% endif %}</span>
     </div>
+    {% for h in src.held %}<p class="warn"><code>{{ h.key }}</code> 값이 {{ DRIFT_KINDS.get(h.kind, h.kind) }}(비교 {{ h.compared }}개 중 {{ h.changed }}개). 형식이 바뀐 것으로 보여 변경으로 넘기지 않고 있습니다.</p>{% endfor %}
     {% if src.readers %}<p class="muted">읽는 앱: {% for r in src.readers %}<a href="/p/{{ token }}/apps/{{ r.app_id }}">{{ r.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
     {% if src.kind == "file_drop" %}
     <p>「{{ src.item.id }}」 칸으로 줄을 가리키고 「{{ src.item.title }}」 칸을 제목으로 씁니다. 새 판을 올리면 다음 수집에서 바뀐 줄, 새 줄, 빠진 줄을 찾습니다.</p>
