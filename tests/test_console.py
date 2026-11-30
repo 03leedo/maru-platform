@@ -174,6 +174,7 @@ def test_definition_view_reads_labels_and_where_values_come_from():
     assert d["subjects"]["attributes"][0]["label"] == "창업일"
     rule = d["alerts"]["rules"][1]
     assert rule["fields"] == ["마감일", "지원 금액", "제출 서류"]
+    assert d["alerts"]["rules"][0]["urgent"] == ["해당→비해당"]  # 코드 대신 표시 이름
     assert d["alerts"]["hold"]["mass_impact"] == APP.alerts.hold.mass_impact
 
 
@@ -297,3 +298,32 @@ def test_an_app_with_drafts_only_still_renders(web):
 def test_static_css_is_served(web):
     r = web.client.get("/static/console.css")
     assert r.status_code == 200 and "#B3261E" in r.text
+
+
+def test_app_detail_shows_definition_budget_and_versions(web):
+    page = web.client.get(f"/p/{web.token}/apps/my-watch").text
+    for anchor in ('id="status"', 'id="definition"', 'id="versions"', 'id="budget"'):
+        assert anchor in page
+    assert "pblancNm" in page and "마감일" in page and "출처 값(apply_end)" in page
+    assert "하루 한도" in page and "/ 20,000" in page  # 다른 앱의 기본 한도
+    assert "공동 몫" in page
+    assert "<details>" in page  # 원본 JSON
+    assert "켜 있음" in page and "초안" in page  # 판 표의 상태
+
+
+def test_compare_uses_the_ledger_pattern(web):
+    page = web.client.get(f"/p/{web.token}/apps/my-watch?a=1&b=2").text
+    assert '<s class="before">' in page and '<strong class="after">(가상) 고친 지킴이' in page
+
+
+def test_user_titles_are_escaped_in_console(web):
+    register_draft_only(web.factory, web.owner_id, "xss-app", title="<script>x</script>")
+    for path in ("apps", "console", "apps/xss-app"):
+        page = web.client.get(f"/p/{web.token}/{path}").text
+        assert "<script>x</script>" not in page and "&lt;script&gt;" in page
+
+
+def test_draft_only_app_detail_shows_latest_definition(web):
+    register_draft_only(web.factory, web.owner_id, "draft-only")
+    page = web.client.get(f"/p/{web.token}/apps/draft-only").text
+    assert "아직 켜지 않음" in page and "pblancNm" in page and 'id="budget"' in page

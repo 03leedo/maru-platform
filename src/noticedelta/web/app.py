@@ -21,10 +21,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -37,16 +38,13 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.orm import Session
 
-from noticedelta import app_registry, drift, managers, people, user_sources, vault
+from noticedelta import app_registry, budgets, drift, managers, people, user_sources, vault
 from noticedelta.agent import CASSETTES, DAILY_ENV, build_gateway
-from noticedelta.app_status import app_status, describe
 from noticedelta.app_tools import Preview, backtest_preview
 from noticedelta.appspec import AppDefinition
 from noticedelta.config import ROOT, snapshots_root
 from noticedelta.db.models import (
     AgentSessionRow,
-    AppDefinitionRow,
-    AppMemberRow,
     Profile,
     ToolActionRow,
 )
@@ -54,12 +52,12 @@ from noticedelta.grants import SIDO
 from noticedelta.metrics import collect, prometheus_text
 from noticedelta.names import FIELD_NAMES, RESULT_NAMES
 from noticedelta.notify import inbox
-from noticedelta.sources import file_drop
+from noticedelta.sources import CATALOG, file_drop
 from noticedelta.sources.base import SourceError
 from noticedelta.tool_gateway import ToolGateway
 from noticedelta.web import brand, consent
 from noticedelta.web import console as calc
-from noticedelta.web.console import changed_paths, kst, kst_today
+from noticedelta.web.console import changed_paths, kst
 from noticedelta.web.console import full as _full
 from noticedelta.web.history_views import alert_evidence, program_detail
 from noticedelta.web.ics import calendar
@@ -144,6 +142,7 @@ def create_app(
     env.filters["human"] = humanize
     env.filters["kst"] = kst
     env.filters["comma"] = lambda n: f"{n:,}"
+    env.filters["show"] = calc.show
     env.globals["budget_view"] = calc.budget_view
     templates = Jinja2Templates(env=env)
 
@@ -164,6 +163,7 @@ def create_app(
         "BRAND": brand,
         "KIND_NAMES": calc.KIND_NAMES,
         "GO_NAMES": calc.GO_NAMES,
+        "SENSITIVITY": calc.SENSITIVITY,
     }
 
     def attrs_of(session: Session, person_id: str) -> dict[str, Any]:
@@ -513,28 +513,6 @@ def create_app(
             s.commit()
         return RedirectResponse(f"/p/{token}/managers", status_code=303)
 
-    # --- 검증 화면: 내 앱의 상태와, 판 두 개를 다시 돌린 결과를 나란히 (app-spec 10장, ARCHITECTURE 10.2) ---
-
-    def my_apps(s: Session, person_id: str) -> list[str]:
-        return list(
-            s.scalars(
-                sa.select(AppMemberRow.app_id).where(
-                    AppMemberRow.person_id == person_id,
-                    AppMemberRow.role == app_registry.OWNER,
-                    AppMemberRow.removed_at.is_(None),
-                )
-            ).all()
-        )
-
-    def versions(s: Session, app_id: str) -> list[AppDefinitionRow]:
-        return list(
-            s.scalars(
-                sa.select(AppDefinitionRow)
-                .where(AppDefinitionRow.app_id == app_id)
-                .order_by(AppDefinitionRow.version)
-            ).all()
-        )
-
     # --- 내 출처 (source-catalog.md 4장): 등록한 출처를 보고, 파일 올리기 출처에 새 판을 올린다 ---
 
     @app.get("/p/{token}/sources", response_class=HTMLResponse)
@@ -588,21 +566,8 @@ def create_app(
     @app.get("/p/{token}/apps", response_class=HTMLResponse)
     def apps_page(request: Request, token: str):
         with session_factory() as s:
-            person_id = load(s, token).person_id
-            rows = []
-            for app_id in my_apps(s, person_id):
-                current = app_registry.current(s, app_id)
-                vs = versions(s, app_id)
-                status = None
-                if current is not None:
-                    at = now()
-                    status = describe(app_status(
-                        s, current, root=snapshots_root(), since=at - timedelta(days=7),
-                        now=at, primary=consent.APP.id, daily=daily, today=kst_today(at),
-                    ))  # fmt: skip
-                rows.append({"id": app_id, "current": current, "versions": vs, "status": status})
-            ctx = {**common, "token": token, "apps": rows}
-            return templates.TemplateResponse(request, "apps.html", ctx)
+            ctx = console_ctx(s, token, load(s, token).person_id)
+        return templates.TemplateResponse(request, "console/apps.html", {**ctx, "nav": "apps"})
 
     @app.get("/p/{token}/apps/{app_id}", response_class=HTMLResponse)
     def app_page(
@@ -610,11 +575,15 @@ def create_app(
     ):
         with session_factory() as s:
             person_id = load(s, token).person_id
-            if app_id not in my_apps(s, person_id):
+            ctx = console_ctx(s, token, person_id)
+            view = next((v for v in ctx["apps"] if v.id == app_id), None)
+            if view is None:
                 raise HTTPException(404, "없는 앱입니다")
-            vs = versions(s, app_id)
-            enabled = app_registry.current(s, app_id)
-            bodies = {v.version: v.body for v in vs}
+            sheets = {**CATALOG, **user_sources.sheets(s, owner=person_id)}
+            cap = budgets.cap_of(s, app_id, primary=consent.APP.id, daily=daily)
+        vs = view.versions
+        enabled = view.current
+        bodies = {v.version: v.body for v in vs}
         asked = (
             a is not None and b is not None
         )  # 고르고 보낸 때만 다시 돌린다(열기만 해서는 돌리지 않는다)
@@ -634,9 +603,19 @@ def create_app(
             result = run_preview(
                 AppDefinition.model_validate(bodies[b]), AppDefinition.model_validate(bodies[a])
             )
-        ctx = {**common, "token": token, "app_id": app_id, "versions": vs, "a": a, "b": b,
-               "result": result, "changes": changes, "note": note}  # fmt: skip
-        return templates.TemplateResponse(request, "app.html", ctx)
+        raw = view.latest.model_dump(mode="json", by_alias=True, exclude_none=True)
+        ctx |= {
+            "nav": "apps",
+            "view": view,
+            "mine": [i for i in ctx["items"] if i.app_id == app_id],
+            "definition": calc.definition_view(view.latest, sheets),
+            "budget": calc.budget_view(view.status) if view.status else None,
+            "cap": cap,
+            "raw": json.dumps(raw, ensure_ascii=False, indent=2),
+            "app_id": app_id, "versions": vs, "a": a, "b": b,
+            "result": result, "changes": changes, "note": note,
+        }  # fmt: skip
+        return templates.TemplateResponse(request, "console/app.html", ctx)
 
     @app.get("/programs/{item_id}", response_class=HTMLResponse)
     def program(request: Request, item_id: str):

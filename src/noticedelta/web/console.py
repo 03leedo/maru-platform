@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
@@ -136,6 +137,18 @@ def changed_paths(a: Any, b: Any, path: str = "") -> list[tuple[str, Any, Any]]:
 def full(body: dict) -> dict:
     """저장된 정의(기본값 칸이 빠져 있다)에 기본값을 채운다. 기본값으로 되돌린 칸이 지운 것처럼 보이지 않게."""
     return AppDefinition.model_validate(body).model_dump(mode="json", by_alias=True)
+
+
+SENSITIVITY = {"public": "공개 자료만", "personal": "개인정보를 씀", "sensitive": "민감 정보를 씀"}
+
+
+def show(value: Any) -> str:
+    """판 비교의 앞·뒤 값을 한 줄 글로. 글은 그대로, 없으면 (없음), 그 밖은 JSON."""
+    if value is None:
+        return "(없음)"
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, ensure_ascii=False)
 
 
 def _eul(n: int) -> str:
@@ -298,6 +311,11 @@ def budget_view(status: dict) -> dict:
     }
 
 
+def _results(move: str, names: Mapping[str, str]) -> str:
+    """ "eligible→ineligible"을 앱의 표시 이름으로("해당→비해당")."""
+    return "→".join(names.get(part, part) for part in move.split("→"))
+
+
 def definition_view(app: AppDefinition, sheets: Mapping[str, SourceSheet]) -> dict:
     """정의를 사람이 읽는 표의 행으로."""
     label = app.labels.fields
@@ -335,7 +353,7 @@ def definition_view(app: AppDefinition, sheets: Mapping[str, SourceSheet]) -> di
                 {
                     "on": ALERT_ON[r.on],
                     "fields": [label.get(n, n) for n in r.fields],
-                    "urgent": list(r.urgent),
+                    "urgent": [_results(u, app.labels.results) for u in r.urgent],
                 }  # fmt: skip
                 for r in app.alerts.rules
             ],

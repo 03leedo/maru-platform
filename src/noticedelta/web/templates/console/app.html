@@ -1,0 +1,176 @@
+{% extends "console/base.html" %}
+{% block page_title %}{{ view.latest.title }}{% endblock %}
+{% block content %}
+{% set d = definition %}
+<header class="page-head">
+  <h1>{{ view.latest.title }}</h1>
+  <p><span class="id">{{ view.id }}</span>
+    {% if view.current %}판 {{ view.current.version }} 켜 있음{% else %}아직 켜지 않음{% endif %}.
+    {{ SENSITIVITY[view.latest.sensitivity] }}, 구독자는 {{ d.subjects.model }}.</p>
+</header>
+<nav class="toc" aria-label="이 쪽의 차례">
+  <a href="#status">개요와 상태</a><a href="#definition">정의</a><a href="#versions">판</a><a href="#budget">예산</a>
+</nav>
+
+<section id="status">
+  <h2>개요와 상태</h2>
+  {% if mine %}
+  <ul class="items">
+    {% for i in mine %}
+    <li>
+      <span class="kind">{{ KIND_NAMES[i.kind] }}</span>
+      <span class="what">{{ i.text }}
+        {% if i.before is not none %}<small class="delta"><s class="before">{{ i.before }}</s><span class="arrow" aria-hidden="true">→</span><span class="sr">에서</span><strong class="after">{{ i.after }}</strong></small>{% endif %}
+        {% if i.detail %}<small>{{ i.detail }}</small>{% endif %}
+      </span>
+      <span class="go">{% if i.href and not i.href.startswith("apps/") %}<a href="/p/{{ token }}/{{ i.href }}">{{ GO_NAMES[i.kind] }}</a>{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if view.status %}
+  {% set st = view.status %}
+  <h3>지난 7일 상태 보고</h3>
+  <ul class="report">{% for line in view.lines %}<li>{{ line }}</li>{% endfor %}</ul>
+  <div class="table-wrap">
+  <table class="facts">
+    <tbody>
+      <tr><th>수집</th><td>{% if st.collect %}{{ st.collect.runs }}번, 가장 긴 빈틈 {{ st.collect.longest_gap_hours }}시간{% else %}이 서버에서는 수집 기록을 볼 수 없습니다{% endif %}</td></tr>
+      <tr><th>나간 알림</th><td>{{ st.alerts.sent }}개</td></tr>
+      <tr><th>붙잡힌 알림</th><td{% if st.alerts.held %} class="warn-num"{% endif %}>{{ st.alerts.held }}개</td></tr>
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">아직 켜지 않아 상태 보고가 없습니다. 켜면 수집, 알림, 예산 상태가 여기에 보입니다.</p>
+  {% endif %}
+</section>
+
+<section id="definition">
+  <h2>정의</h2>
+  <p class="muted">{% if view.current %}켜 있는 판 {{ view.latest.version }}{% else %}가장 새 초안, 판 {{ view.latest.version }}{% endif %}의 내용입니다. 앱은 이 설정 한 장으로 돕니다.</p>
+
+  <h3>읽는 출처</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>출처</th><th>읽는 키</th><th>첨부</th></tr></thead>
+    <tbody>{% for src in d.sources %}
+      <tr><td>{{ src.title }}<span class="id">{{ src.id }}</span></td>
+          <td>{% for k in src.read %}<code>{{ k }}</code> {% endfor %}</td>
+          <td>{% if src.attachments %}읽음{% else %}읽지 않음{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+
+  <h3>필드</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>필드</th><th>종류</th><th>어디서</th><th>안내</th></tr></thead>
+    <tbody>{% for f in d.fields %}
+      <tr><td>{{ f.label }}<span class="id">{{ f.name }}</span></td><td>{{ f.type }}</td>
+          <td>{{ f["from"] }}{% if f.fallback %}<br><span class="muted">없으면 {{ f.fallback }}</span>{% endif %}</td>
+          <td>{{ f.guide }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+
+  <h3>구독자</h3>
+  <p>{{ d.subjects.model }}{% if d.subjects.attributes %}, 아래 속성으로 판정합니다(값은 개인정보 금고에 있습니다){% endif %}.</p>
+  {% if d.subjects.attributes %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>속성</th><th>종류</th></tr></thead>
+    <tbody>{% for a in d.subjects.attributes %}<tr><td>{{ a.label }}<span class="id">{{ a.name }}</span></td><td>{{ a.type }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% endif %}
+
+  <h3>알림</h3>
+  <ul class="report">
+    {% for r in d.alerts.rules %}
+    <li>{{ r.on }}{% if r.fields %}: {{ r.fields | join(", ") }}{% endif %}{% if r.urgent %} (곧바로: {{ r.urgent | join(", ") }}){% endif %}</li>
+    {% endfor %}
+    <li>보내는 곳: {{ d.alerts.channels | join(", ") }}</li>
+    <li>붙잡는 기준: 한 정정이 {{ d.alerts.hold.mass_impact }}명보다 많은 사람에게 닿거나, 근거 신뢰도가 {{ d.alerts.hold.min_confidence }}보다 낮을 때</li>
+  </ul>
+
+  <details>
+    <summary>정의 원본(JSON)</summary>
+    <pre><code>{{ raw }}</code></pre>
+  </details>
+</section>
+
+<section id="versions">
+  <h2>판</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>판</th><th>상태</th><th>넣은 때</th></tr></thead>
+    <tbody>{% for v in versions %}
+      <tr><td>판 {{ v.version }}</td>
+          <td>{% if view.current and v.version == view.current.version %}<strong>켜 있음</strong>{% elif v.enabled_at %}켠 적 있음{% else %}초안{% endif %}</td>
+          <td>{{ v.created_at | kst }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  <form class="compare" method="get" action="/p/{{ token }}/apps/{{ app_id }}#versions">
+    <label>기준 판 <select name="a">{% for v in versions %}<option value="{{ v.version }}"{% if v.version == a %} selected{% endif %}>{{ v.version }}</option>{% endfor %}</select></label>
+    <label>바꾼 판 <select name="b">{% for v in versions %}<option value="{{ v.version }}"{% if v.version == b %} selected{% endif %}>{{ v.version }}</option>{% endfor %}</select></label>
+    <button type="submit">지난 정정으로 다시 돌려 나란히 보기</button>
+  </form>
+  <p class="muted">녹화본만 써서 토큰이 들지 않습니다. 고르고 보낼 때만 돌립니다.</p>
+  {% if note %}<p class="warn" role="alert">{{ note }}</p>{% endif %}
+
+  {% if changes is not none %}
+  <h3>판 {{ a }}에서 판 {{ b }}로 고친 곳</h3>
+  {% if not changes %}<p class="muted">판 번호 말고는 같습니다.</p>{% else %}
+  <div class="table-wrap">
+  <table class="ledger">
+    <thead><tr><th>자리</th><th>판 {{ a }}</th><th>판 {{ b }}</th></tr></thead>
+    <tbody>{% for path, before, after in changes[:40] %}
+      <tr><td><code>{{ path }}</code></td><td><s class="before">{{ before | show }}</s></td><td><strong class="after">{{ after | show }}</strong></td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% if changes | length > 40 %}<p class="muted">그 밖에 {{ changes | length - 40 }}곳을 더 고쳤습니다.</p>{% endif %}
+  {% endif %}
+  {% endif %}
+
+  {% if result %}
+  <h3>기록된 정정으로 다시 돌린 결과</h3>
+  <p class="muted">녹화본이 없는 정정은 세지 못합니다(판 {{ a }} {{ result.against_missing or 0 }}건, 판 {{ b }} {{ result.missing_cassettes or 0 }}건).</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th></th><th>판 {{ a }}</th><th>판 {{ b }}</th></tr></thead>
+    <tbody>{% for k, v in result.summary.items() %}
+      <tr><th>{{ k }}</th><td>{{ (result.against_summary or {}).get(k, "") }}</td><td>{{ v }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% if result.diff %}
+  <p>판 {{ b }}에서 새로 생긴 알림 {{ result.diff.new }}개(맞는 알림 {{ result.diff.right_new }}, 가짜 알림 {{ result.diff.fake_new }}), 사라진 알림 {{ result.diff.gone }}개, 내용이 바뀐 알림 {{ result.diff.changed }}개.</p>
+  {% if result.diff.broken_tests %}<p class="warn" role="alert">맞다고 표시한 알림 {{ result.diff.broken_tests }}개가 판 {{ b }}에서 사라집니다(깨진 시험).</p>{% endif %}
+  {% endif %}
+  {% endif %}
+</section>
+
+<section id="budget">
+  <h2>예산</h2>
+  {% if budget %}
+  <div class="meter">
+    <p><strong>하루 한도</strong> 오늘 {{ budget.today | comma }} / {{ budget.daily | comma }} 토큰</p>
+    <div class="bar{% if budget.ratio >= 0.8 %} hot{% endif %}" role="img" aria-label="하루 한도의 {{ (budget.ratio * 100) | round | int }}%"><i style="width: {{ (budget.ratio * 100) | round(1) }}%"></i></div>
+    <p class="muted">지난 7일 {{ budget.period | comma }} 토큰.</p>
+  </div>
+  {% if budget.shared_daily is not none %}
+  <div class="meter">
+    <p><strong>다른 앱들의 공동 몫</strong> 오늘 {{ budget.shared_today | comma }} / {{ budget.shared_daily | comma }} 토큰</p>
+    <div class="bar{% if budget.shared_ratio >= 0.8 %} hot{% endif %}" role="img" aria-label="공동 몫의 {{ (budget.shared_ratio * 100) | round | int }}%"><i style="width: {{ (budget.shared_ratio * 100) | round(1) }}%"></i></div>
+    <p class="muted">주 앱 밖의 앱들이 하루 전체 한도의 30%를 함께 씁니다.</p>
+  </div>
+  {% endif %}
+  {% else %}
+  <p>켜면 하루 한도 {{ cap | comma }} 토큰 안에서 돕니다.</p>
+  {% endif %}
+  <p class="muted">한도를 바꾸려면 에이전트에게 말합니다. 올리는 것은 승인함에서 확인합니다.</p>
+</section>
+{% endblock %}
