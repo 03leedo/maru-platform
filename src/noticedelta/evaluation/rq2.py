@@ -92,18 +92,22 @@ def derive_truth(op: str, old: Sequence[str], new: Sequence[str]) -> Truth | Non
         return Truth(_identity(len(old)), set(diff), set(), set()) if len(diff) == 1 else None
     if op in INSERT_OPS:
         k = len(new) - len(old)
-        for j in range(len(new) - k + 1) if k > 0 else ():
-            if new[:j] + new[j + k :] == old:
-                added = set(range(j, j + k))
-                return Truth(_identity(len(old), skip_new=added), set(), added, set())
-        return None
+        fits = [j for j in range(len(new) - k + 1) if k > 0 and new[:j] + new[j + k :] == old]
+        # 맞는 자리가 여럿이면(복사한 행: 첫 칸만 다르고 나머지 칸은 원래 행과 글이 같다) 옛 판에 없는 글로
+        # 시작하는 덩어리가 넣은 것이다. 앞에서 처음 맞는 자리를 고르면 원래 행의 칸을 '추가'로 잘못 적는다
+        j = next((j for j in fits if new[j] not in set(old)), fits[0] if fits else None)
+        if j is None:
+            return None
+        added = set(range(j, j + k))
+        return Truth(_identity(len(old), skip_new=added), set(), added, set())
     if op in DELETE_OPS:
         k = len(old) - len(new)
-        for i in range(len(old) - k + 1) if k > 0 else ():
-            if old[:i] + old[i + k :] == new:
-                removed = set(range(i, i + k))
-                return Truth(_identity(len(new), skip_old=removed), set(), set(), removed)
-        return None
+        fits = [i for i in range(len(old) - k + 1) if k > 0 and old[:i] + old[i + k :] == new]
+        i = next((i for i in fits if old[i] not in set(new)), fits[0] if fits else None)
+        if i is None:
+            return None
+        removed = set(range(i, i + k))
+        return Truth(_identity(len(new), skip_old=removed), set(), set(), removed)
     if op in MOVE_OPS:
         if len(old) != len(new) or old == new:
             return None

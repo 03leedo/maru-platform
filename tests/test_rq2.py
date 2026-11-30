@@ -196,3 +196,13 @@ def test_hidden_counts_changes_whose_text_never_surfaces():
     sc = score_match(blind, old, new, truth)
     assert sc.missed == 1 and sc.hidden == 1
     assert score_match(MODES["해시+유사도"], old, new, truth).hidden == 0
+
+
+def test_inserted_copy_row_is_the_block_that_starts_with_new_text():
+    """복사한 행은 첫 칸만 다르다. 처음 맞는 자리가 아니라 옛 판에 없는 글로 시작하는 덩어리가 넣은 것이다(리뷰 #85)."""
+    old = ["K", "x2", "N", "y"]
+    new = ["K", "x2", "K 추가", "x2", "N", "y"]
+    t = derive_truth("insert_row", old, new)
+    assert t.added == {2, 3} and t.pairs == {0: 0, 1: 1, 4: 2, 5: 3}
+    t = derive_truth("delete_para", new, old)  # 반대로 빼기도 같은 규칙
+    assert t.removed == {2, 3}

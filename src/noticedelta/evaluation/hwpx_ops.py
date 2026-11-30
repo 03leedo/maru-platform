@@ -20,6 +20,22 @@ from dataclasses import dataclass
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
 P, T, TBL, TR, TC = HP + "p", HP + "t", HP + "tbl", HP + "tr", HP + "tc"
 CELL_ADDR, CELL_SPAN = HP + "cellAddr", HP + "cellSpan"
+# 글 말고 다른 것(구역 정의, 단 설정, 그림·글상자·수식 등)을 품은 문단은 넣기·빼기·옮기기 대상에서 뺀다
+OBJECTS = {
+    HP + n
+    for n in (
+        "secPr",
+        "ctrl",
+        "pic",
+        "rect",
+        "ellipse",
+        "container",
+        "ole",
+        "equation",
+        "chart",
+        "textart",
+    )
+}
 
 EDIT_OPS = ("digit_para", "digit_cell", "row_key", "rewrite_para")  # 조각 하나의 글이 바뀐다
 INSERT_OPS = ("insert_para", "insert_row")  # 새 판에 조각이 생긴다
@@ -78,7 +94,9 @@ class _Doc:
             (name, p)
             for name, root in self.sections.items()
             for p in root.iter(P)
-            if not self.in_table(p) and p.find(f".//{TBL}") is None and len(text_of(p).strip()) >= 8
+            if not self.in_table(p)
+            and not any(el.tag == TBL or el.tag in OBJECTS for el in p.iter())
+            and len(text_of(p).strip()) >= 8
         ]
         counts: dict[str, int] = {}
         for _, p in found:
@@ -123,6 +141,16 @@ def _nodes(el: ET.Element) -> list[tuple[ET.Element, str]]:
 
 def text_of(el: ET.Element) -> str:
     return "".join(getattr(n, attr) or "" for n, attr in _nodes(el))
+
+
+def _append_text(el: ET.Element, suffix: str) -> bool:
+    """마지막 글자 자리 끝에 붙인다(칸 안의 문단·run 구조를 그대로 둔다). 글자 자리가 없으면 False."""
+    nodes = _nodes(el)
+    if not nodes:
+        return False
+    n, attr = nodes[-1]
+    setattr(n, attr, (getattr(n, attr) or "") + suffix)
+    return True
 
 
 def _set_text(el: ET.Element, text: str) -> bool:
@@ -189,11 +217,7 @@ def _apply(op: str, doc: _Doc, rng: random.Random) -> str | None:  # noqa: C901 
         if hit is None:
             return None
         cell = hit[1]
-        ok = (
-            _bump_digit(cell)
-            if re.search(r"\d", text_of(cell))
-            else _set_text(cell, text_of(cell) + " (정정)")
-        )
+        ok = _bump_digit(cell) if re.search(r"\d", text_of(cell)) else _append_text(cell, " (정정)")
         return f"{hit[0]} 행 머리 칸" if ok else None
     if op == "rewrite_para":
         hit = _pick(rng, [(n, p) for n, p in paras if len(text_of(p).split()) >= 6])
@@ -255,7 +279,7 @@ def _insert_row(tbl: ET.Element, rng: random.Random, where: str) -> str | None:
     k = body[rng.randrange(len(body))]
     new = copy.deepcopy(rows[k])
     first = new.find(TC)
-    if first is None or not _set_text(first, text_of(first) + " 추가"):
+    if first is None or not _append_text(first, " 추가"):
         return None
     tbl.insert(list(tbl).index(rows[k]) + 1, new)
     for r, row in enumerate(tbl.findall(TR)):

@@ -74,13 +74,20 @@ def build(args) -> None:
             .distinct()
             .order_by(Attachment.blob_key)
         ).all()
-    rng = random.Random(args.seed)
-    picked = rng.sample(docs, min(args.negatives, len(docs)))
+    OUT.mkdir(parents=True, exist_ok=True)
+    # 뽑은 문서를 처음 한 번 고정한다. 이어서 돌릴 때 운영 DB가 바뀌어도(수집이 첨부를 더함) 같은 순번이
+    # 같은 문서를 가리키게
+    pinned = OUT / "picked.json"
+    if pinned.exists():
+        picked = [tuple(x) for x in json.loads(pinned.read_text("utf-8"))]
+    else:
+        rng = random.Random(args.seed)
+        picked = [tuple(x) for x in rng.sample(docs, min(args.negatives, len(docs)))]
+        pinned.write_text(json.dumps(picked), "utf-8")
     store = LocalBlobStore(ROOT / "data" / "snapshots" / "blobs")
     parser = DockerParser()
     if not parser.available():
         sys.exit("파서 이미지가 없거나 Docker가 꺼져 있습니다(noticedelta-parser)")
-    OUT.mkdir(parents=True, exist_ok=True)
     manifest = []
     for d, (key, mime) in enumerate(picked):
         data = store.get(key)
@@ -91,11 +98,11 @@ def build(args) -> None:
             path = OUT / f"d{d:03d}-{name}.json"
             row = {"doc": d, "case": name, "blob": key[:12], "mime": mime, "path": path.name}
             if path.exists():
-                row |= {
-                    k: v for k, v in json.loads(path.read_text("utf-8")).items() if k != "parsed"
-                }
-                manifest.append(row)
-                continue
+                old = json.loads(path.read_text("utf-8"))
+                if old.get("blob") == key[:12]:  # 같은 문서의 결과일 때만 다시 쓴다
+                    row |= {k: v for k, v in old.items() if k != "parsed"}
+                    manifest.append(row)
+                    continue
             if op is None:
                 body, detail = data, "원본"
             else:
@@ -110,7 +117,13 @@ def build(args) -> None:
                     continue
                 body, detail = edit.data, edit.detail
             parsed = parser.parse(body, mime)
-            rec = {"op": op, "detail": detail, "status": parsed.status, "parsed": parsed.to_json()}
+            rec = {
+                "op": op,
+                "blob": key[:12],
+                "detail": detail,
+                "status": parsed.status,
+                "parsed": parsed.to_json(),
+            }
             path.write_text(json.dumps(rec, ensure_ascii=False), "utf-8")
             manifest.append(row | {k: v for k, v in rec.items() if k != "parsed"})
         if (d + 1) % 20 == 0:
@@ -149,9 +162,12 @@ def measure(args) -> None:
     shaky: Counter = Counter()
     cases: Counter = Counter()
     skipped: Counter = Counter()
+    base_failed = 0
     for _d, rows in sorted(by_doc.items()):
         base_row = rows.get("base")
         if base_row is None or base_row.get("status") != "ok":
+            if base_row is not None and base_row.get("status") != "형식 오류":
+                base_failed += 1
             continue
         base = _segments(OUT / base_row["path"])
         for name, row in rows.items():
@@ -180,14 +196,20 @@ def measure(args) -> None:
         for r in manifest["cases"]
         if r["case"] != "orig"
     )
+    parse_failed: Counter = Counter()
+    for (op, st), n in status.items():
+        if st not in ("ok", "해당 없음", "형식 오류"):
+            parse_failed[op] += n
     print(
-        "| 연산자 | 채점 | 파서 흔들림(뺌) | 대상 없음 | 열 수 없는 파일 |\n|---|---|---|---|---|"
+        "| 연산자 | 채점 | 파서 흔들림(뺌) | 대상 없음 | 열 수 없는 파일 | 다시 파싱 실패 |\n"
+        "|---|---|---|---|---|---|"
     )
     for op in (*ops.OPS, ops.NOOP):
         print(
             f"| {OP_NAMES[op]} | {cases[op]} | {shaky[op]} | {status[(op, '해당 없음')]} "
-            f"| {status[(op, '형식 오류')]} |"
+            f"| {status[(op, '형식 오류')]} | {parse_failed[op]} |"
         )
+    print(f"\n다시 저장한 판을 파싱하지 못해 통째로 뺀 문서: {base_failed}개")
     print("\n변경 연산자 + 음성 전체:\n")
     print(
         "| 방식 | 바뀐 단위 | 놓침 | 그중 글이 아예 안 드러남 | 그대로인 짝 | 잘못 잡음 | 끊긴 수정 | 잘못 이음 | 바뀌었다고 한 글자 | 시간(ms) |\n"
@@ -210,9 +232,10 @@ def measure(args) -> None:
         print(f"| {OP_NAMES[op]} ({cases[op]}) | " + " | ".join(cells) + " |")
 
     with _session() as s:
-        chains = load_chains(s, split=None)
+        # only_changed=False: 운영 방식(해시+유사도)으로 변경이 비었던 정정도 넣는다(다른 방식은 다를 수 있다)
+        chains = load_chains(s, split=None, only_changed=False)
     events = [ev for c in chains for ev in c.events]
-    print(f"\n## 실제 정정 {len(events)}건 (개발·시험 세트, 정답 없음)\n")
+    print(f"\n## 실제 정정 {len(events)}건 (판이 바뀐 사업 전부, 정답 없음)\n")
     print(
         "| 방식 | 바뀌었다고 한 조각 | 정정당 중앙값 | 글자 | 옮김을 못 알아봄 | 시간 합계(ms) | 가장 긴 정정(ms) |\n"
         "|---|---|---|---|---|---|---|"
@@ -220,7 +243,9 @@ def measure(args) -> None:
     for mode, matcher in MODES.items():
         total, per_event = RealStats(), []
         for ev in events:
-            st = real_stats(matcher, ev.old_segments, ev.change.segments)
+            # 새 판에서 읽지 못한 첨부의 옛 조각은 '삭제'가 아니라 모름이다(운영의 unknown). 비교에서 뺀다
+            old = [x for x in ev.old_segments if x.lineage_id not in ev.unknown]
+            st = real_stats(matcher, old, ev.change.segments)
             total = total + st
             per_event.append(st.changed_segments)
         print(
