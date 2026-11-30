@@ -1,0 +1,152 @@
+"""콘솔 데모 자료: 가상 앱 둘, 파일 출처, 주의할 일, 수집 기록 (콘솔 설계 "데모 자료")."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+import sqlalchemy as sa
+from sqlalchemy.orm import sessionmaker
+
+from noticedelta import app_registry, user_sources, vault
+from noticedelta.appspec import check_app
+from noticedelta.db import make_engine, models
+from noticedelta.sources import CATALOG
+from noticedelta.web.demo import (
+    DEMO_APPS,
+    DEMO_SOURCE,
+    DEMO_TOKEN,
+    refresh_console_demo,
+    seed_console_demo,
+    seed_demo,
+)
+
+pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from noticedelta.web.app import create_app  # noqa: E402
+
+T0 = datetime(2026, 12, 1, 0, tzinfo=UTC)  # 한국 시간 9시
+TABLES = (models.Person, models.AppDefinitionRow, models.AppMemberRow, models.UserSourceRow,
+          models.SourceDropRow, models.SourceDrift, models.OutboxAlert, models.ToolActionRow,
+          models.RecordRow)  # fmt: skip
+
+
+def fresh_db(tmp_path):
+    engine = make_engine(f"sqlite:///{tmp_path / 'demo.db'}")
+    models.Base.metadata.create_all(engine)
+    factory = sessionmaker(engine)
+    with factory() as s:
+        seed_demo(s, date(2026, 12, 1))
+        s.commit()
+    return factory
+
+
+def counts(factory):
+    with factory() as s:
+        return {t.__name__: s.scalar(sa.select(sa.func.count()).select_from(t)) for t in TABLES}
+
+
+def held_enable_cards(factory):
+    with factory() as s:
+        return s.scalars(
+            sa.select(models.ToolActionRow).where(
+                models.ToolActionRow.tool == "enable_app", models.ToolActionRow.status == "held"
+            )
+        ).all()
+
+
+def test_console_demo_fills_every_screen_and_is_idempotent(tmp_path):
+    factory = fresh_db(tmp_path)
+    root = tmp_path / "snap"
+    link = seed_console_demo(factory, now=T0, root=root)
+    assert link == f"/p/{DEMO_TOKEN}/console"
+    before = counts(factory)
+    assert seed_console_demo(factory, now=T0, root=root) == link
+    assert counts(factory) == before  # 두 번 넣어도 늘지 않는다
+    assert len(list((root / "runs").glob("*.json"))) == 28
+    with factory() as s:
+        sheets = {**CATALOG, **user_sources.sheets(s)}
+        keys = {sid: sh.readable_keys() for sid, sh in sheets.items()}
+        meta = {sid: set(sh.meta) for sid, sh in sheets.items()}
+        for app_id in DEMO_APPS:  # 정의가 검증을 통과한다
+            for row in s.scalars(
+                sa.select(models.AppDefinitionRow).where(models.AppDefinitionRow.app_id == app_id)
+            ):
+                _, problems = check_app(row.body, sources=keys, meta=meta)
+                assert problems == [], (app_id, row.version, problems)
+        assert app_registry.current(s, "deadline-watch").version == 2
+        assert app_registry.current(s, "busan-watch").version == 1
+        assert DEMO_SOURCE in user_sources.sheets(s)
+
+    c = TestClient(create_app(factory, now=lambda: T0, today=lambda: date(2026, 12, 1),
+                              snapshots=root, demo_link=link,
+                              cipher=vault.Cipher(vault.Cipher.new_key())))  # fmt: skip
+    home = c.get(link).text
+    for name in ("승인 기다림", "붙잡힌 알림", "출처 형식 변화", "하루 한도", "수집 문제"):
+        assert name in home, name
+    assert "18,400 / 20,000" in home and "판 3을 켜려 합니다" in home
+    assert "알림 9개" in home and "알림 3개" in home  # 지난 7일 나간 알림(가상)
+    assert "바뀌기 전" in home and "바뀐 뒤" in home  # 대비 무늬를 화면 읽기 프로그램도 읽는다
+    detail = c.get(f"/p/{DEMO_TOKEN}/apps/deadline-watch").text
+    assert "판 3" in detail and "초안" in detail
+    sources = c.get(f"/p/{DEMO_TOKEN}/sources").text
+    assert "(가상) 부산 창업지원단 공고 목록" in sources and "biz_trgt_age" in sources
+    assert "(가상) 부산 보육기업 공고 알림" in sources  # 파일 출처를 읽는 앱
+    assert f'href="{link}"' in c.get("/").text
+
+
+def test_refresh_replaces_an_expired_request(tmp_path):
+    factory = fresh_db(tmp_path)
+    root = tmp_path / "snap"
+    seed_console_demo(factory, now=T0, root=root)
+    [first] = held_enable_cards(factory)
+    refresh_console_demo(factory, now=T0 + timedelta(hours=25), root=root)  # 승인 기한(24시간) 지남
+    with factory() as s:
+        assert s.get(models.ToolActionRow, first.id).status == "discarded"
+    [again] = held_enable_cards(factory)
+    assert again.id != first.id
+    refresh_console_demo(factory, now=T0 + timedelta(hours=26), root=root)
+    assert [a.id for a in held_enable_cards(factory)] == [again.id]  # 기한 안이면 그대로
+
+
+def test_refresh_tops_up_today_usage_once(tmp_path):
+    from noticedelta import flight
+
+    factory = fresh_db(tmp_path)
+    root = tmp_path / "snap"
+    seed_console_demo(factory, now=T0, root=root)
+    refresh_console_demo(factory, now=T0 + timedelta(minutes=5), root=root)
+    with factory() as s:
+        ref = app_registry.usage_ref("deadline-watch", "grant-alerts")
+        assert flight.spent_tokens(s, T0 - timedelta(hours=9), refs=[ref]) == 18_400
+    nxt = T0 + timedelta(days=1)  # 다음 날 띄우면 그날 몫을 새로 남긴다
+    refresh_console_demo(factory, now=nxt, root=root)
+    with factory() as s:
+        assert flight.spent_tokens(s, nxt - timedelta(hours=9), refs=[ref]) == 18_400
+
+
+def test_demo_shows_the_held_source_on_every_app_that_reads_it(tmp_path):
+    factory = fresh_db(tmp_path)
+    root = tmp_path / "snap"
+    link = seed_console_demo(factory, now=T0, root=root)
+    c = TestClient(create_app(factory, now=lambda: T0, snapshots=root, demo_link=link,
+                              cipher=vault.Cipher(vault.Cipher.new_key())))  # fmt: skip
+    assert "출처 형식 변화" in c.get(f"/p/{DEMO_TOKEN}/apps/busan-watch").text  # kstartup을 읽는다
+
+
+def test_refresh_drops_an_approved_request_the_worker_never_ran(tmp_path):
+    from noticedelta.agent import build_gateway
+
+    factory = fresh_db(tmp_path)
+    root = tmp_path / "snap"
+    seed_console_demo(factory, now=T0, root=root)
+    [card] = held_enable_cards(factory)
+    gate = build_gateway(factory)
+    with factory() as s:
+        gate.approve(s, card.id, by="person:demo", now=T0)  # 데모에는 워커가 없다
+        s.commit()
+    refresh_console_demo(factory, now=T0 + timedelta(hours=25), root=root)
+    with factory() as s:
+        assert s.get(models.ToolActionRow, card.id).status == "discarded"
+    assert len(held_enable_cards(factory)) == 1  # 다음 데모에서 다시 승인할 수 있다

@@ -58,7 +58,7 @@ def env(tmp_path):
 def test_owner_sees_apps_and_two_versions_side_by_side(env):
     client, token, other_token, runs, _, _ = env
     page = client.get(f"/p/{token}/apps").text
-    assert "my-watch" in page and "켠 판 1" in page and "판 2개" in page
+    assert "my-watch" in page and "판 1 켜 있음" in page and "판 2개" in page
     first = client.get(f"/p/{token}/apps/my-watch").text  # 열기만 해서는 돌리지 않는다
     assert runs == [] and 'value="2" selected' in first  # 기본 선택: 켠 판 1 대 판 2
     cmp = client.get(f"/p/{token}/apps/my-watch?a=1&b=2").text
@@ -66,7 +66,7 @@ def test_owner_sees_apps_and_two_versions_side_by_side(env):
     assert "<code>title</code>" in cmp and "고친 지킴이" in cmp  # 무엇을 고쳤는지
     assert "새로 생긴 알림 3개" in cmp and "깨진 시험" in cmp
     assert client.get(f"/p/{other_token}/apps/my-watch").status_code == 404  # 남의 앱
-    assert "내가 만든 앱이 없습니다" in client.get(f"/p/{other_token}/apps").text
+    assert "아직 만든 앱이 없습니다" in client.get(f"/p/{other_token}/apps").text
     assert "같은 판끼리는" in client.get(f"/p/{token}/apps/my-watch?a=1&b=1").text
     assert "없는 판입니다" in client.get(f"/p/{token}/apps/my-watch?a=1&b=9").text
     assert runs == [(2, 1)]  # 둘 다 돌리지 않았다

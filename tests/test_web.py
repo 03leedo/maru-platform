@@ -49,7 +49,7 @@ BUSAN_FOUNDER = {
 
 def test_home_shows_the_profile_form(env):
     client, _ = env
-    resp = client.get("/")
+    resp = client.get("/grants")
     assert resp.status_code == 200 and "내가 받을 수 있는 지원사업" in resp.text
 
 
@@ -233,7 +233,7 @@ def test_delete_removes_everything_and_the_link_stops_working(env):
         s.commit()
     assert "모두 지우기" in client.get(f"{path}/delete").text
     resp = client.post(f"{path}/delete")
-    assert resp.status_code == 303 and resp.headers["location"] == "/?deleted=1"
+    assert resp.status_code == 303 and resp.headers["location"] == "/grants?deleted=1"
     assert client.get(path).status_code == 404
     assert client.post(f"{path}/delete").status_code == 404
     with factory() as s:
@@ -241,7 +241,7 @@ def test_delete_removes_everything_and_the_link_stops_working(env):
             assert count_rows(s, model, person_id=pid) == 0
         assert s.scalar(sa.select(sa.func.count()).select_from(models.AccessLink)) == 0
         assert s.get(models.Person, pid).deleted_at is not None  # 가명 ID만 남는다
-    assert "모두 지웠습니다" in client.get("/?deleted=1").text
+    assert "모두 지웠습니다" in client.get("/grants?deleted=1").text
 
 
 def test_link_token_is_not_stored_anywhere(env):

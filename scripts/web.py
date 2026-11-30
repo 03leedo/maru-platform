@@ -1,10 +1,10 @@
 """판정 화면을 띄운다 (작업 목록 7번).
 
     uv sync --extra web
-    uv run python scripts/web.py --demo     # data/demo.db에 가상 사업 셋을 넣고 띄운다
+    uv run python scripts/web.py --demo     # data/demo.db에 가상 사업 셋과 콘솔 데모를 넣고 띄운다
     uv run python scripts/web.py            # .env의 DATABASE_URL(기본 sqlite:///data/dev.db)
 
-http://127.0.0.1:8000 에서 조건을 넣으면 개인 링크가 생긴다. 실제 공고는 AI 추출(5번)을 붙인 뒤에
+http://127.0.0.1:8000 은 플랫폼 소개 홈, /grants 에서 조건을 넣으면 개인 링크가 생긴다. 실제 공고는 AI 추출(5번)을 붙인 뒤에
 자격 규칙이 생기므로, 그 전에는 --demo로 확인한다.
 """
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 import os
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import uvicorn
@@ -20,7 +20,7 @@ import uvicorn
 ROOT = Path(__file__).resolve().parents[1]
 from noticedelta.config import load_env, open_db  # noqa: E402
 from noticedelta.web.app import create_app  # noqa: E402
-from noticedelta.web.demo import seed_demo  # noqa: E402
+from noticedelta.web.demo import seed_console_demo, seed_demo  # noqa: E402
 
 
 def main() -> None:
@@ -31,14 +31,20 @@ def main() -> None:
     args = ap.parse_args()
     load_env()
     _, factory = open_db(f"sqlite:///{ROOT / 'data' / 'demo.db'}" if args.demo else None)
+    snapshots = link = None
     if args.demo:
         with factory() as s:
             print(f"가상 사업 {seed_demo(s, date.today())}개를 넣었습니다")
             s.commit()
+        snapshots = ROOT / "data" / "demo-snapshots"  # 데모의 수집 기록(가상)
+        link = seed_console_demo(factory, now=datetime.now(UTC), root=snapshots)
+        print(f"데모 콘솔: http://{args.host}:{args.port}{link}")
     app = create_app(
         factory,
         metrics_token=os.environ.get("NOTICEDELTA_METRICS_TOKEN"),
         contact=os.environ.get("NOTICEDELTA_CONTACT"),
+        snapshots=snapshots,
+        demo_link=link,
     )
     uvicorn.run(app, host=args.host, port=args.port)
 

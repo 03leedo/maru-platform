@@ -1,0 +1,79 @@
+{% extends "console/base.html" %}
+{% block page_title %}승인함{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>승인함</h1>
+  <p>내 링크로 연결한 AI 에이전트가 앱 켜기, 출처 등록, 메일 보내기처럼 사람의 확인이 필요한 일을 하려 하면 여기에 붙잡아 둡니다. 승인해도 보류 시간 동안은 취소할 수 있습니다.</p>
+</header>
+
+{% if not cards %}
+<p class="empty">기다리는 요청이 없습니다.</p>
+{% endif %}
+<ul class="app-list">
+{% for c in cards %}
+<li>
+  <div class="app-head"><h2>{{ c.what }}</h2></div>
+  <p class="muted">{{ STATUS_NAMES.get(c.status, c.status) }}. 에이전트 {{ c.agent }}.
+    {% if c.commit_after %}{{ c.commit_after | kst }}에 나갑니다.{% elif c.decide_by %}{{ c.decide_by | kst }}까지 승인하지 않으면 버립니다.{% endif %}</p>
+  <div class="table-wrap">
+  <table class="facts">
+    <tbody>
+    {% for k, v in c.to.items() %}<tr><th>받는 쪽</th><td>{{ v }}</td></tr>{% endfor %}
+    {% for k, v in c.arguments.items() %}{% if k not in c.to and k != "actor" %}<tr><th>{{ k }}</th><td class="pre">{{ v }}</td></tr>{% endif %}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% for m in c.marks %}
+  <p class="warn" role="alert">{% if m.mark == "from_untrusted" %}받는 쪽({{ m.arg }})이 에이전트가 읽은 외부 글에만 있던 값입니다. 공격일 수 있습니다.{% else %}받는 쪽({{ m.arg }})이 출처가 알려 준 문의처가 아닙니다.{% endif %}</p>
+  {% endfor %}
+  {% if c.dropped %}<p class="muted">서식으로 다시 만들며 뺀 칸: {{ c.dropped | join(", ") }}</p>{% endif %}
+  <p class="muted">왜 붙잡았나: {{ c.reason }}</p>
+  {% if c.evidence %}
+  <details><summary>이 에이전트가 본 외부 글 {{ c.evidence | length }}개</summary>
+    <ul class="report">{% for e in c.evidence %}<li>{{ e.at | kst }}, {{ e.tool }} {% for k, v in e.args.items() %}{{ k }}={{ v }} {% endfor %}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  <form class="decide" method="post" action="/p/{{ token }}/approvals/{{ c.id }}">
+    {% if c.status == "held" %}
+    <button type="submit" name="do" value="approve">승인</button>
+    <button class="ghost" type="submit" name="do" value="reject">거절</button>
+    {% else %}
+    <button class="ghost" type="submit" name="do" value="cancel">취소</button>
+    {% endif %}
+  </form>
+  {% if c.status == "held" and "body" in c.arguments %}
+  <details><summary>고치기</summary>
+    <form method="post" action="/p/{{ token }}/approvals/{{ c.id }}">
+      <textarea name="body" rows="5" aria-label="고칠 본문">{{ c.arguments.body }}</textarea>
+      <button type="submit" name="do" value="edit">고친 내용으로 두기(다시 승인 필요)</button>
+    </form>
+  </details>
+  {% endif %}
+</li>
+{% endfor %}
+</ul>
+
+<h2>연결된 에이전트</h2>
+{% if not sessions %}<p class="muted">연결된 에이전트가 없습니다.</p>{% endif %}
+<ul class="app-list">
+{% for s in sessions %}
+<li>
+  <p><strong>{{ s.agent }}</strong> <span class="muted">마지막 사용 {{ s.last_seen_at | kst }}</span></p>
+  <p class="muted">{% for f in s.flags %}{{ FLAG_NAMES.get(f, f) }}{% if not loop.last %}, {% endif %}{% else %}아직 아무것도 읽지 않음{% endfor %}</p>
+  <form method="post" action="/p/{{ token }}/sessions/{{ s.id }}/close">
+    <button class="ghost" type="submit">이 세션 닫기(기다리는 요청도 버림)</button>
+  </form>
+</li>
+{% endfor %}
+</ul>
+
+{% if done %}
+<h2>지난 요청</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>때</th><th>도구</th><th>결과</th></tr></thead>
+  <tbody>{% for a in done %}<tr><td>{{ a.requested_at | kst }}</td><td><code>{{ a.tool }}</code></td><td>{{ STATUS_NAMES.get(a.status, a.status) }}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

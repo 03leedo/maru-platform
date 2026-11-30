@@ -1,0 +1,116 @@
+{% extends "site.html" %}
+{% set name = BRAND.PLATFORM_NAME %}
+{% set open_href = demo_link or "#console" %}
+{% block title %}{{ name }}: 공공 출처 위에 앱을 설정 한 장으로{% endblock %}
+{% block body %}
+<div class="intro">
+  <header class="site-head">
+    <a class="wordmark" href="/"><span class="glyph" aria-hidden="true"></span>{{ name }}</a>
+    <nav aria-label="이 쪽의 차례">
+      <a href="#how">하는 일</a><a href="#apps">앱</a><a href="#parts">공통 부품</a>
+      <a class="btn" href="{{ open_href }}">콘솔 열기</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <h1>앱은 설정 한 장,<br>나머지는 {{ name }}가 합니다.</h1>
+    <div class="hero-copy">
+      <p class="lead">{{ name }}는 공공 출처를 모아 두고 수집, 원문 맞추기, 판정, 알림, 개인정보 보호를 맡습니다. 앱은 어떤 출처를 읽고, 어떤 엔진으로 무엇을 뽑고, 누구에게 언제 알릴지를 적은 설정 한 장입니다. 켜기 전에 지난 기록으로 미리 돌려 봅니다.</p>
+      <p class="actions"><a class="btn" href="{{ open_href }}">콘솔 열기</a><a class="btn ghost" href="#apps">앱 둘러보기</a></p>
+    </div>
+    <figure class="ledger">
+      <figcaption><strong>지원사업 정정 알림</strong><span>켠 판 대 초안 「문의처도 알리기」</span></figcaption>
+      <table>
+        <thead><tr><th scope="col">구분</th><th scope="col">켠 판</th><th scope="col">초안</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><span class="fixdot" aria-hidden="true"></span>알림 필드</th>
+              <td><s class="before">마감일, 지원 금액, 제출 서류</s></td>
+              <td><strong class="after">마감일, 지원 금액, 제출 서류, 문의처</strong></td></tr>
+          <tr><th scope="row">읽는 출처</th><td class="same">기업마당, K-Startup</td><td class="same">그대로</td></tr>
+        </tbody>
+      </table>
+      <div class="outcome">
+        <p><b>120건</b>생기는 알림</p>
+        <p><b>80건</b>그중 가짜 알림(사람 라벨)</p>
+        <p><b>0</b>쓴 토큰</p>
+      </div>
+      <p class="verdict">지난 정정 30건과 가상 구독자 20명으로 미리 돌렸습니다. 그래서 이 초안은 켜지 않았습니다.</p>
+    </figure>
+  </section>
+
+  <section id="how">
+    <h2>{{ name }}가 하는 일</h2>
+    <ol class="flow">
+      <li><h3>출처</h3><p>기업마당·K-Startup API, 게시판, 올린 파일</p></li>
+      <li><h3>수집</h3><p>6시간마다, 원문과 첨부까지</p><p class="proof"><b>94%</b> 첨부를 읽음(119개 중 112개)</p></li>
+      <li><h3>원문 맞추기</h3><p>정정 전후를 문단과 표 행으로 잇습니다</p><p class="proof"><b>0 / 375</b> 바뀐 글 놓침(합성 정정 340건)</p></li>
+      <li class="engine"><h3>엔진</h3><p>앱이 고른다. 지금은 변경 영향 엔진</p><p class="proof"><b>72%</b> 토큰 덜 씀(전체 재추출 대비, 재현율 0.91 대 0.97)</p></li>
+      <li><h3>알림</h3><p>바뀐 사람에게만, 근거 조각과 함께</p></li>
+      <li><h3>구독자</h3><p>내 정보는 금고에 암호화해 둡니다</p></li>
+    </ol>
+    <p class="flow-note">수집과 맞추기는 출처마다 한 번, 엔진과 알림은 앱마다 따로 돕니다.</p>
+  </section>
+
+  <section id="apps">
+    <h2>{{ name }} 위에서 도는 앱</h2>
+    <ul class="app-rows">
+      <li>
+        <h3>{{ BRAND.APP_NAME }}</h3>
+        <p>지원사업 정정 알림. 기업마당과 K-Startup을 읽고 자격, 마감, 금액이 바뀐 사람에게만 알립니다. 운영 중입니다.</p>
+        <p><a href="/grants">써 보기</a></p>
+      </li>
+      <li>
+        <h3>(가상) 마감 지킴이</h3>
+        <p>마감일만 지켜봅니다. 출처가 주는 접수 기간만 읽어 LLM을 부르지 않습니다.</p>
+      </li>
+      <li>
+        <h3>(가상) 부산 보육기업 공고 알림</h3>
+        <p>창업지원단이 올린 공고 목록 파일과 K-Startup을 함께 읽습니다.</p>
+      </li>
+      <li class="new-app">
+        <h3>새 앱</h3>
+        <p>쓰는 AI 에이전트에게 말하면 설정을 만들고, 켜기는 내가 승인함에서 확인합니다.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section id="parts">
+    <h2>공통 부품</h2>
+    <p class="muted">앱이 따로 만들지 않아도 되는 것입니다.</p>
+    <div class="parts">
+      <div>
+        <h3>비행 기록기</h3>
+        <p>수집, 추출, 판정을 모두 기록해 같은 입력을 다시 흘릴 수 있습니다.</p>
+        <p class="proof">다시 흘린 실행 22개가 모두 같은 출력을 냈습니다.</p>
+      </div>
+      <div>
+        <h3>개인정보 보호</h3>
+        <p>값은 금고에 암호화해 두고 용도별로만 엽니다. AI에 보내기 전에 가렸다가 되돌립니다.</p>
+        <p class="proof">조각 84.7만 개를 되돌려도 원문과 다른 것이 0개였습니다.</p>
+      </div>
+      <div>
+        <h3>도구 게이트웨이</h3>
+        <p>에이전트가 밖으로 보내는 일은 사람이 확인합니다.</p>
+        <p class="proof">효과마다 묻는 방식보다 승인 요청이 68% 줄고 내 정보가 샌 것은 0건이었습니다(직접 짠 과제 20개 파일럿).</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="console" class="open">
+    <h2>콘솔 열기</h2>
+    {% if demo_link %}
+    <p>가상 앱 둘과 주의할 일이 들어 있는 데모 콘솔입니다.</p>
+    <p><a class="btn" href="{{ demo_link }}">데모 콘솔 열기</a></p>
+    {% else %}
+    <form method="post" action="/console" class="link-form">
+      <label for="link">내 링크</label>
+      <input id="link" name="link" type="text" autocomplete="off" placeholder="/p/로 시작하는 내 링크를 붙여 넣습니다" required>
+      <button type="submit">콘솔 열기</button>
+    </form>
+    <p class="muted">내 링크가 없으면 <a href="/grants">지원사업 알림</a>에서 먼저 만듭니다.</p>
+    {% endif %}
+  </section>
+
+  <footer class="site-foot"><a href="/privacy">개인정보 처리 안내</a><span>베타 서비스</span></footer>
+</div>
+{% endblock %}

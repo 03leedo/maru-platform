@@ -7,12 +7,22 @@ LLM 추출을 붙이기 전에는 실제 공고에 자격 규칙이 없다. 화�
 from __future__ import annotations
 
 import hashlib
-from datetime import date, timedelta
+import json
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
+import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from noticedelta import app_registry, flight, people, user_sources
+from noticedelta.agent import build_gateway
+from noticedelta.appspec import AppDefinition, check_app
+from noticedelta.catalog import SourceSheet
 from noticedelta.db import models
 from noticedelta.grants import APP
+from noticedelta.sources import CATALOG
+from noticedelta.web.console import kst_today
 
 DEMO = [
     {
@@ -195,3 +205,207 @@ def seed_demo(session: Session, today: date) -> int:
         added += 1
     session.flush()
     return added
+
+
+# --- 콘솔 데모 (콘솔 설계 "데모 자료"): 가상 소유자, 앱 둘, 파일 출처, 주의할 일, 수집 기록 ---
+
+DEMO_TOKEN = "demo-console"  # 데모 DB에는 가상 자료만 있어 추측할 수 있는 토큰이어도 된다
+DEMO_APPS = ("deadline-watch", "busan-watch")
+DEMO_SOURCE = "f_busan"
+DEMO_AGENT = "(가상) 앱 만들기 에이전트"
+USAGE = {"deadline-watch": 18_400, "busan-watch": 2_100}  # 오늘 쓴 토큰(한도 2만)
+SENT = {"deadline-watch": (9, 2), "busan-watch": (3, 1)}  # 지난 7일 나간 알림 수, 앱 판
+BUSAN_V1 = (
+    "번호,사업명,마감,링크\n"
+    "1,(가상) 부산 보육기업 판로 지원,2026-12-18,https://busan.example/1\n"
+    "2,(가상) 부산 시제품 제작 바우처,2026-12-24,\n"
+    "3,(가상) 부산 해외 박람회 참가,2027-01-08,\n"
+)
+BUSAN_V2 = (
+    "번호,사업명,마감,링크\n"
+    "1,(가상) 부산 보육기업 판로 지원,2026-12-22,https://busan.example/1\n"
+    "3,(가상) 부산 해외 박람회 참가,2027-01-08,\n"
+    "4,(가상) 부산 투자 연계 데모데이,2027-01-15,\n"
+)
+
+
+def _sheet(owner: str) -> dict:
+    keys = {k: {"about": f"올린 파일의 칸 「{k}」"} for k in ("번호", "사업명", "마감", "링크")}
+    return {
+        "kind": "source", "id": DEMO_SOURCE, "title": "(가상) 부산 창업지원단 공고 목록",
+        "status": "private", "owner": owner,
+        "connector": {"kind": "file_drop", "format": "csv"},
+        "fetch": {"every_hours": 6, "rate_per_second": 1},
+        "item": {"id": "번호", "title": "사업명", "url": "링크"}, "keys": keys,
+        "terms": {"license": "올린 사람이 쓸 권리를 가진 파일", "quote_limit": 300},
+    }  # fmt: skip
+
+
+def _app(app_id: str, version: int, owner: str) -> dict:
+    """지원사업 앱의 정의를 바탕으로 가상 앱 정의를 만든다."""
+    data = APP.model_dump(mode="json", by_alias=True, exclude_none=True)
+    data.update(id=app_id, version=version, owner=owner, sensitivity="public")
+    data["subjects"] = {"model": "everyone"}
+    data["alerts"] = {"rules": [{"on": "field_changed", "fields": ["deadline"]}],
+                      "channels": ["inbox"],
+                      "hold": {"mass_impact": 20, "min_confidence": 0.7}}  # fmt: skip
+    data["labels"] = {"fields": {"deadline": "마감일"}}
+    deadline = {"type": "datetime", "guide": "신청 마감 일시", "keywords": ["마감", "접수 기간"]}
+    if app_id == "deadline-watch":
+        data["title"] = "(가상) 마감 지킴이"
+        data["sources"] = [{"id": "bizinfo", "read": ["pblancNm", "reqstBeginEndDe"]}]
+        meta_only = {"type": "datetime", "from": {"meta": "apply_end"}, "guide": "신청 마감 일시"}
+        data["engine"]["fields"] = {"deadline": meta_only}  # 출처 값만 읽는다(LLM 없음)
+        if version >= 2:
+            data["sources"].append({"id": "kstartup", "read": ["biz_pbanc_nm",
+                                    "pbanc_rcpt_bgng_dt", "pbanc_rcpt_end_dt"]})  # fmt: skip
+        if version >= 3:  # 초안: 지원 금액도 알린다
+            data["sources"][0]["read"].append("bsnsSumryCn")
+            data["sources"][1]["read"].append("pbanc_ctnt")
+            data["engine"]["fields"]["amount"] = {
+                "type": "amount", "from": "extract", "guide": "기업당 최대 지원 금액(원)",
+                "keywords": ["지원금", "지원 규모", "지원 한도"]}  # fmt: skip
+            data["alerts"]["rules"][0]["fields"] = ["deadline", "amount"]
+            data["labels"]["fields"]["amount"] = "지원 금액"
+    else:
+        data["title"] = "(가상) 부산 보육기업 공고 알림"
+        data["sources"] = [{"id": DEMO_SOURCE, "read": ["사업명", "마감"]},
+                           {"id": "kstartup", "read": ["biz_pbanc_nm", "supt_regin",
+                                                       "pbanc_rcpt_end_dt"]}]  # fmt: skip
+        data["engine"]["fields"] = {"deadline": {**deadline, "from": "extract",
+                                                 "guide": "신청 마감일"}}  # fmt: skip
+    return data
+
+
+def _checked(data: dict, sheets: dict) -> AppDefinition:
+    app, problems = check_app(
+        data,
+        sources={sid: s.readable_keys() for sid, s in sheets.items()},
+        meta={sid: set(s.meta) for sid, s in sheets.items()},
+    )
+    if app is None:
+        raise ValueError(f"데모 앱 정의에 문제: {problems[:3]}")
+    return app
+
+
+def _owner(session: Session, at: datetime) -> str:
+    person_id = people.resolve(session, DEMO_TOKEN)
+    if person_id is None:
+        person = models.Person(created_at=at)
+        session.add(person)
+        session.flush()
+        people.add_link(session, person.id, at=at, token=DEMO_TOKEN)
+        session.add(models.Profile(person_id=person.id, attributes={}))
+        session.flush()
+        person_id = person.id
+    return person_id
+
+
+def seed_console_demo(factory: Callable[[], Session], *, now: datetime, root: Path) -> str:
+    """콘솔 데모를 넣는다(있으면 건너뛴다). 날짜를 따라가는 것은 refresh가 다시 채운다. 콘솔 주소를 준다."""
+    with factory() as s:
+        pid = _owner(s, now)
+        owner = f"person:{pid}"
+        if DEMO_SOURCE not in user_sources.sheets(s):
+            sheet = SourceSheet.model_validate(_sheet(owner))
+            user_sources.register(s, sheet, owner=pid, at=now - timedelta(days=6),
+                                  operator=CATALOG)  # fmt: skip
+            for i, (text, name) in enumerate(
+                ((BUSAN_V1, "busan-1.csv"), (BUSAN_V2, "busan-2.csv"))
+            ):
+                user_sources.drop(s, DEMO_SOURCE, text.encode("utf-8"), name, by=pid,
+                                  at=now - timedelta(days=5 - 3 * i))  # fmt: skip
+        sheets = {**CATALOG, **user_sources.sheets(s)}
+        for app_id, last, on in (("deadline-watch", 3, 2), ("busan-watch", 1, 1)):
+            if app_registry.exists(s, app_id):
+                continue
+            for v in range(1, last + 1):
+                at = now - timedelta(days=4 - v)
+                app_registry.register(s, _checked(_app(app_id, v, owner), sheets), at=at)
+                if v <= on:
+                    app_registry.enable(s, app_id, v, at=at)
+            app_registry.add_member(s, app_id, pid, app_registry.OWNER, at=now - timedelta(days=4))
+        if s.scalar(sa.select(models.SourceDrift.id).where(
+                models.SourceDrift.source == "kstartup", models.SourceDrift.key == "biz_trgt_age",
+                models.SourceDrift.status == "held")) is None:  # fmt: skip
+            run = _local(now - timedelta(hours=6)).strftime("%Y%m%dT%H%M%S")
+            s.add(models.SourceDrift(source="kstartup", key="biz_trgt_age", kind="changed",
+                                     status="held", first_run=run, last_run=run, runs=1,
+                                     changed=32, compared=40, samples=[]))  # fmt: skip
+        if s.scalar(sa.select(models.OutboxAlert.id).where(
+                models.OutboxAlert.idempotency_key == "demo-held-1")) is None:  # fmt: skip
+            s.add(models.OutboxAlert(
+                idempotency_key="demo-held-1", person_id="demo-subscriber", item_id="demo-youth",
+                payload={"message": "(가상) 마감이 12월 3일로 당겨졌습니다", "kind": "field_changed"},
+                status="held", held_reason="한 정정이 붙잡는 기준(20명)보다 많은 23명에게 닿음",
+                app_id="deadline-watch", app_version=2))  # fmt: skip
+        s.commit()
+    refresh_console_demo(factory, now=now, root=root)
+    return f"/p/{DEMO_TOKEN}/console"
+
+
+def _local(t: datetime) -> datetime:
+    """수집 실행 파일의 이름은 시간대 없는 로컬 시각이다(app_status가 그렇게 읽는다)."""
+    return t.astimezone().replace(tzinfo=None)
+
+
+def _aware(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    t = datetime.fromisoformat(value)
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+def refresh_console_demo(factory: Callable[[], Session], *, now: datetime, root: Path) -> None:
+    """띄울 때마다 지금 시각에 맞춘다: 지난 7일 수집 기록, 오늘 쓴 토큰, 기다리는 켜기 요청."""
+    runs = root / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    for old in runs.glob("*.json"):
+        old.unlink()
+    for i in range(28):  # 6시간마다, 지금부터 거꾸로
+        at = _local(now - timedelta(hours=6 * i))
+        sources = {src: {"changed": (i * 7 + n) % 5} for n, src in
+                   enumerate(("bizinfo", "kstartup", DEMO_SOURCE))}  # fmt: skip
+        if i == 9:
+            sources["bizinfo"]["error"] = "timeout"  # 한 번은 기업마당이 멈췄다
+        name = runs / f"{at:%Y%m%dT%H%M%S}.json"
+        name.write_text(json.dumps({"sources": sources}), encoding="utf-8")
+    today = kst_today(now)
+    with factory() as s:
+        trace = f"demo-usage-{today:%Y%m%d}"
+        flight.open_trace(s, trace, kind="worker_run", started_at=now, config={})
+        for app_id, tokens in USAGE.items():
+            ref = app_registry.usage_ref(app_id, APP.id)
+            if not flight.spent_tokens(s, today, refs=[ref]):
+                flight.add_record(s, trace, "llm_usage", ref=ref, at=now, cost=tokens)
+        for app_id, (count, version) in SENT.items():  # 지난 7일 안에 나간 알림(가상)
+            for i in range(count):
+                key = f"demo-sent-{app_id}-{i}"
+                row = s.scalar(sa.select(models.OutboxAlert).where(
+                    models.OutboxAlert.idempotency_key == key))  # fmt: skip
+                if row is None:
+                    row = models.OutboxAlert(idempotency_key=key, person_id="demo-subscriber",
+                                             item_id="demo-voucher", status="sent", app_id=app_id,
+                                             app_version=version,
+                                             payload={"message": "(가상) 마감이 바뀌었습니다",
+                                                      "kind": "field_changed"})  # fmt: skip
+                    s.add(row)
+                row.sent_at = now - timedelta(hours=7 + 15 * i)
+        s.commit()
+    gate = build_gateway(factory)
+    with factory() as s:
+        pid = people.resolve(s, DEMO_TOKEN)
+        for card in gate.inbox(s, person_id=pid):
+            # 기한이 지난 승인 요청, 그리고 승인했지만 워커가 없는 데모라 실행되지 않고 남은 것
+            due = _aware(card.get("decide_by" if card["status"] == "held" else "commit_after"))
+            if due is not None and due <= now:
+                gate.discard(s, card["id"], by="svc:demo", now=now, why="데모 기한 지남")
+        s.commit()
+        waiting = [c for c in gate.inbox(s, person_id=pid) if c["tool"] == "enable_app"]
+        current = app_registry.current(s, "deadline-watch")
+        if waiting or (current is not None and current.version == 3):
+            return
+        sid = gate.open_session(s, app_id=APP.id, agent=DEMO_AGENT, person_id=pid, now=now).id
+        s.commit()
+    with factory() as s:
+        gate.call(s, sid, "enable_app", {"app_id": "deadline-watch", "version": 3}, now=now)

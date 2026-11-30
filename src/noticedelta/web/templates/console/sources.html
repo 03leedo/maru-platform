@@ -1,0 +1,76 @@
+{% extends "console/base.html" %}
+{% block page_title %}출처{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>출처</h1>
+  <p>내 앱이 읽는 곳입니다. 수집과 원문 맞추기는 출처마다 한 번 하고, 여러 앱이 나눠 씁니다.</p>
+</header>
+
+<h2>내 앱이 읽는 플랫폼 출처</h2>
+{% if platform %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>출처</th><th>종류</th><th>읽는 앱과 키</th><th>붙잡은 키</th></tr></thead>
+  <tbody>
+  {% for src in platform %}
+  <tr>
+    <td>{{ src.title }}<span class="id">{{ src.id }}</span></td>
+    <td>{{ src.kind }}</td>
+    <td>{% for r in src.readers %}<p><a href="/p/{{ token }}/apps/{{ r.app_id }}">{{ r.title }}</a><br>{% for k in r.read %}<code>{{ k }}</code> {% endfor %}</p>{% endfor %}</td>
+    <td>{% for h in src.held %}<p class="held"><code>{{ h.key }}</code> {{ DRIFT_KINDS.get(h.kind, h.kind) }}<br><span class="muted">비교 {{ h.compared }}개 중 {{ h.changed }}개</span></p>{% else %}<span class="muted">없음</span>{% endfor %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if platform | selectattr("held") | list %}
+<p class="warn">붙잡은 키는 형식이 바뀐 것으로 보여 변경으로 넘기지 않고 있습니다. 운영자가 확인하면 풀립니다.</p>
+{% endif %}
+{% else %}
+<p class="muted">내 앱이 읽는 플랫폼 출처가 없습니다. 앱을 만들면 그 앱이 읽는 출처가 여기에 보입니다.</p>
+{% endif %}
+
+<h2>내 출처</h2>
+{% if not sources %}
+<p>내가 등록한 출처가 없습니다. 출처 등록은 에이전트가 제안하고 승인함에서 확인합니다.</p>
+{% endif %}
+<ul class="app-list">
+{% for src in sources %}
+  <li>
+    <div class="app-head">
+      <h3>{{ src.title }}</h3>
+      <span class="id">{{ src.id }}</span>
+      <span class="muted">{% if src.kind == "file_drop" %}파일 올리기{% elif src.kind == "html_list" %}게시판{% else %}피드{% endif %}</span>
+    </div>
+    {% for h in src.held %}<p class="warn"><code>{{ h.key }}</code> 값이 {{ DRIFT_KINDS.get(h.kind, h.kind) }}(비교 {{ h.compared }}개 중 {{ h.changed }}개). 형식이 바뀐 것으로 보여 변경으로 넘기지 않고 있습니다.</p>{% endfor %}
+    {% if src.readers %}<p class="muted">읽는 앱: {% for r in src.readers %}<a href="/p/{{ token }}/apps/{{ r.app_id }}">{{ r.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    {% if src.kind == "file_drop" %}
+    <p>「{{ src.item.id }}」 칸으로 줄을 가리키고 「{{ src.item.title }}」 칸을 제목으로 씁니다. 새 판을 올리면 다음 수집에서 바뀐 줄, 새 줄, 빠진 줄을 찾습니다.</p>
+    <p class="warn">공고 목록용입니다. 개인정보가 든 파일은 올리지 마세요. 올린 줄은 수집한 공고처럼 보관되어, 내 정보를 지워도 파일만 지워지고 이미 받은 줄은 남습니다.</p>
+    <form class="upload" method="post" action="/p/{{ token }}/sources/{{ src.id }}/drop" enctype="multipart/form-data">
+      <input type="file" name="file" accept=".csv,.json,.txt" required aria-label="올릴 파일">
+      <button type="submit">새 판 올리기</button>
+      <span class="muted">CSV·JSON, {{ max_mb }}MB까지</span>
+    </form>
+    {% if src.drops %}
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>판</th><th>파일</th><th>줄</th><th>올린 때</th><th></th></tr></thead>
+      <tbody>
+      {% for d in src.drops %}
+      <tr>
+        <td>판 {{ d.seq }}</td><td>{{ d.filename }}</td><td>{{ d.rows }}</td>
+        <td>{{ d.uploaded_at | kst }}</td>
+        <td>{% if d.withdrawn_at %}<span class="muted">거둠</span>{% else %}
+          <form method="post" action="/p/{{ token }}/sources/drops/{{ d.id }}/withdraw"><button class="ghost" type="submit">거두기</button></form>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<p class="muted">아직 올린 판이 없습니다.</p>{% endif %}
+    {% endif %}
+  </li>
+{% endfor %}
+</ul>
+{% endblock %}

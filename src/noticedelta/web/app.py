@@ -2,7 +2,8 @@
 
 토큰은 DB에 해시로만 있다(people.py). 화면은 토큰으로 사람 ID를 찾아 그 ID로 읽는다.
 
-/                     프로필 입력과 개인정보 수집·이용 동의
+/                     플랫폼 소개 홈 (이름은 brand.py)
+/grants               지원사업 알림 앱: 프로필 입력과 개인정보 수집·이용 동의
 /privacy              개인정보 처리 안내 (누구나)
 /p/<토큰>             내 공고: 해당 · 거의 해당 · 확인 필요, 근거, 자격 변경 예정일
 /p/<토큰>/list        목록 조각 (HTMX가 탭을 바꿀 때)
@@ -13,14 +14,23 @@
 /p/<토큰>/alerts/<id> 알림 근거: 바뀐 원문 조각과 근거 문장
 /programs/<id>        공고 상세와 변경 이력 (누구나)
 /metrics              운영 지표 (Prometheus 형식, metrics_token이 있을 때만, Bearer 토큰)
+
+플랫폼 콘솔 (앱 소유자, 이름은 brand.py):
+POST /console         내 링크를 붙여 넣으면 그 콘솔로
+/p/<토큰>/console     주의할 일과 내 앱
+/p/<토큰>/apps        내 앱, /apps/<앱>: 정의·판 비교·상태·예산
+/p/<토큰>/sources     내 앱이 읽는 플랫폼 출처와 내 출처(파일 올리기)
+/p/<토큰>/approvals   승인함
+/static/...           콘솔·소개 홈의 CSS
 """
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -28,20 +38,18 @@ from urllib.parse import urlsplit
 import sqlalchemy as sa
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.orm import Session
 
-from noticedelta import app_registry, managers, people, user_sources, vault
+from noticedelta import app_registry, budgets, drift, managers, people, user_sources, vault
 from noticedelta.agent import CASSETTES, DAILY_ENV, build_gateway
-from noticedelta.app_status import app_status, describe
 from noticedelta.app_tools import Preview, backtest_preview
 from noticedelta.appspec import AppDefinition
 from noticedelta.config import ROOT, snapshots_root
 from noticedelta.db.models import (
     AgentSessionRow,
-    AppDefinitionRow,
-    AppMemberRow,
     Profile,
     ToolActionRow,
 )
@@ -49,10 +57,13 @@ from noticedelta.grants import SIDO
 from noticedelta.metrics import collect, prometheus_text
 from noticedelta.names import FIELD_NAMES, RESULT_NAMES
 from noticedelta.notify import inbox
-from noticedelta.sources import file_drop
+from noticedelta.sources import CATALOG, file_drop
 from noticedelta.sources.base import SourceError
 from noticedelta.tool_gateway import ToolGateway
-from noticedelta.web import consent
+from noticedelta.web import brand, consent
+from noticedelta.web import console as calc
+from noticedelta.web.console import changed_paths, kst
+from noticedelta.web.console import full as _full
 from noticedelta.web.history_views import alert_evidence, program_detail
 from noticedelta.web.ics import calendar
 from noticedelta.web.views import GROUP_NAMES, GROUPS, OUTCOME_NAMES, humanize, my_programs
@@ -72,31 +83,8 @@ ACTION_STATUS_NAMES = {
 }
 
 
-def _kst_today(at: datetime) -> datetime:
-    kst = timezone(timedelta(hours=9))
-    return at.astimezone(kst).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
-
-
-def changed_paths(a: Any, b: Any, path: str = "") -> list[tuple[str, Any, Any]]:
-    """두 정의에서 값이 다른 자리(점으로 이은 경로, 앞 값, 뒤 값). 판 사이에 무엇을 고쳤는지 보인다.
-    판 번호(최상위 version)는 빼고 본다."""
-    out: list[tuple[str, Any, Any]] = []
-    if isinstance(a, dict) and isinstance(b, dict):
-        for k in sorted(set(a) | set(b)):
-            if k == "version" and not path:
-                continue
-            out += changed_paths(a.get(k), b.get(k), f"{path}.{k}" if path else k)
-    elif a != b:
-        out.append((path, a, b))
-    return out
-
-
-def _full(body: dict) -> dict:
-    """저장된 정의(기본값 칸이 빠져 있다)에 기본값을 채운다. 기본값으로 되돌린 칸이 지운 것처럼 보이지 않게."""
-    return AppDefinition.model_validate(body).model_dump(mode="json", by_alias=True)
-
-
 TEMPLATES = Path(__file__).parent / "templates"
+STATIC = Path(__file__).parent / "static"
 
 
 def _int_or_none(v: str | None) -> int | None:
@@ -110,6 +98,12 @@ def _date_or_none(v: str | None) -> str | None:
         return date.fromisoformat(v).isoformat() if v else None
     except ValueError:
         return None
+
+
+def token_from_link(text: str) -> str:
+    """붙여 넣은 내 링크(전체 주소, 하위 경로, 쿼리·조각이 붙은 것, 토큰만)에서 토큰을 꺼낸다."""
+    path = urlsplit(text.strip()).path.rstrip("/")
+    return path.rsplit("/p/", 1)[-1].split("/", 1)[0] if "/p/" in path else path.strip("/")
 
 
 def attributes_from_form(form: dict[str, Any]) -> dict[str, Any]:
@@ -140,19 +134,35 @@ def create_app(
     cipher: vault.Cipher | None = None,
     gateway: ToolGateway | None = None,
     preview: Preview | None = None,
+    snapshots: Path | None = None,
+    demo_link: str | None = None,
 ) -> FastAPI:
     """cipher: 개인정보 금고의 열쇠. 없으면 NOTICEDELTA_VAULT_KEY, 그것도 없으면 개발용 열쇠 파일.
 
     gateway: 승인함이 쓰는 도구 게이트웨이. 없으면 에이전트 도구를 모아 만든다(효과는 워커가 실행한다).
+    snapshots: 수집 기록(runs/*.json)이 있는 스냅샷 폴더. 없으면 NOTICEDELTA_SNAPSHOTS(snapshots_root).
+    demo_link: 데모로 띄웠을 때 소개 홈의 "콘솔 열기"가 바로 갈 주소.
     """
     cipher = cipher or vault.load_cipher(ROOT / "data" / "vault.key")
     gate = gateway or build_gateway(session_factory, cipher=cipher)
     run_preview = preview or backtest_preview(CASSETTES, session_factory)
     daily = int(os.environ.get(DAILY_ENV, "200000") or 200000)
     app = FastAPI(title="NoticeDelta", docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["human"] = humanize
+    env.filters["kst"] = kst
+    env.filters["comma"] = lambda n: f"{n:,}"
+    env.filters["show"] = calc.show
+    env.globals["budget_view"] = calc.budget_view
     templates = Jinja2Templates(env=env)
+
+    def snapshot_runs() -> Path | None:
+        """수집 기록 폴더. 폴더가 없으면 볼 수 없다고 알리고(주의할 일), 있는데 runs가 없으면
+        수집이 한 번도 돌지 않은 것으로 센다."""
+        root = snapshots or snapshots_root()
+        return root if root.is_dir() else None
+
     common = {
         "GROUPS": GROUPS,
         "GROUP_NAMES": GROUP_NAMES,
@@ -162,6 +172,13 @@ def create_app(
         "FIELD_NAMES": FIELD_NAMES,
         "CONSENT": consent,
         "CONTACT": contact,
+        "BRAND": brand,
+        "KIND_NAMES": calc.KIND_NAMES,
+        "GO_NAMES": calc.GO_NAMES,
+        "SEVERITY": calc.SEVERITY,
+        "SHARED_PCT": round(budgets.OTHERS_SHARE * 100),
+        "WARN": calc.BUDGET_WARN,
+        "SENSITIVITY": calc.SENSITIVITY,
     }
 
     def attrs_of(session: Session, person_id: str) -> dict[str, Any]:
@@ -184,7 +201,25 @@ def create_app(
         return profile
 
     @app.get("/", response_class=HTMLResponse)
-    def home(request: Request, deleted: int = 0):
+    def intro(request: Request):
+        """플랫폼 소개 홈. 앱(지원사업 알림)의 조건 입력은 /grants에 있다."""
+        ctx = {**common, "demo_link": demo_link}
+        return templates.TemplateResponse(request, "home.html", ctx)
+
+    @app.post("/console")
+    async def open_console(request: Request):
+        """내 링크 주소를 붙여 넣으면 그 링크의 콘솔로 간다(토큰은 주소에만 둔다)."""
+        form = dict(await request.form())
+        token = token_from_link(str(form.get("link", "")))
+        with session_factory() as s:
+            if not token or people.resolve(s, token) is None:
+                raise HTTPException(
+                    400, "내 링크 주소가 아닙니다. 내 링크(/p/로 시작)를 붙여 넣습니다"
+                )
+        return RedirectResponse(f"/p/{token}/console", status_code=303)
+
+    @app.get("/grants", response_class=HTMLResponse)
+    def grants_home(request: Request, deleted: int = 0):
         ctx = {**common, "attrs": {}, "token": None, "deleted": bool(deleted)}
         return templates.TemplateResponse(request, "form.html", ctx)
 
@@ -281,7 +316,7 @@ def create_app(
                 raise HTTPException(404, "없는 링크입니다")
             people.forget(s, person_id, at=now())
             s.commit()
-        return RedirectResponse("/?deleted=1", status_code=303)
+        return RedirectResponse("/grants?deleted=1", status_code=303)
 
     @app.get("/p/{token}/alerts", response_class=HTMLResponse)
     def alerts(request: Request, token: str):
@@ -309,6 +344,46 @@ def create_app(
             ctx = {**common, "token": token, "ev": ev}
             return templates.TemplateResponse(request, "evidence.html", ctx)
 
+    # --- 플랫폼 콘솔: 앱 소유자가 주의할 일, 내 앱, 출처, 승인함을 본다 (콘솔 설계 2026-11-30) ---
+
+    def console_ctx(s: Session, token: str, person_id: str) -> dict[str, Any]:
+        """모든 콘솔 쪽이 함께 쓰는 문맥: 내 앱, 주의할 일, 승인 카드, 메뉴의 수."""
+        at = now()
+        apps = calc.collect(s, person_id, now=at, root=snapshot_runs(), primary=consent.APP.id,
+                            daily=daily)  # fmt: skip
+        cards = gate.inbox(s, person_id=person_id)
+        mine = user_sources.sheets(s, owner=person_id)
+        drifts = drift.pending(s)
+        titles = {sid: sheet.title for sid, sheet in mine.items()}
+        items = calc.attention(apps, cards, drifts, now=at, titles=titles)
+        runs = [v.status["collect"]["runs"] for v in apps if v.status and v.status["collect"]]
+        return {
+            **common,
+            "token": token,
+            "apps": apps,
+            "items": items,
+            "cards": cards,
+            "counts": {
+                "attention": len(items),
+                "approvals": sum(c["status"] == "held" for c in cards),
+            },
+            "as_of": kst(at),
+            "kind_counts": [(k, n) for k in calc.KINDS if (n := sum(i.kind == k for i in items))],
+            "per_app": {v.id: sum(v.id in i.apps for i in items) for v in apps},
+            "sheets": mine,
+            "drifts": drifts,
+            "quiet": {
+                "runs": max(runs) if runs else None,
+                "sent": sum(v.status["alerts"]["sent"] for v in apps if v.status),
+            },
+        }
+
+    @app.get("/p/{token}/console", response_class=HTMLResponse)
+    def console_home(request: Request, token: str):
+        with session_factory() as s:
+            ctx = console_ctx(s, token, load(s, token).person_id)
+        return templates.TemplateResponse(request, "console/home.html", {**ctx, "nav": "home"})
+
     # --- 승인함: 에이전트가 요청한 효과를 승인·거절·고치기·취소하고, 세션을 닫는다 (5.5) ---
 
     def own_action(s: Session, person_id: str, action_id: str) -> ToolActionRow:
@@ -322,7 +397,8 @@ def create_app(
     def approvals(request: Request, token: str):
         with session_factory() as s:
             person_id = load(s, token).person_id
-            cards = gate.inbox(s, person_id=person_id)
+            ctx = console_ctx(s, token, person_id)  # 승인 카드도 여기서 한 번만 읽는다
+            cards = ctx["cards"]
             sessions = s.scalars(
                 sa.select(AgentSessionRow)
                 .where(
@@ -343,10 +419,9 @@ def create_app(
                 .order_by(ToolActionRow.requested_at.desc())
                 .limit(20)
             ).all()
-            ctx = {**common, "token": token, "cards": cards, "sessions": sessions, "done": done}
-            ctx["FLAG_NAMES"] = FLAG_NAMES
-            ctx["STATUS_NAMES"] = ACTION_STATUS_NAMES
-            return templates.TemplateResponse(request, "approvals.html", ctx)
+            ctx |= {"nav": "approvals", "cards": cards, "sessions": sessions, "done": done,
+                    "FLAG_NAMES": FLAG_NAMES, "STATUS_NAMES": ACTION_STATUS_NAMES}  # fmt: skip
+            return templates.TemplateResponse(request, "console/approvals.html", ctx)
 
     @app.post("/p/{token}/approvals/{action_id}")
     async def decide(request: Request, token: str, action_id: str):
@@ -432,8 +507,7 @@ def create_app(
     async def invite_open(request: Request, code: str):
         """내 링크 주소를 붙여 넣으면 내 링크로 초대를 연다(토큰은 주소에만 둔다)."""
         form = dict(await request.form())
-        path = urlsplit(str(form.get("link", "")).strip()).path.rstrip("/")
-        token = path.rsplit("/p/", 1)[-1].split("/", 1)[0] if "/p/" in path else path.strip("/")
+        token = token_from_link(str(form.get("link", "")))
         with session_factory() as s:
             if people.resolve(s, token) is None:
                 raise HTTPException(
@@ -478,47 +552,31 @@ def create_app(
             s.commit()
         return RedirectResponse(f"/p/{token}/managers", status_code=303)
 
-    # --- 검증 화면: 내 앱의 상태와, 판 두 개를 다시 돌린 결과를 나란히 (app-spec 10장, ARCHITECTURE 10.2) ---
-
-    def my_apps(s: Session, person_id: str) -> list[str]:
-        return list(
-            s.scalars(
-                sa.select(AppMemberRow.app_id).where(
-                    AppMemberRow.person_id == person_id,
-                    AppMemberRow.role == app_registry.OWNER,
-                    AppMemberRow.removed_at.is_(None),
-                )
-            ).all()
-        )
-
-    def versions(s: Session, app_id: str) -> list[AppDefinitionRow]:
-        return list(
-            s.scalars(
-                sa.select(AppDefinitionRow)
-                .where(AppDefinitionRow.app_id == app_id)
-                .order_by(AppDefinitionRow.version)
-            ).all()
-        )
-
     # --- 내 출처 (source-catalog.md 4장): 등록한 출처를 보고, 파일 올리기 출처에 새 판을 올린다 ---
 
     @app.get("/p/{token}/sources", response_class=HTMLResponse)
     def sources_page(request: Request, token: str):
         with session_factory() as s:
             person_id = load(s, token).person_id
+            ctx = console_ctx(s, token, person_id)
             rows = []
-            for sid, sheet in user_sources.sheets(s, owner=person_id).items():
+            for sid, sheet in ctx["sheets"].items():
                 kind = sheet.connector.kind
                 drops = user_sources.drops(s, sid, limit=10) if kind == "file_drop" else []
+                readers = [{"app_id": v.id, "title": v.latest.title, "read": list(u.read)}
+                           for v in ctx["apps"] for u in v.latest.sources if u.id == sid]  # fmt: skip
+                held = [{"key": d.key, "kind": d.kind, "changed": d.changed,
+                         "compared": d.compared} for d in ctx["drifts"] if d.source == sid]  # fmt: skip
                 rows.append({"id": sid, "title": sheet.title, "kind": kind, "item": sheet.item,
-                             "drops": drops})  # fmt: skip
-            ctx = {
-                **common,
-                "token": token,
+                             "drops": drops, "readers": readers, "held": held})  # fmt: skip
+            ctx |= {
+                "nav": "sources",
+                "platform": calc.platform_sources(ctx["apps"], CATALOG, ctx["drifts"]),
                 "sources": rows,
                 "max_mb": file_drop.MAX_BYTES // 10**6,
+                "DRIFT_KINDS": calc.DRIFT_KINDS,
             }
-            return templates.TemplateResponse(request, "sources.html", ctx)
+            return templates.TemplateResponse(request, "console/sources.html", ctx)
 
     @app.post("/p/{token}/sources/{source_id}/drop")
     async def drop_upload(request: Request, token: str, source_id: str):
@@ -553,21 +611,8 @@ def create_app(
     @app.get("/p/{token}/apps", response_class=HTMLResponse)
     def apps_page(request: Request, token: str):
         with session_factory() as s:
-            person_id = load(s, token).person_id
-            rows = []
-            for app_id in my_apps(s, person_id):
-                current = app_registry.current(s, app_id)
-                vs = versions(s, app_id)
-                status = None
-                if current is not None:
-                    at = now()
-                    status = describe(app_status(
-                        s, current, root=snapshots_root(), since=at - timedelta(days=7),
-                        now=at, primary=consent.APP.id, daily=daily, today=_kst_today(at),
-                    ))  # fmt: skip
-                rows.append({"id": app_id, "current": current, "versions": vs, "status": status})
-            ctx = {**common, "token": token, "apps": rows}
-            return templates.TemplateResponse(request, "apps.html", ctx)
+            ctx = console_ctx(s, token, load(s, token).person_id)
+        return templates.TemplateResponse(request, "console/apps.html", {**ctx, "nav": "apps"})
 
     @app.get("/p/{token}/apps/{app_id}", response_class=HTMLResponse)
     def app_page(
@@ -575,11 +620,15 @@ def create_app(
     ):
         with session_factory() as s:
             person_id = load(s, token).person_id
-            if app_id not in my_apps(s, person_id):
+            ctx = console_ctx(s, token, person_id)
+            view = next((v for v in ctx["apps"] if v.id == app_id), None)
+            if view is None:
                 raise HTTPException(404, "없는 앱입니다")
-            vs = versions(s, app_id)
-            enabled = app_registry.current(s, app_id)
-            bodies = {v.version: v.body for v in vs}
+            sheets = {**CATALOG, **user_sources.sheets(s, owner=person_id)}
+            cap = budgets.cap_of(s, app_id, primary=consent.APP.id, daily=daily)
+        vs = view.versions
+        enabled = view.current
+        bodies = {v.version: v.body for v in vs}
         asked = (
             a is not None and b is not None
         )  # 고르고 보낸 때만 다시 돌린다(열기만 해서는 돌리지 않는다)
@@ -599,9 +648,19 @@ def create_app(
             result = run_preview(
                 AppDefinition.model_validate(bodies[b]), AppDefinition.model_validate(bodies[a])
             )
-        ctx = {**common, "token": token, "app_id": app_id, "versions": vs, "a": a, "b": b,
-               "result": result, "changes": changes, "note": note}  # fmt: skip
-        return templates.TemplateResponse(request, "app.html", ctx)
+        raw = view.latest.model_dump(mode="json", by_alias=True, exclude_none=True)
+        ctx |= {
+            "nav": "apps",
+            "view": view,
+            "mine": [i for i in ctx["items"] if app_id in i.apps],
+            "definition": calc.definition_view(view.latest, sheets),
+            "budget": calc.budget_view(view.status) if view.status else None,
+            "cap": cap,
+            "raw": json.dumps(raw, ensure_ascii=False, indent=2),
+            "app_id": app_id, "versions": vs, "a": a, "b": b,
+            "result": result, "changes": changes, "note": note,
+        }  # fmt: skip
+        return templates.TemplateResponse(request, "console/app.html", ctx)
 
     @app.get("/programs/{item_id}", response_class=HTMLResponse)
     def program(request: Request, item_id: str):
