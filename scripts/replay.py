@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 
 from noticedelta.blobstore import LocalBlobStore  # noqa: E402
-from noticedelta.config import database_url, load_env  # noqa: E402
+from noticedelta.config import database_url, load_env, snapshots_root  # noqa: E402
 from noticedelta.db import make_engine  # noqa: E402
 from noticedelta.flight import platform_rev  # noqa: E402
 from noticedelta.replay import (  # noqa: E402
@@ -35,7 +35,7 @@ from noticedelta.replay import (  # noqa: E402
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default=str(ROOT / "data" / "snapshots"))
+    ap.add_argument("--root", default=str(snapshots_root()))
     ap.add_argument("--upto", help="이 실행까지(이름, 예: 20261117T103910)")
     ap.add_argument("--work", default=str(ROOT / "data" / "replay"))
     ap.add_argument("--twice", action="store_true", help="두 번 돌려 해시가 같은지 본다")

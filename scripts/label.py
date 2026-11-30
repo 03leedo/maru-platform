@@ -22,14 +22,14 @@ import uvicorn
 
 ROOT = Path(__file__).resolve().parents[1]
 from noticedelta.blobstore import LocalBlobStore  # noqa: E402
-from noticedelta.config import load_env, open_db  # noqa: E402
+from noticedelta.config import load_env, open_db, snapshots_root  # noqa: E402
 from noticedelta.labeling.app import create_label_app  # noqa: E402
 from noticedelta.labeling.store import check_sample, load_focus  # noqa: E402
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default=str(ROOT / "data" / "snapshots"))
+    ap.add_argument("--root", default=str(snapshots_root()))
     ap.add_argument("--labeler", default="me", help="두 번째 사람이 라벨할 때 다른 이름")
     ap.add_argument("--port", type=int, default=8001)
     ap.add_argument("--focus", type=Path, default=ROOT / "data" / "labels" / "focus-dev.json")

@@ -19,7 +19,7 @@ from sqlalchemy.orm import sessionmaker
 ROOT = Path(__file__).resolve().parents[1]
 from noticedelta import app_registry  # noqa: E402
 from noticedelta.app_status import app_status, describe  # noqa: E402
-from noticedelta.config import database_url, load_env  # noqa: E402
+from noticedelta.config import database_url, load_env, snapshots_root  # noqa: E402
 from noticedelta.db import make_engine  # noqa: E402
 from noticedelta.grants import APP  # noqa: E402
 
@@ -46,7 +46,7 @@ def main() -> None:
             if app is None:
                 print(f"{app_id}: 켠 판이 없습니다")
                 continue
-            st = app_status(s, app, root=ROOT / "data" / "snapshots",
+            st = app_status(s, app, root=snapshots_root(),
                             since=now - timedelta(days=args.days), now=now, primary=APP.id,
                             daily=daily, today=today)  # fmt: skip
             if args.json:

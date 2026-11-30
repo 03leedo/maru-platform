@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 ROOT = Path(__file__).resolve().parents[1]
 from noticedelta.blobstore import LocalBlobStore  # noqa: E402
+from noticedelta.config import snapshots_root  # noqa: E402
 from noticedelta.db.models import Attachment, NoticeVersion  # noqa: E402
 from noticedelta.labeling.store import event_view, load_focus  # noqa: E402
 from noticedelta.parsing import ParsedDocument  # noqa: E402
@@ -132,7 +133,7 @@ def main() -> None:
     focus_path = Path(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[2] == "--focus" else None
     out_dir.mkdir(parents=True, exist_ok=True)
     engine = sa.create_engine(f"sqlite:///{ROOT / 'data' / 'dev.db'}")
-    store = LocalBlobStore(ROOT / "data" / "snapshots" / "blobs")
+    store = LocalBlobStore(snapshots_root() / "blobs")
     focus = load_focus(focus_path or ROOT / "data" / "labels" / "focus-dev.json")
     with Session(engine) as s:
         for i, (eid, _group) in enumerate(focus, 1):
