@@ -328,8 +328,12 @@ def test_http_parser_tells_infra_trouble_from_document_trouble():
     with pytest.raises(ParserUnavailable):
         _service(down).parse(b"x", "application/pdf")
     assert not _service(down).available()
-    with pytest.raises(ParserUnavailable):
+    from noticedelta.parsing import ParserBusy
+
+    with pytest.raises(ParserBusy):  # 바쁨은 고장과 따로: 워커가 시도 횟수를 쓰지 않고 미룬다
         _service(lambda r: httpx.Response(503, text="busy")).parse(b"x", "application/pdf")
+    with pytest.raises(ParserUnavailable):
+        _service(lambda r: httpx.Response(502, text="bad gateway")).parse(b"x", "application/pdf")
     # 시간 초과·형식 거절은 그 문서의 실패
     timeout = _service(lambda r: httpx.Response(504, text="timeout")).parse(b"x", "application/pdf")
     assert timeout.status == "failed" and "504" in timeout.error

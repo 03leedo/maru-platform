@@ -15,15 +15,19 @@ resources:
   - backup.yaml
   - networkpolicy.yaml
 images:
-  # 집 PC·CI에서 만든 이미지를 k3s에 넣는다(docs: 이미지). 레지스트리를 쓰면 newName을 바꾼다
+  # 빌드마다 git 커밋으로 태그를 붙이고 여기 newTag를 그 값으로 바꾼다(docs/deploy-k3s.md "새 판 배포").
+  # latest로 두면 명세가 바뀌지 않아 새 이미지를 넣어도 web·parser가 다시 뜨지 않는다.
   - name: noticedelta-app
     newTag: latest
   - name: noticedelta-parser
     newTag: latest
+# 도메인과 traefik-acme.yaml이 있을 때만 HTTPS 인증서를 붙인다(없으면 HTTP 80으로 연다)
+# patches:
+#   - path: tls-patch.yaml
 configMapGenerator:
   - name: noticedelta-config
     literals:
-      - NOTICEDELTA_SNAPSHOTS=/data/snapshots
+      - NOTICEDELTA_SNAPSHOTS=/app/data/snapshots
       - NOTICEDELTA_PARSER_URL=http://parser:8080
       - PYTHONDONTWRITEBYTECODE=1
       - TZ=Asia/Seoul

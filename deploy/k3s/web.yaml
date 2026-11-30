@@ -45,12 +45,12 @@ spec:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {memory: 512Mi}
           volumeMounts:
-            - {name: snapshots, mountPath: /data/snapshots, readOnly: true}
+            - {name: appdata, mountPath: /app/data}
             - {name: vault, mountPath: /app/data/vault.key, subPath: vault.key, readOnly: true}
             - {name: tmp, mountPath: /tmp}
       volumes:
-        - name: snapshots
-          persistentVolumeClaim: {claimName: snapshots}
+        - name: appdata
+          persistentVolumeClaim: {claimName: appdata}
         - name: vault
           secret: {secretName: noticedelta-vault}
         - name: tmp
@@ -60,9 +60,6 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: web
-  annotations:
-    # traefik-acme.yaml을 적용했으면 Let's Encrypt 인증서를 받는다(도메인이 있을 때)
-    traefik.ingress.kubernetes.io/router.tls.certresolver: le
 spec:
   rules:
     - host: notice.example.com  # 실제 도메인으로 바꾼다. 도메인이 없으면 host 줄을 지운다

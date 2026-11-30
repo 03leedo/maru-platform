@@ -37,7 +37,7 @@ from noticedelta.agent import CASSETTES, DAILY_ENV, build_gateway
 from noticedelta.app_status import app_status, describe
 from noticedelta.app_tools import Preview, backtest_preview
 from noticedelta.appspec import AppDefinition
-from noticedelta.config import ROOT
+from noticedelta.config import ROOT, snapshots_root
 from noticedelta.db.models import (
     AgentSessionRow,
     AppDefinitionRow,
@@ -562,7 +562,7 @@ def create_app(
                 if current is not None:
                     at = now()
                     status = describe(app_status(
-                        s, current, root=ROOT / "data" / "snapshots", since=at - timedelta(days=7),
+                        s, current, root=snapshots_root(), since=at - timedelta(days=7),
                         now=at, primary=consent.APP.id, daily=daily, today=_kst_today(at),
                     ))  # fmt: skip
                 rows.append({"id": app_id, "current": current, "versions": vs, "status": status})

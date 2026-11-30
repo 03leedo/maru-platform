@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from noticedelta.app_tools import Preview, app_tools, backtest_preview
 from noticedelta.appspec import AppDefinition
+from noticedelta.config import snapshots_root
 from noticedelta.db.models import Notice, NoticeVersion
 from noticedelta.doc_tools import doc_tools
 from noticedelta.grants import APP
@@ -80,7 +81,7 @@ def agent_tools(
         *app_tools(
             factory,
             preview=preview or backtest_preview(CASSETTES, factory),
-            snapshots=ROOT / "data" / "snapshots",
+            snapshots=snapshots_root(),
             daily=int(os.environ.get(DAILY_ENV, "200000")),
             known=known,
         ),

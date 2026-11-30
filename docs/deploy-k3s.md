@@ -36,7 +36,8 @@
                                    │ parser (격리)     │  밖으로 나가는 연결 없음
                                    │ 요청마다 새 프로세스│  읽기 전용·비루트·권한 없음
                                    └──────────────────┘
-   원문(snapshots): 노드 디스크(local-path PVC)를 collector·worker·web이 함께 쓴다
+   앱 data 폴더(/app/data = 원문 snapshots/, 녹화본 cassettes/, outbox/): 노드 디스크(local-path PVC)를
+   collector·worker·web·migrate가 함께 쓴다. 금고 열쇠는 Secret을 그 위에 겹쳐 붙인다
    backup (CronJob 매일 04:30): pg_dump 14일 보관
 ```
 
@@ -52,7 +53,7 @@
 | HTTPS | Caddy | k3s의 Traefik(+ `traefik-acme.yaml`) |
 | 백업 | systemd 타이머 | CronJob `backup` |
 | 비밀값 | `.env` 파일 | Secret `noticedelta-env`, `noticedelta-vault`(k3s가 디스크에 암호화해 둔다) |
-| 스키마 올리기 | 스크립트가 시작할 때 | Job `migrate`가 먼저(웹을 여러 개 띄워도 서로 부딪히지 않게) |
+| 스키마 올리기 | 스크립트가 시작할 때 | 같다. 여러 파드가 한꺼번에 올려도 PostgreSQL 잠금으로 하나씩(`db/migrate.py`). Job `migrate`가 새 판마다 먼저 돈다 |
 
 ## 정한 것과 이유
 
@@ -66,10 +67,13 @@
 - VM 구성은 그대로다. `NOTICEDELTA_PARSER_URL`이 없으면 예전처럼 `docker run`을 쓴다(`parser_from_env`).
 
 **2. 워커는 KEDA ScaledJob으로.** 워커는 원래 "꺼낼 작업이 없으면 끝나는" 프로그램이라, 오래 떠 있는 Deployment보다 Job이 맞다. KEDA가 30초마다 `SELECT count(*) FROM job WHERE status IN ('queued','retry') AND run_after <= now()`를 보고, 50개당 워커 하나(최대 3개)를 띄운다. 워커끼리는 PostgreSQL의 `SKIP LOCKED`로 작업을 나눠 꺼내므로 겹치지 않는다(설계 8장). 할 일이 없으면 워커 파드는 0개다.
-- 최대 워커 수는 파서 서비스가 한꺼번에 받을 수 있는 수(파서 파드 수 × `MAX_RUNNING`)보다 크게 두지 않는다. 넘치면 파서가 503을 주고, 워커는 그 첨부를 다음 차례로 미룬다(`ParserUnavailable` → pending).
-- LLM 추출(영향 계산)까지 돌리려면 `worker.yaml`의 명령에 `--extract`를 더한다. 하루 한도는 앱 코드가 지킨다(worker가 여럿이어도 한도는 DB에 남긴 사용량으로 센다).
+- 큐 길이에는 죽은 워커가 남긴 작업(임대가 끝난 running)도 센다. 다시 가져갈 워커가 떠야 해서다. 영향 계산(impact)은 `--extract`일 때만 꺼내므로 세지 않는다(세면 아무 일도 안 하는 워커가 계속 뜬다).
+- 최대 워커 수는 파서 서비스가 한꺼번에 받을 수 있는 수(파서 파드 수 × `MAX_RUNNING`)보다 크게 두지 않는다. 넘치면 파서는 10초까지 줄을 세웠다가 503을 주고, 워커는 그 파싱을 **시도 횟수를 쓰지 않고** 2분 뒤로 미룬다(`ParserBusy` → `Deferred`). 바쁜 것은 고장이 아니라서 dead가 되면 안 된다.
+- LLM 추출(영향 계산)까지 돌리려면 `worker.yaml`의 명령에 `--extract`를 더하고, 큐 쿼리의 `kind <> 'impact' AND`를 지운다. 하루 한도는 앱 코드가 지킨다(worker가 여럿이어도 한도는 DB에 남긴 사용량으로 센다).
 
-**3. 노드는 하나부터.** 원문은 노드 디스크(local-path, ReadWriteOnce)에 두고 수집·워커·웹이 같이 붙는다. 같은 노드 안이라 가능하다. 노드를 늘리면 원문을 S3 호환 저장소로 옮긴다(아래).
+**3. 노드는 하나부터, data 폴더는 VM과 같은 자리에.** 코드가 원문·녹화본·outbox를 `data/` 아래에서 찾으므로(VM과 같다), 볼륨 하나(`appdata`)를 `/app/data`에 붙인다. 노드 디스크(local-path, ReadWriteOnce)라 같은 노드의 파드끼리 함께 쓴다. 노드를 늘리면 원문을 S3 호환 저장소로 옮긴다(아래).
+
+**3.5 마이그레이션은 잠금을 잡고.** web·worker·collector도 시작할 때 스키마를 올린다(VM과 같은 코드). k3s에서는 이들이 한꺼번에 뜨므로 PostgreSQL 세션 잠금(`pg_advisory_lock`)을 잡고 하나씩 올린다. 확인(2026-11-30, 로컬 PostgreSQL 컨테이너, 빈 DB에 프로세스 4개가 동시에): 잠금이 없으면 4개 중 3개가 `UniqueViolation`으로 죽었고, 잠금이 있으면 4개 모두 성공했다.
 
 **4. 비밀값은 Terraform 밖에.** Terraform은 만든 자원을 상태 파일(`terraform.tfstate`)에 기록하는데, Secret을 Terraform으로 만들면 API 키와 DB 비밀번호가 그 파일에 평문으로 남는다. 그래서 Terraform은 VM·방화벽·KEDA만 다루고, 비밀값은 `kubectl create secret`으로 만든다. k3s는 Secret을 디스크에 암호화해 둔다(`secrets-encryption: true`).
 
@@ -97,6 +101,22 @@ docker save noticedelta-app noticedelta-parser | ssh ubuntu@<IP> sudo k3s ctr im
 # 4) 비밀값 (아래), 5) 앱
 kubectl apply -k deploy/k3s
 kubectl -n noticedelta get pods,cronjobs,scaledjobs
+```
+
+도메인이 있으면 `traefik-acme.yaml`의 이메일을 바꿔 한 번 적용하고, `kustomization.yaml`의 `patches`(tls-patch.yaml) 줄의 주석을 푼다. 도메인 없이 IP로 열 때는 둘 다 하지 않는다(인증서 주석이 있으면 Traefik이 HTTPS로만 받아 HTTP가 404가 된다).
+
+## 새 판 배포
+
+이미지 태그를 커밋마다 다르게 붙인다. `latest`로만 두면 매니페스트가 바뀌지 않아 새 이미지를 넣어도 파드가 다시 뜨지 않는다.
+
+```bash
+TAG=$(git rev-parse --short HEAD)
+docker build -f deploy/app.Dockerfile -t noticedelta-app:$TAG . && docker build -t noticedelta-parser:$TAG infra/parser
+docker save noticedelta-app:$TAG noticedelta-parser:$TAG | ssh ubuntu@<IP> sudo k3s ctr images import -
+# kustomization.yaml의 images.newTag 두 줄을 $TAG로 바꾼다
+kubectl -n noticedelta delete job migrate --ignore-not-found
+kubectl apply -k deploy/k3s
+kubectl -n noticedelta rollout status deploy/web deploy/parser
 ```
 
 ## 비밀값
@@ -127,7 +147,8 @@ VM 때와 같다. 원문(`data/snapshots`)만 옮기고 DB는 새로 만든다(�
 | 확인 | 결과 |
 |---|---|
 | 매니페스트 렌더(`kubectl kustomize deploy/k3s`) | 자원 19개(Deployment 2, StatefulSet 1, CronJob 2, ScaledJob 1, Job 1, NetworkPolicy 3 등) 오류 없음 |
-| 파서 서비스(실제 첨부 HWPX·PDF·HWP) | `docker run`과 결과 같음, 2~3배 빠름. 연결 실패·바쁨·시간 초과는 시험으로 고정(`tests/test_parsing.py`) |
+| 파서 서비스(실제 첨부 HWPX·PDF·HWP) | `docker run`과 결과 같음, 2~3배 빠름. 연결 실패·바쁨·시간 초과는 시험으로 고정(`tests/test_parsing.py`), 바쁨은 시도 횟수를 쓰지 않고 미룸(`tests/test_pipeline.py`) |
+| 마이그레이션 잠금(로컬 PostgreSQL, 프로세스 4개 동시) | 잠금 없음: 3개 실패 → 잠금: 4개 모두 성공 |
 | 실제 k3s에 올리기 | **아직.** 이 PC에 k3s(또는 k3d)가 없다 |
 | `terraform validate` | **아직.** 이 PC에 Terraform이 없다 |
 | 앱 이미지 빌드 | **아직.** 의존성을 내려받아야 한다 |

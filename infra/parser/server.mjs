@@ -13,6 +13,11 @@ const MAX_OUTPUT = 64 * 1024 * 1024;
 const TIMEOUT_MS = Number(process.env.TIMEOUT_MS || 170_000);
 const MAX_RUNNING = Number(process.env.MAX_RUNNING || 2); // 동시에 도는 파싱 프로세스
 const MAX_WAITING = Number(process.env.MAX_WAITING || 20); // 넘으면 503(워커가 나중에 다시)
+// 줄에서 이만큼 기다려도 차례가 안 오면 503. 기다림 + 파싱(TIMEOUT_MS)이 워커의 읽기 제한(HttpParser 190초)
+// 안에 들어가게 둔다. 바쁨(503)은 워커가 시도 횟수를 쓰지 않고 미룬다(ParserBusy → Deferred).
+const QUEUE_WAIT_MS = Number(process.env.QUEUE_WAIT_MS || 10_000);
+// 파싱 프로세스 하나의 JS 힙 상한(MB). docker run --memory 1g를 대신한다(파드 전체 상한은 parser.yaml)
+const CHILD_HEAP_MB = Number(process.env.CHILD_HEAP_MB || 900);
 const MIMES = new Set(["application/x-hwp", "application/hwp+zip", "application/pdf"]);
 
 let running = 0;
@@ -24,7 +29,18 @@ function acquire() {
     return Promise.resolve(true);
   }
   if (waiting.length >= MAX_WAITING) return Promise.resolve(false);
-  return new Promise((resolve) => waiting.push(resolve));
+  return new Promise((resolve) => {
+    const entry = (ok) => {
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const timer = setTimeout(() => {
+      const k = waiting.indexOf(entry);
+      if (k >= 0) waiting.splice(k, 1);
+      resolve(false);
+    }, QUEUE_WAIT_MS);
+    waiting.push(entry);
+  });
 }
 
 function release() {
@@ -35,21 +51,28 @@ function release() {
 
 function parse(body, mime) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ["/parser/parse.mjs", mime], { stdio: ["pipe", "pipe", "ignore"] });
+    const child = spawn(process.execPath, [`--max-old-space-size=${CHILD_HEAP_MB}`, "/parser/parse.mjs", mime], {
+      stdio: ["pipe", "pipe", "ignore"],
+    });
     const out = [];
     let size = 0;
-    let timedOut = false;
+    let killed = false;
     const timer = setTimeout(() => {
-      timedOut = true;
+      killed = true;
       child.kill("SIGKILL");
     }, TIMEOUT_MS);
     child.stdout.on("data", (c) => {
       size += c.length;
       if (size <= MAX_OUTPUT) out.push(c);
+      else if (!killed) {
+        // 출력이 상한을 넘으면 더 볼 것 없이 끝낸다(슬롯을 붙잡지 않게)
+        killed = true;
+        child.kill("SIGKILL");
+      }
     });
     child.on("close", () => {
       clearTimeout(timer);
-      resolve(timedOut ? null : Buffer.concat(out));
+      resolve(killed ? null : Buffer.concat(out));
     });
     child.stdin.on("error", () => {});
     child.stdin.end(body);

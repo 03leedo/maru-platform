@@ -50,12 +50,12 @@ spec:
               requests: {cpu: 250m, memory: 512Mi}
               limits: {memory: 1536Mi}
             volumeMounts:
-              - {name: snapshots, mountPath: /data/snapshots}
+              - {name: appdata, mountPath: /app/data}
               - {name: vault, mountPath: /app/data/vault.key, subPath: vault.key, readOnly: true}
               - {name: tmp, mountPath: /tmp}
         volumes:
-          - name: snapshots
-            persistentVolumeClaim: {claimName: snapshots}
+          - name: appdata
+            persistentVolumeClaim: {claimName: appdata}
           - name: vault
             secret: {secretName: noticedelta-vault}
           - name: tmp
@@ -63,8 +63,13 @@ spec:
   triggers:
     - type: postgresql
       metadata:
-        # 지금 꺼낼 수 있는 작업 수. 워커 하나가 targetQueryValue개씩 맡는다고 보고 Job 수를 정한다
-        query: "SELECT count(*) FROM job WHERE status IN ('queued', 'retry') AND run_after <= now()"
+        # 지금 꺼낼 수 있는 작업 수(죽은 워커가 남긴, 임대가 끝난 running 포함). 워커 하나가
+        # targetQueryValue개씩 맡는다고 보고 Job 수를 정한다. 영향 계산(impact)은 --extract일 때만
+        # 꺼내므로 세지 않는다. command에 --extract를 더하면 `kind <> 'impact' AND`를 지운다.
+        query: >-
+          SELECT count(*) FROM job WHERE kind <> 'impact' AND (
+          (status IN ('queued', 'retry') AND run_after <= now())
+          OR (status = 'running' AND lease_until <= now()))
         targetQueryValue: "50"
         activationTargetQueryValue: "0"
       authenticationRef:

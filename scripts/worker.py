@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 from noticedelta import app_registry, budgets, flight  # noqa: E402
 from noticedelta.agent import build_gateway  # noqa: E402
 from noticedelta.blobstore import LocalBlobStore  # noqa: E402
-from noticedelta.config import load_env, open_db  # noqa: E402
+from noticedelta.config import load_env, open_db, snapshots_root  # noqa: E402
 from noticedelta.db.models import ChangeEvent, ItemVersion  # noqa: E402
 from noticedelta.drift import pending  # noqa: E402
 from noticedelta.events import new_ulid  # noqa: E402
@@ -80,7 +80,7 @@ def _recent_corrected(session, n: int) -> list[str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default=str(ROOT / "data" / "snapshots"))
+    ap.add_argument("--root", default=str(snapshots_root()))
     ap.add_argument("--max-jobs", type=int, default=None)
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--backfill", action="store_true", help="변경 기록이 없는 버전을 모두 등록")

@@ -146,6 +146,10 @@ class ParserUnavailable(RuntimeError):
     """파서를 돌릴 수 없는 인프라 문제(Docker 꺼짐, 이미지 없음). 첨부는 pending으로 두고 나중에 다시 돈다."""
 
 
+class ParserBusy(ParserUnavailable):
+    """파서 서비스가 바쁘다(503). 고장이 아니므로 시도 횟수를 쓰지 않고 잠시 뒤로 미룬다."""
+
+
 def _result_line(out: str) -> str | None:
     """표지로 시작하는 마지막 줄의 JSON.
 
@@ -309,8 +313,10 @@ class HttpParser:
         except httpx.TransportError as e:
             # 파서 서비스가 내려가 있다. 문서 탓이 아니므로 needs_review로 굳히지 않는다
             raise ParserUnavailable(f"파서 서비스 연결 실패: {type(e).__name__}") from None
-        if resp.status_code in (502, 503):
-            raise ParserUnavailable(f"파서 서비스 {resp.status_code}")
+        if resp.status_code == 503:
+            raise ParserBusy("파서 서비스가 바쁨")
+        if resp.status_code == 502:
+            raise ParserUnavailable("파서 서비스 502")
         if len(resp.content) > MAX_OUTPUT_BYTES:
             return ParsedDocument("failed", "service", "", error="파서 출력이 상한을 넘음")
         line = _result_line(resp.content.decode("utf-8", "replace"))

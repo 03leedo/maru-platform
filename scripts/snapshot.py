@@ -22,7 +22,7 @@ from pathlib import Path
 import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
-from noticedelta.config import database_url, load_env  # noqa: E402
+from noticedelta.config import database_url, load_env, snapshots_root  # noqa: E402
 from noticedelta.snapshot import PER_PAGE, run_snapshot  # noqa: E402
 from noticedelta.sources import BizinfoClient, KStartupClient, RateLimiter  # noqa: E402
 from noticedelta.sources.base import SourceError  # noqa: E402
@@ -32,7 +32,7 @@ from noticedelta.sources.rss import fetch_bytes, fetch_feed, to_record  # noqa: 
 
 OPERATOR = ("kstartup", "bizinfo")  # 운영자 출처(실패하면 알린다)
 
-OUT = ROOT / "data" / "snapshots"
+OUT = snapshots_root()  # NOTICEDELTA_SNAPSHOTS, 기본 data/snapshots
 LOCK = OUT / ".lock"
 STALE_LOCK_S = 2 * 3600
 

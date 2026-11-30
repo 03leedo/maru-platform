@@ -42,13 +42,13 @@ spec:
                 requests: {cpu: 100m, memory: 256Mi}
                 limits: {memory: 1Gi}
               volumeMounts:
-                - {name: snapshots, mountPath: /data/snapshots}
                 - {name: appdata, mountPath: /app/data}
+                - {name: vault, mountPath: /app/data/vault.key, subPath: vault.key, readOnly: true}
                 - {name: tmp, mountPath: /tmp}
           volumes:
-            - name: snapshots
-              persistentVolumeClaim: {claimName: snapshots}
             - name: appdata
-              emptyDir: {}
+              persistentVolumeClaim: {claimName: appdata}
+            - name: vault
+              secret: {secretName: noticedelta-vault}
             - name: tmp
               emptyDir: {}

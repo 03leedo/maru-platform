@@ -18,6 +18,8 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 
 MIGRATIONS = Path(__file__).parent / "migrations"
+# PostgreSQL에서 여러 프로세스(k3s의 web·worker·migrate)가 한꺼번에 올리지 않게 거는 잠금 번호
+LOCK_KEY = 0x4E44_4D49  # "NDMI"
 BASELINE = "0001"  # create_all 시절 스키마와 같은 첫 마이그레이션
 
 
@@ -39,7 +41,22 @@ def current(engine: sa.Engine) -> str | None:
 
 
 def upgrade(engine: sa.Engine) -> str:
-    """최신 리비전까지 올리고 그 리비전을 돌려준다."""
+    """최신 리비전까지 올리고 그 리비전을 돌려준다.
+
+    PostgreSQL이면 세션 잠금(pg_advisory_lock)을 잡고 올린다. 다른 프로세스는 잠금이 풀릴 때까지
+    기다렸다가 이미 최신인 것을 보고 그냥 지나간다(같은 CREATE TABLE을 동시에 돌리지 않는다).
+    """
+    if engine.dialect.name != "postgresql":
+        return _upgrade(engine)
+    with engine.connect() as lock:
+        lock.execute(sa.text("SELECT pg_advisory_lock(:k)"), {"k": LOCK_KEY})
+        try:
+            return _upgrade(engine)
+        finally:
+            lock.execute(sa.text("SELECT pg_advisory_unlock(:k)"), {"k": LOCK_KEY})
+
+
+def _upgrade(engine: sa.Engine) -> str:
     cfg = config()
     with engine.begin() as conn:
         cfg.attributes["connection"] = conn
