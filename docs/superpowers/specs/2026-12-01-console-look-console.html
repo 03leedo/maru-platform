@@ -196,6 +196,33 @@ main { padding: 28px 36px; overflow: hidden; }
 .t5 .band .mini b { background: #A68BFF !important; }
 .t5 .under { flex: 1; background: #EEF1FA; border-radius: 24px 0 0 0; padding: 24px 36px; }
 .t5 .panel { border-color: #DFE4F2; }
+
+/* ---------- 안 5b: 안 5 배치 + 파란 격자 띠 ---------- */
+.t6 { background: #141D35; }
+.t6 .side { background: #141D35; color: #C3CCE0; }
+.t6 .side .glyph { background: #fff; }
+.t6 .side a.on { background: #25345A; color: #fff; }
+.t6 .side .n { background: #F2A93B; color: #141D35; }
+.t6 main { padding: 0; display: flex; flex-direction: column; background: #2449AE; }
+.t6 .band { color: #fff; padding: 28px 36px 24px; background-color: #2449AE;
+  background-image: radial-gradient(520px 260px at 88% -10%, rgba(140,175,255,.45), transparent 70%),
+    linear-gradient(rgba(255,255,255,.075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.075) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px; }
+.t6 .band .top p { color: #C5D3F5; }
+.t6 .band .btn.ghost { background: rgba(255,255,255,.12); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); }
+.t6 .band .btn { background: #fff; color: #2449AE; }
+.t6 .band .tiles { margin-bottom: 0; }
+.t6 .band .tile { background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.22); }
+.t6 .band .tile .k { color: #DCE5FB; }
+.t6 .band .tile .v small, .t6 .band .tile .s { color: #C5D3F5; }
+.t6 .band .tile .chip { background: var(--c); color: #fff; }
+.t6 .band .seg b:first-child { background: #F2A93B !important; }
+.t6 .band .strip b { background: #3DDC97; }
+.t6 .band .strip b.x { background: #FF7A6E; }
+.t6 .band .mini b { background: #C9B8FF !important; }
+.t6 .under { flex: 1; background: #EEF1FA; border-radius: 24px 0 0 0; padding: 24px 36px; }
+.t6 .panel { border-color: #DFE4F2; }
 </style>
 </head>
 <body>
@@ -319,6 +346,9 @@ main { padding: 28px 36px; overflow: hidden; }
 
 <div class="label"><h2>안 5. 남색 한 판 + 밝은 종이</h2><p>옆 메뉴와 머리띠를 같은 남색으로 이어 ㄱ자 틀을 만들고, 상태 칸은 남색 위에서 빛나게 둡니다. 그 아래는 모서리가 둥근 밝은 종이 한 장이 들어앉습니다.</p></div>
 <div class="zoomer"><div class="frame t5" data-v="band-in"></div></div>
+
+<div class="label"><h2>안 5b. 안 5 배치 + 파란 격자 띠</h2><p>옆 메뉴는 남색, 위쪽 띠만 안 4의 파란 격자로 칠합니다. 상태 칸은 띠 위에서 빛나고, 그 아래 밝은 판은 안 5와 같습니다.</p></div>
+<div class="zoomer"><div class="frame t6" data-v="band-in"></div></div>
 
 <script>
 const tpl = id => document.getElementById(id).content.cloneNode(true);

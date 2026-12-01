@@ -1,18 +1,28 @@
 {% extends "console/base.html" %}
+{% import "console/_ui.html" as ui with context %}
 {% block page_title %}승인함{% endblock %}
-{% block content %}
-<header class="page-head">
-  <h1>승인함</h1>
-  <p>내 링크로 연결한 AI 에이전트가 앱 켜기, 출처 등록, 메일 보내기처럼 사람의 확인이 필요한 일을 하려 하면 여기에 붙잡아 둡니다. 승인해도 보류 시간 동안은 취소할 수 있습니다.</p>
-</header>
 
+{% block band %}
+{{ ui.head("승인함", "내 링크로 연결한 AI 에이전트가 앱 켜기, 출처 등록, 메일 보내기처럼 사람의 확인이 필요한 일을 하려 하면 여기에 붙잡아 둡니다. 승인해도 보류 시간 동안은 취소할 수 있습니다.") }}
+<div class="band-tiles two">
+  {{ ui.tile("hold" if counts.approvals else "ok", "inbox", "기다리는 결정", counts.approvals, "개",
+             "승인 뒤 보류 중 " ~ (cards | selectattr("status", "equalto", "approved") | list | length) ~ "개") }}
+  {% if deadline %}
+  {{ ui.tile("hold", "clock", "가장 이른 마감", deadline.hours if deadline.hours else "곧", "시간 남음" if deadline.hours else " 마감", deadline.what ~ ", " ~ (deadline.at | kst) ~ "까지") }}
+  {% else %}
+  {{ ui.tile("ok", "clock", "가장 이른 마감", "없음", "", "기다리는 결정이 없습니다.") }}
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block content %}
 {% if not cards %}
 <p class="empty">기다리는 요청이 없습니다.</p>
 {% endif %}
 <ul class="app-list">
 {% for c in cards %}
 <li>
-  <div class="app-head"><h2>{{ c.what }}</h2></div>
+  <div class="app-head"><h2>{{ c.what }}</h2>{% if c.id in left %}{{ ui.left(left[c.id]) }}{% endif %}</div>
   <p class="muted">{{ STATUS_NAMES.get(c.status, c.status) }}. 에이전트 {{ c.agent }}.
     {% if c.commit_after %}{{ c.commit_after | kst }}에 나갑니다.{% elif c.decide_by %}{{ c.decide_by | kst }}까지 승인하지 않으면 버립니다.{% endif %}</p>
   <div class="table-wrap">

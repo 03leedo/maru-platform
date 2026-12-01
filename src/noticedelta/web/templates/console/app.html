@@ -1,13 +1,39 @@
 {% extends "console/base.html" %}
+{% import "console/_ui.html" as ui with context %}
 {% block page_title %}{{ view.latest.title }}{% endblock %}
+
+{% block band %}
+{% set d = definition %}
+<div class="band-head">
+  <div class="title-row">{{ ui.avatar(view.id, view.latest.title) }}
+    <div><h1>{{ view.latest.title }}</h1>
+      <p><span class="id">{{ view.id }}</span>
+        {% if view.current %}판 {{ view.current.version }} 켜 있음{% else %}아직 켜지 않음{% endif %}.
+        {{ SENSITIVITY[view.latest.sensitivity] }}, 구독자는 {{ d.subjects.model }}.</p></div></div>
+  <div class="band-actions"><a class="btn ghost" href="#versions">판 비교</a><a class="btn ghost" href="#budget">예산</a></div>
+</div>
+{% set drafts = versions | selectattr("enabled_at", "none") | list | length %}
+{% set days = by_day.get(view.id, [0] * 7) %}
+{% set sent = days | sum %}
+<div class="band-tiles">
+  {{ ui.tile("info", "apps", "켠 판", ("판 " ~ view.current.version) if view.current else "없음", "",
+             "판 " ~ (versions | length) ~ "개" ~ (", 초안 " ~ drafts if drafts else "")) }}
+  {% call ui.tile("alert", "bell", "지난 7일 알림", sent, "개") %}{{ ui.bars(days, "지난 7일 알림 " ~ sent ~ "개") }}{% endcall %}
+  {% if app_grid is none %}
+  {{ ui.tile("ok", "sync", "수집", "없음", "", "이 서버에서는 수집 기록을 볼 수 없습니다.") }}
+  {% else %}
+  {% call ui.tile("ok" if app_grid.ok == app_grid.total and app_grid.total else "block", "sync", "수집", app_grid.ok, " / " ~ app_grid.total ~ "번 정상") %}{% if app_grid.total %}{{ ui.strip(app_grid.overall(), "지난 7일 수집 " ~ app_grid.total ~ "번 중 " ~ app_grid.ok ~ "번 정상") }}{% else %}<p class="sub">지난 7일 수집 기록이 없습니다.</p>{% endif %}{% endcall %}
+  {% endif %}
+  {% if budget %}
+  {% call ui.tile("hold" if budget.ratio >= WARN else "info", "token", "오늘 토큰", budget.today | comma, " / " ~ (budget.daily | comma)) %}<div class="bar{% if budget.ratio >= WARN %} hot{% endif %}" aria-hidden="true"><i style="width: {{ (budget.ratio * 100) | round(1) }}%"></i></div>{% endcall %}
+  {% else %}
+  {{ ui.tile("info", "token", "오늘 토큰", 0, "", "켜면 하루 한도 " ~ (cap | comma) ~ " 토큰 안에서 돕니다.") }}
+  {% endif %}
+</div>
+{% endblock %}
+
 {% block content %}
 {% set d = definition %}
-<header class="page-head">
-  <h1>{{ view.latest.title }}</h1>
-  <p><span class="id">{{ view.id }}</span>
-    {% if view.current %}판 {{ view.current.version }} 켜 있음{% else %}아직 켜지 않음{% endif %}.
-    {{ SENSITIVITY[view.latest.sensitivity] }}, 구독자는 {{ d.subjects.model }}.</p>
-</header>
 <nav class="toc" aria-label="이 쪽의 차례">
   <a href="#status">개요와 상태</a><a href="#definition">정의</a><a href="#versions">판</a><a href="#budget">예산</a>
 </nav>

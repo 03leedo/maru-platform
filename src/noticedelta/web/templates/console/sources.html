@@ -1,11 +1,23 @@
 {% extends "console/base.html" %}
+{% import "console/_ui.html" as ui with context %}
 {% block page_title %}출처{% endblock %}
-{% block content %}
-<header class="page-head">
-  <h1>출처</h1>
-  <p>내 앱이 읽는 곳입니다. 수집과 원문 맞추기는 출처마다 한 번 하고, 여러 앱이 나눠 씁니다.</p>
-</header>
 
+{% block band %}
+{{ ui.head("출처", "내 앱이 읽는 곳입니다. 수집과 원문 맞추기는 출처마다 한 번 하고, 여러 앱이 나눠 씁니다.") }}
+{% set held = (platform | map(attribute="held") | map("length") | sum) + (sources | map(attribute="held") | map("length") | sum) %}
+<div class="band-tiles">
+  {{ ui.tile("info", "source", "읽는 플랫폼 출처", platform | length, "곳") }}
+  {{ ui.tile("block" if held else "ok", "key", "붙잡은 키", held, "개", "운영자가 확인하면 풀립니다" if held else "형식이 바뀐 키가 없습니다") }}
+  {{ ui.tile("info", "apps", "내 출처", sources | length, "곳", "파일 올리기와 게시판") }}
+  {% if grid is none %}
+  {{ ui.tile("ok", "sync", "지난 7일 수집", "없음", "", "이 서버에서는 수집 기록을 볼 수 없습니다.") }}
+  {% else %}
+  {% call ui.tile("ok" if grid.ok == grid.total and grid.total else "block", "sync", "지난 7일 수집", grid.ok, " / " ~ grid.total ~ "번 정상") %}{% if grid.total %}{{ ui.strip(grid.overall(), "지난 7일 수집 " ~ grid.total ~ "번 중 " ~ grid.ok ~ "번 정상") }}{% endif %}{% endcall %}
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block content %}
 <h2>내 앱이 읽는 플랫폼 출처</h2>
 {% if platform %}
 <div class="table-wrap">
@@ -14,7 +26,7 @@
   <tbody>
   {% for src in platform %}
   <tr>
-    <td>{{ src.title }}<span class="id">{{ src.id }}</span></td>
+    <td>{{ src.title }}<span class="id">{{ src.id }}</span>{% if src.cells %}{{ ui.strip(src.cells, src.title ~ " 수집 " ~ (src.cells | length) ~ "번 중 " ~ (src.cells | select("equalto", "ok") | list | length) ~ "번 성공") }}{% endif %}</td>
     <td>{{ src.kind }}</td>
     <td>{% for r in src.readers %}<p><a href="/p/{{ token }}/apps/{{ r.app_id }}">{{ r.title }}</a><br>{% for k in r.read %}<code>{{ k }}</code> {% endfor %}</p>{% endfor %}</td>
     <td>{% for h in src.held %}<p class="held"><code>{{ h.key }}</code> {{ DRIFT_KINDS.get(h.kind, h.kind) }}<br><span class="muted">비교 {{ h.compared }}개 중 {{ h.changed }}개</span></p>{% else %}<span class="muted">없음</span>{% endfor %}</td>
@@ -43,6 +55,7 @@
       <span class="muted">{% if src.kind == "file_drop" %}파일 올리기{% elif src.kind == "html_list" %}게시판{% else %}피드{% endif %}</span>
     </div>
     {% for h in src.held %}<p class="warn"><code>{{ h.key }}</code> 값이 {{ DRIFT_KINDS.get(h.kind, h.kind) }}(비교 {{ h.compared }}개 중 {{ h.changed }}개). 형식이 바뀐 것으로 보여 변경으로 넘기지 않고 있습니다.</p>{% endfor %}
+    {% if src.cells %}<p>{{ ui.strip(src.cells, src.title ~ " 수집 " ~ (src.cells | length) ~ "번 중 " ~ (src.cells | select("equalto", "ok") | list | length) ~ "번 성공") }}</p>{% endif %}
     {% if src.readers %}<p class="muted">읽는 앱: {% for r in src.readers %}<a href="/p/{{ token }}/apps/{{ r.app_id }}">{{ r.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
     {% if src.kind == "file_drop" %}
     <p>「{{ src.item.id }}」 칸으로 줄을 가리키고 「{{ src.item.title }}」 칸을 제목으로 씁니다. 새 판을 올리면 다음 수집에서 바뀐 줄, 새 줄, 빠진 줄을 찾습니다.</p>

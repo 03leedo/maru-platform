@@ -720,3 +720,44 @@ def test_console_home_rail_shows_the_next_deadline(web):
 def test_console_home_without_enabled_apps(web):
     page = web.client.get(f"/p/{web.other}/console").text  # 앱이 없는 사람
     assert page.count('class="tile') == 4 and "아직 만든 앱이 없습니다" in page
+
+
+def test_apps_page_uses_cards_with_badges(web):
+    from noticedelta.web import console
+
+    page = web.client.get(f"/p/{web.token}/apps").text
+    assert f'style="background: {console.badge("my-watch")}"' in page and "판 1 켜 있음" in page
+    assert "새 앱 만들기" in page and page.count('class="tile') == 4
+
+
+def test_app_detail_band_has_its_tiles(web):
+    from datetime import timedelta
+
+    fail_run(web.tmp / "snap", T0 - timedelta(hours=6 * 3), "bizinfo")
+    page = web.client.get(f"/p/{web.token}/apps/my-watch").text
+    assert page.count('class="tile') == 4 and "cell fail" in page
+    assert '<header class="band">' in page and 'class="title-row"' in page
+    for anchor in ('id="status"', 'id="definition"', 'id="versions"', 'id="budget"'):
+        assert anchor in page
+
+
+def test_sources_rows_have_their_collect_strip(web):
+    page = web.client.get(f"/p/{web.token}/sources").text
+    assert page.count('class="strip"') >= 3 and "28 / 28번 정상" in text(
+        page
+    )  # 칸 하나와 출처 줄 둘
+    assert page.count('class="tile') == 4
+
+
+def test_approvals_band_shows_count_and_time_left(web):
+    request_enable(web, "my-watch", 2)
+    page = web.client.get(f"/p/{web.token}/approvals").text
+    assert "기다리는 결정" in page and "시간 남음" in page and "승인" in page
+    assert page.count('class="tile') == 2
+
+
+def test_user_titles_are_escaped_in_new_cards(web):
+    register_draft_only(web.factory, web.owner_id, "xss-app", title="<script>x</script>")
+    for path in ("apps", "console", "apps/xss-app", "sources"):
+        page = web.client.get(f"/p/{web.token}/{path}").text
+        assert "<script>x</script>" not in page
