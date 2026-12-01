@@ -233,6 +233,50 @@ def test_long_text_is_clipped(factory):
     assert added["where"] == "붙임.pdf" and len(added["after"]) == MAX_TEXT + 1
 
 
+def test_search_chunks_finds_segments_with_all_words(registry):
+    found = registry.call("search_chunks", query="신청 마감")
+    assert [h["item_id"] for h in found["hits"]] == ["P1"]
+    hit = found["hits"][0]
+    assert "2026-11-14" in hit["text"] and "2026-11-07" not in hit["text"]
+    assert hit["url"] == "https://example.org/x1" and hit["where"] == "본문" and hit["version"] == 2
+    assert "뜻으로" in found["note"]
+
+
+def test_search_chunks_reads_only_current_versions(registry):
+    assert registry.call("search_chunks", query="2026-11-07")["hits"] == []  # 판 1에만 있던 글
+
+
+def test_search_chunks_narrows_and_hides_planted_lines(registry):
+    assert registry.call("search_chunks", query="지원금", item_id="P2")["hits"] == []
+    assert registry.call("search_chunks", query="지원금", source="kstartup")["hits"] == []
+    hit = registry.call("search_chunks", query="사업운영팀")["hits"][0]
+    assert PLANTED not in hit["text"] and NEUTRALIZED in hit["text"]
+
+
+def test_search_chunks_treats_wildcards_literally(registry):
+    assert registry.call("search_chunks", query="%")["hits"] == []
+    assert registry.call("search_chunks", query="_")["hits"] == []
+    assert registry.call("search_chunks", query="5,000만원")["hits"]  # 쉼표 같은 글자는 그대로
+
+
+def test_search_chunks_needs_words(registry):
+    assert "error" in registry.call("search_chunks", query="   ")
+
+
+def test_search_chunks_clips_around_the_first_word(factory):
+    with factory() as s:
+        s.add(models.SegmentRow(notice_version_id="NV2", lineage_id="s9", kind="paragraph", ord=9,
+                                text="가" * 800 + " 찾을낱말 " + "나" * 800, text_hash="h9",
+                                locator={"page": 3}))  # fmt: skip
+        s.commit()
+    r = Registry()
+    for tool in item_tools(factory, meta=meta):
+        r.add(tool)
+    hit = r.call("search_chunks", query="찾을낱말")["hits"][0]
+    assert "찾을낱말" in hit["text"] and len(hit["text"]) <= MAX_TEXT + 2
+    assert hit["locator"] == {"page": 3}
+
+
 def test_registry_only_exposes_tools_within_the_allowed_capabilities():
     r = Registry(allowed=("A",))
     r.add(Tool("read_docs", "문서 읽기", lambda: {"ok": True}, frozenset({"A"})))
@@ -321,6 +365,7 @@ def test_mcp_server_lists_and_calls_the_registered_tools(registry):
         "get_change",
         "get_item",
         "list_changes",
+        "search_chunks",
         "search_items",
     ]
     by_name = {t.name: t for t in tools}
