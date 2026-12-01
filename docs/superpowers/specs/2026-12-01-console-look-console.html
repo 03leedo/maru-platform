@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>콘솔 시안 2차</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@55118d981336d8fce005eb62888c12c0568ef7b0/fonts/static/woff2/SUIT.css">
+<style>
+:root {
+  --ink: #141A24; --soft: #5D6778; --line: #DDE3EC;
+  --blue: #2B59C3; --blue-t: #E7EEFC;
+  --ok: #1E8A55; --ok-t: #E3F4EA;
+  --hold: #C27A0E; --hold-t: #FDF1DC;
+  --fix: #C2352B; --fix-t: #FBE6E4;
+  --violet: #6A4BC4; --violet-t: #EEE9FB;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "SUIT", system-ui, sans-serif; color: var(--ink); background: #D9DEE6; }
+.label { max-width: 1440px; margin: 40px auto 12px; padding: 0 8px; }
+.label h2 { margin: 0 0 4px; font-size: 22px; }
+.label p { margin: 0; color: #3E4654; font-size: 15px; }
+.zoomer { margin: 0 auto 24px; width: 1440px; transform-origin: top left; }
+.frame { width: 1440px; height: 1000px; overflow: hidden; display: grid; grid-template-columns: 232px 1fr; border-radius: 14px; box-shadow: 0 1px 0 rgba(0,0,0,.08); }
+
+/* sidebar */
+.side { padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 18px; padding: 4px 10px 18px; }
+.brand small { font-weight: 600; font-size: 13px; opacity: .6; }
+.glyph { width: 24px; height: 24px; border-radius: 7px; background: var(--ink); position: relative; }
+.glyph::after { content: ""; position: absolute; left: 5px; right: 5px; bottom: 5px; height: 4px; border-radius: 1px; background: #F2A93B; }
+.side a { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-radius: 9px; font-size: 15px; font-weight: 600; text-decoration: none; color: inherit; }
+.side .n { font-size: 12px; font-weight: 800; border-radius: 999px; padding: 0 8px; line-height: 20px; background: var(--hold); color: #fff; }
+.side .foot { margin-top: auto; font-size: 13px; opacity: .7; padding: 0 12px; }
+
+/* main */
+main { padding: 28px 36px; overflow: hidden; }
+.top { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 20px; }
+.top h1 { margin: 0; font-size: 28px; letter-spacing: -0.01em; }
+.top p { margin: 4px 0 0; font-size: 14px; color: var(--soft); }
+.top .btns { display: flex; gap: 8px; }
+.btn { font: inherit; font-size: 14px; font-weight: 700; padding: 9px 16px; border-radius: 9px; border: 0; background: var(--blue); color: #fff; }
+.btn.ghost { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
+.tile { padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 6px; min-height: 124px; }
+.tile .k { font-size: 13px; font-weight: 700; color: var(--soft); display: flex; align-items: center; gap: 8px; }
+.tile .v { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+.tile .v small { font-size: 16px; font-weight: 700; color: var(--soft); }
+.tile .s { font-size: 13px; color: var(--soft); margin-top: auto; }
+.chip { width: 26px; height: 26px; border-radius: 8px; display: inline-grid; place-items: center; }
+.chip i { width: 10px; height: 10px; border-radius: 3px; background: currentColor; }
+.seg { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; margin-top: 4px; }
+.seg b { display: block; }
+.mini { display: flex; gap: 3px; align-items: flex-end; height: 30px; margin-top: 2px; }
+.mini b { flex: 1; border-radius: 3px 3px 1px 1px; background: var(--blue); opacity: .85; }
+.strip { display: grid; grid-template-columns: repeat(27, 1fr); gap: 2px; margin-top: 6px; }
+.strip b { height: 18px; border-radius: 2px; background: var(--ok); }
+.strip b.x { background: var(--fix); }
+
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; margin-bottom: 16px; }
+.ph { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.ph h3 { margin: 0; font-size: 16px; }
+.ph a { font-size: 13px; font-weight: 700; color: var(--blue); text-decoration: none; }
+.filters { display: flex; gap: 6px; }
+.pill { font-size: 12px; font-weight: 800; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+.pill.hold { background: var(--hold-t); color: var(--hold); }
+.pill.fix { background: var(--fix-t); color: var(--fix); }
+.pill.blue { background: var(--blue-t); color: var(--blue); }
+.pill.ok { background: var(--ok-t); color: var(--ok); }
+.pill.violet { background: var(--violet-t); color: var(--violet); }
+
+.item { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; gap: 14px; padding: 13px 18px 13px 0; border-bottom: 1px solid #EEF1F5; align-items: start; }
+.item:last-child { border-bottom: 0; }
+.item .edge { align-self: stretch; border-radius: 0 3px 3px 0; }
+.item .t { font-size: 15px; font-weight: 600; margin: 4px 0 2px; }
+.item .d { font-size: 13px; color: var(--soft); }
+.item .go { font-size: 13px; font-weight: 700; color: var(--blue); white-space: nowrap; padding-top: 2px; }
+.delta { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; margin-top: 4px; }
+.delta s { color: var(--soft); }
+.delta strong { color: var(--blue); }
+
+.rail { display: flex; flex-direction: column; gap: 16px; }
+.rail .body { padding: 14px 18px 16px; }
+.src { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: center; margin-bottom: 9px; font-size: 13px; font-weight: 600; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--soft); margin-top: 6px; }
+.legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; background: var(--ok); }
+.legend span.x::before { background: var(--fix); }
+.meter { margin-bottom: 12px; font-size: 13px; }
+.meter .row { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 5px; }
+.meter .row em { font-style: normal; color: var(--soft); font-weight: 600; }
+.bar { height: 8px; border-radius: 4px; background: #EDF0F4; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 4px; background: var(--blue); }
+.bar.hot i { background: var(--hold); }
+.ask { display: flex; gap: 12px; align-items: center; }
+.ask .clock { width: 46px; height: 46px; border-radius: 12px; background: var(--hold-t); color: var(--hold); display: grid; place-items: center; font-weight: 800; font-size: 13px; line-height: 1.1; text-align: center; }
+
+.apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.app { padding: 16px 18px; }
+.app .h { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+.app h4 { margin: 0; font-size: 16px; }
+.app .id { font-size: 12px; color: var(--soft); }
+.app .facts { display: flex; gap: 18px; margin: 12px 0 10px; font-size: 13px; color: var(--soft); }
+.app .facts b { display: block; font-size: 18px; color: var(--ink); }
+.app.new { border-style: dashed; background: transparent; display: grid; place-items: center; text-align: center; color: var(--soft); font-size: 14px; }
+.sec-h { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 10px; }
+.sec-h h3 { margin: 0; font-size: 17px; }
+
+/* ---------- 안 1: 남색 옆줄 ---------- */
+.t1 { background: #E8EDF4; }
+.t1 .side { background: #17223A; color: #C8D1E2; }
+.t1 .side .glyph { background: #fff; }
+.t1 .side a.on { background: #263659; color: #fff; }
+.t1 .side a:not(.on):hover { background: #1F2C49; }
+.t1 .tile .chip { background: var(--c-t); color: var(--c); }
+
+/* ---------- 안 2: 격자 관제판 ---------- */
+.t2 { background-color: #F1F4F9;
+  background-image: linear-gradient(rgba(43,89,195,.065) 1px, transparent 1px), linear-gradient(90deg, rgba(43,89,195,.065) 1px, transparent 1px);
+  background-size: 28px 28px; }
+.t2 .side { background: rgba(255,255,255,.92); border-right: 1px solid var(--line); }
+.t2 .side a.on { background: var(--blue-t); color: var(--blue); }
+.t2 .tile { background: var(--c-t); border-color: transparent; }
+.t2 .tile .k { color: var(--c); }
+.t2 .tile .chip { background: #fff; color: var(--c); }
+
+/* ---------- 안 3: 머리띠 ---------- */
+.t3 { background: #EEF1F6; }
+.t3 .side { background: #fff; border-right: 1px solid var(--line); }
+.t3 .side a.on { background: #EEF1F6; }
+.t3 main { padding: 0; }
+.t3 .band { background: #1F3470; color: #fff; padding: 28px 36px 74px; }
+.t3 .band .top p { color: #B9C6E6; }
+.t3 .band .btn.ghost { background: rgba(255,255,255,.12); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+.t3 .band .btn { background: #fff; color: #1F3470; }
+.t3 .under { padding: 0 36px; margin-top: -60px; }
+.t3 .tile .chip { background: var(--c-t); color: var(--c); }
+.t3 .tile { box-shadow: 0 6px 18px rgba(20,30,60,.08); }
+
+.ic { width: 18px; height: 18px; flex: none; }
+.side .lab { display: flex; align-items: center; gap: 10px; }
+.side .lab .ic { opacity: .75; }
+.side a.on .lab .ic { opacity: 1; }
+.side .foot a { padding: 9px 12px; font-size: 13px; }
+.chip { width: 34px; height: 34px; border-radius: 10px; }
+.chip .ic { width: 18px; height: 18px; }
+.tile .k { font-size: 14px; gap: 10px; }
+.ava { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 16px; flex: none; margin-right: 10px; }
+.app .h { align-items: center; }
+
+/* ---------- 안 4 ---------- */
+.t4 { background: #ECEFFA; }
+.t4 .side { background: #131C33; color: #C3CCE0; }
+.t4 .side .glyph { background: #fff; }
+.t4 .side a.on { background: #26365C; color: #fff; }
+.t4 .side .n { background: #F2A93B; color: #131C33; }
+.t4 main { padding: 0; }
+.t4 .band { color: #fff; padding: 28px 36px 78px;
+  background-color: #2449AE;
+  background-image:
+    radial-gradient(520px 260px at 88% -10%, rgba(140,175,255,.45), transparent 70%),
+    linear-gradient(rgba(255,255,255,.075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.075) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px; }
+.t4 .band .top p { color: #C5D3F5; }
+.t4 .band .btn.ghost { background: rgba(255,255,255,.12); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); }
+.t4 .band .btn { background: #fff; color: #2449AE; }
+.t4 .under { padding: 0 36px; margin-top: -62px; }
+.t4 .tile { box-shadow: 0 10px 24px rgba(24,40,96,.10); border-color: #E1E6F3; }
+.t4 .tile .chip { background: var(--c-t); color: var(--c); }
+.t4 .panel { border-color: #DFE4F2; }
+
+/* ---------- 안 5 ---------- */
+.t5 { background: #141D35; }
+.t5 .side { background: #141D35; color: #C3CCE0; }
+.t5 .side .glyph { background: #fff; }
+.t5 .side a.on { background: #25345A; color: #fff; }
+.t5 .side .n { background: #F2A93B; color: #141D35; }
+.t5 main { padding: 0; display: flex; flex-direction: column; }
+.t5 .band { color: #fff; padding: 28px 36px 24px;
+  background-image: radial-gradient(600px 280px at 80% -20%, rgba(91,130,240,.38), transparent 70%),
+    linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px; }
+.t5 .band .top p { color: #9FB0D6; }
+.t5 .band .btn.ghost { background: rgba(255,255,255,.08); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+.t5 .band .btn { background: #4C7DF0; }
+.t5 .band .tiles { margin-bottom: 0; }
+.t5 .band .tile { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.12); }
+.t5 .band .tile .k { color: #B8C4DE; }
+.t5 .band .tile .v small, .t5 .band .tile .s { color: #9FB0D6; }
+.t5 .band .tile .chip { background: var(--c); color: #fff; }
+.t5 .band .seg b:first-child { background: #F2A93B !important; }
+.t5 .band .strip b { background: #2FC17B; }
+.t5 .band .strip b.x { background: #FF6B5E; }
+.t5 .band .mini b { background: #A68BFF !important; }
+.t5 .under { flex: 1; background: #EEF1FA; border-radius: 24px 0 0 0; padding: 24px 36px; }
+.t5 .panel { border-color: #DFE4F2; }
+</style>
+</head>
+<body>
+
+<template id="console">
+  <aside class="side">
+    <div class="brand"><span class="glyph"></span>마루 <small>콘솔</small></div>
+    <a class="on" href="#"><span class="lab"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4.5"/><path d="M12 17.2v.1"/></svg>주의할 일</span><span class="n">5</span></a>
+    <a href="#"><span class="lab"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>내 앱</span></a>
+    <a href="#"><span class="lab"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg>출처</span></a>
+    <a href="#"><span class="lab"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 13.5h5l1.8 2.8h3.4l1.8-2.8h5"/><path d="M6 5h12l2.5 8.5v5.5h-17v-5.5z"/></svg>승인함</span><span class="n">1</span></a>
+    <div class="foot"><a href="#"><span class="lab"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/></svg>내 지원사업(NoticeDelta)</span></a></div>
+  </aside>
+  <main>
+    <div class="band-slot"></div>
+  </main>
+</template>
+
+<template id="head">
+  <div class="top">
+    <div><h1>주의할 일</h1><p>12월 1일 10:42 기준, 지난 7일</p></div>
+    <div class="btns"><button class="btn ghost">출처 보기</button><button class="btn">승인함 열기</button></div>
+  </div>
+  <div class="tiles">
+    <div class="panel tile" style="--c: var(--hold); --c-t: var(--hold-t)">
+      <div class="k"><span class="chip"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4.5"/><path d="M12 17.2v.1"/></svg></span>확인할 일</div>
+      <div class="v">5<small>건</small></div>
+      <div class="seg"><b style="flex:3;background:var(--hold)"></b><b style="flex:2;background:var(--fix)"></b></div>
+      <div class="s">확인 3, 막힘 2</div>
+    </div>
+    <div class="panel tile" style="--c: var(--blue); --c-t: var(--blue-t)">
+      <div class="k"><span class="chip"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></span>켜 둔 앱</div>
+      <div class="v">2<small>개</small></div>
+      <div class="s">초안 1개가 승인을 기다립니다</div>
+    </div>
+    <div class="panel tile" style="--c: var(--ok); --c-t: var(--ok-t)">
+      <div class="k"><span class="chip"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg></span>수집</div>
+      <div class="v">26<small> / 27번 정상</small></div>
+      <div class="strip"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b class="x"></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+    </div>
+    <div class="panel tile" style="--c: var(--violet); --c-t: var(--violet-t)">
+      <div class="k"><span class="chip"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></span>나간 알림</div>
+      <div class="v">12<small>개</small></div>
+      <div class="mini"><b style="height:40%;background:var(--violet)"></b><b style="height:70%;background:var(--violet)"></b><b style="height:30%;background:var(--violet)"></b><b style="height:100%;background:var(--violet)"></b><b style="height:55%;background:var(--violet)"></b><b style="height:20%;background:var(--violet)"></b><b style="height:60%;background:var(--violet)"></b></div>
+    </div>
+  </div>
+</template>
+
+<template id="body">
+  <div class="cols">
+    <section class="panel">
+      <div class="ph"><h3>먼저 볼 것</h3>
+        <div class="filters"><span class="pill hold">승인 1</span><span class="pill hold">붙잡힌 알림 1</span><span class="pill fix">출처 형식 1</span><span class="pill fix">수집 1</span><span class="pill hold">한도 1</span></div></div>
+      <div class="item"><span class="edge" style="background:var(--hold)"></span>
+        <div><span class="pill hold">승인 기다림</span>
+          <div class="t">에이전트가 「(가상) 마감 지킴이」 판 3을 켜려 합니다</div>
+          <div class="delta"><s>마감일</s>→<strong>마감일, 지원 금액</strong></div>
+          <div class="d">12월 2일 01:31까지 승인하지 않으면 버립니다</div></div>
+        <span class="go">승인함에서 보기</span></div>
+      <div class="item"><span class="edge" style="background:var(--fix)"></span>
+        <div><span class="pill fix">출처 형식 변화</span>
+          <div class="t">K-Startup 사업공고의 biz_trgt_age 값이 40개 중 32개에서 한꺼번에 바뀌어 붙잡아 두었습니다</div>
+          <div class="d">확인 전까지 이 키의 변경은 알리지 않습니다</div></div>
+        <span class="go">출처 보기</span></div>
+      <div class="item"><span class="edge" style="background:var(--fix)"></span>
+        <div><span class="pill fix">수집 문제</span>
+          <div class="t">수집 27번 중 출처가 멈춘 적이 있습니다(기업마당 1번)</div>
+          <div class="d">다음 수집에서 다시 봅니다</div></div>
+        <span class="go">상태 보기</span></div>
+      <div class="item"><span class="edge" style="background:var(--hold)"></span>
+        <div><span class="pill hold">붙잡힌 알림</span>
+          <div class="t">붙잡혀 확인을 기다리는 알림이 1개 있습니다</div>
+          <div class="d">「(가상) 마감 지킴이」의 알림입니다</div></div>
+        <span class="go">상태 보기</span></div>
+      <div class="item"><span class="edge" style="background:var(--hold)"></span>
+        <div><span class="pill hold">하루 한도</span>
+          <div class="t">「(가상) 마감 지킴이」의 오늘 토큰이 18,400 / 20,000입니다</div>
+          <div class="d">다 쓰면 새 정정의 영향 계산은 내일로 미뤄집니다(수집은 계속합니다)</div></div>
+        <span class="go">예산 보기</span></div>
+    </section>
+    <div class="rail">
+      <section class="panel">
+        <div class="ph"><h3>수집 기록</h3><a href="#">출처 보기</a></div>
+        <div class="body">
+          <div class="src">기업마당<div class="strip"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b class="x"></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div></div>
+          <div class="src">K-Startup<div class="strip"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div></div>
+          <div class="src">부산 공고 파일<div class="strip"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div></div>
+          <div class="legend"><span>정상</span><span class="x">멈춤</span><span style="margin-left:auto">6시간마다, 다음 16:00</span></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="ph"><h3>오늘 토큰</h3><a href="#">예산 보기</a></div>
+        <div class="body">
+          <div class="meter"><div class="row">(가상) 마감 지킴이 <em>18,400 / 20,000</em></div><div class="bar hot"><i style="width:92%"></i></div></div>
+          <div class="meter"><div class="row">(가상) 부산 보육기업 <em>2,100 / 20,000</em></div><div class="bar"><i style="width:10.5%"></i></div></div>
+          <div class="meter" style="margin:0"><div class="row">함께 쓰는 몫 <em>30% 중 6% 씀</em></div><div class="bar"><i style="width:20%;background:var(--violet)"></i></div></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="ph"><h3>승인함</h3><a href="#">열기</a></div>
+        <div class="body ask"><div class="clock">14시간<br>남음</div><div><b>판 3 켜기</b><div class="d" style="font-size:13px;color:var(--soft)">(가상) 마감 지킴이, 알림 필드에 지원 금액 추가</div></div></div>
+      </section>
+    </div>
+  </div>
+  <div class="sec-h"><h3>내 앱</h3><a href="#" style="font-size:13px;font-weight:700;color:var(--blue);text-decoration:none">모두 보기</a></div>
+  <div class="apps">
+    <div class="panel app"><div class="h"><span class="ava" style="background:#F2A93B">마</span><div style="flex:1"><h4>(가상) 마감 지킴이</h4><div class="id">deadline-watch</div></div><span class="pill hold">확인 5</span></div>
+      <div class="facts"><span><b>판 2</b>켜 둔 판</span><span><b>9개</b>지난 7일 알림</span><span><b>초안 1</b>대기</span></div>
+      <div class="mini" style="height:34px;margin-bottom:10px"><b style="height:30%"></b><b style="height:60%"></b><b style="height:15%"></b><b style="height:100%"></b><b style="height:45%"></b><b style="height:15%"></b><b style="height:60%"></b></div>
+      <div class="meter" style="margin:0"><div class="row">오늘 토큰 <em>18,400 / 20,000</em></div><div class="bar hot"><i style="width:92%"></i></div></div></div>
+    <div class="panel app"><div class="h"><span class="ava" style="background:#12A39A">부</span><div style="flex:1"><h4>(가상) 부산 보육기업 공고 알림</h4><div class="id">busan-watch</div></div><span class="pill hold">확인 1</span></div>
+      <div class="facts"><span><b>판 1</b>켜 둔 판</span><span><b>3개</b>지난 7일 알림</span><span><b>27번</b>수집 정상</span></div>
+      <div class="mini" style="height:34px;margin-bottom:10px"><b style="height:0%"></b><b style="height:35%"></b><b style="height:0%"></b><b style="height:35%"></b><b style="height:0%"></b><b style="height:0%"></b><b style="height:35%"></b></div>
+      <div class="meter" style="margin:0"><div class="row">오늘 토큰 <em>2,100 / 20,000</em></div><div class="bar"><i style="width:10.5%"></i></div></div></div>
+    <div class="panel app new"><div><b style="color:var(--ink)">새 앱 만들기</b><br>쓰는 AI 에이전트에게 말하면 설정을 만들고,<br>켜기는 승인함에서 확인합니다</div></div>
+  </div>
+</template>
+
+<div class="label"><h2>안 4. 남색 옆줄 + 파란 격자 머리띠</h2><p>옆 메뉴는 짙은 남색, 본문 위쪽에는 청사진 격자를 깐 파란 띠를 두르고 상태 칸을 띠에 걸쳐 띄웁니다. 바탕은 옅은 라벤더 기 도는 파랑입니다.</p></div>
+<div class="zoomer"><div class="frame t4" data-v="band"></div></div>
+
+<div class="label"><h2>안 5. 남색 한 판 + 밝은 종이</h2><p>옆 메뉴와 머리띠를 같은 남색으로 이어 ㄱ자 틀을 만들고, 상태 칸은 남색 위에서 빛나게 둡니다. 그 아래는 모서리가 둥근 밝은 종이 한 장이 들어앉습니다.</p></div>
+<div class="zoomer"><div class="frame t5" data-v="band-in"></div></div>
+
+<script>
+const tpl = id => document.getElementById(id).content.cloneNode(true);
+document.querySelectorAll('.frame').forEach(f => {
+  f.appendChild(tpl('console'));
+  const main = f.querySelector('main');
+  main.innerHTML = '';
+  if (f.dataset.v === 'band' || f.dataset.v === 'band-in') {
+    const band = document.createElement('div'); band.className = 'band';
+    const head = tpl('head');
+    const tiles = head.querySelector('.tiles');
+    const inside = f.dataset.v === 'band-in';
+    if (!inside) tiles.remove();
+    band.appendChild(head);
+    const under = document.createElement('div'); under.className = 'under';
+    if (!inside) under.appendChild(tiles);
+    under.appendChild(tpl('body'));
+    main.appendChild(band); main.appendChild(under);
+  } else {
+    main.appendChild(tpl('head')); main.appendChild(tpl('body'));
+  }
+});
+const only = new URLSearchParams(location.search).get('only');
+if (only) {
+  document.querySelectorAll('.label').forEach(l => l.remove());
+  document.querySelectorAll('.zoomer').forEach(z => { if (!z.querySelector('.' + only)) z.remove(); else z.style.margin = '0'; });
+  document.body.style.background = 'transparent';
+  document.querySelector('.frame').style.borderRadius = '0';
+}
+function fit() {
+  if (only) return;
+  const s = Math.min(1, (window.innerWidth - 24) / 1440);
+  document.querySelectorAll('.zoomer').forEach(z => { z.style.zoom = s; });
+  document.querySelectorAll('.label').forEach(l => { l.style.maxWidth = (1440 * s) + 'px'; });
+}
+fit(); addEventListener('resize', fit);
+</script>
+</body>
+</html>
