@@ -18,7 +18,7 @@ from pathlib import Path
 import uvicorn
 
 ROOT = Path(__file__).resolve().parents[1]
-from noticedelta.config import load_env, open_db, snapshots_root  # noqa: E402
+from noticedelta.config import load_env, open_db  # noqa: E402
 from noticedelta.web.app import create_app  # noqa: E402
 from noticedelta.web.demo import seed_console_demo, seed_demo  # noqa: E402
 
@@ -31,8 +31,7 @@ def main() -> None:
     args = ap.parse_args()
     load_env()
     _, factory = open_db(f"sqlite:///{ROOT / 'data' / 'demo.db'}" if args.demo else None)
-    # 콘솔의 수집 칸과 격자는 수집기가 쓰는 실행 기록(NOTICEDELTA_SNAPSHOTS)을 읽는다
-    snapshots, link = snapshots_root(), None
+    snapshots = link = None
     if args.demo:
         with factory() as s:
             print(f"가상 사업 {seed_demo(s, date.today())}개를 넣었습니다")
