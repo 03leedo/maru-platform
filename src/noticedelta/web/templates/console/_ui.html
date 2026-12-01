@@ -55,11 +55,16 @@
 {%- endmacro %}
 
 {# 사용량 막대 한 줄 #}
-{% macro meter(label, used, cap, ratio) -%}
+{% macro meter(label, used, cap, ratio, kind="") -%}
 <div class="meter-row">
   <p><span>{{ label }}</span><span{% if ratio >= WARN %} class="warn-num"{% endif %}>{{ used | comma }} / {{ cap | comma }}</span></p>
-  <div class="bar{% if ratio >= WARN %} hot{% endif %}" aria-hidden="true"><i style="width: {{ (ratio * 100) | round(1) }}%"></i></div>
+  <div class="bar{% if ratio >= WARN %} hot{% elif kind %} {{ kind }}{% endif %}" aria-hidden="true"><i style="width: {{ (ratio * 100) | round(1) }}%"></i></div>
 </div>
+{%- endmacro %}
+
+{# 남은 시간 칩 #}
+{% macro left(hours) -%}
+<span class="left-chip">{{ icon("clock") }}{% if hours %}{{ hours }}시간 남음{% else %}곧 마감{% endif %}</span>
 {%- endmacro %}
 
 {# 앱 배지: 이름 첫 글자, 색은 앱 id로 정해진다 #}

@@ -1,41 +1,94 @@
 {% extends "console/base.html" %}
+{% import "console/_ui.html" as ui with context %}
 {% block page_title %}주의할 일{% endblock %}
-{% block content %}
-<header class="page-head">
-  <h1>주의할 일</h1>
-  <p>{{ as_of }} 기준, 지난 7일을 봅니다.</p>
-</header>
 
-{% if items %}
-<p class="counts">{% for k, n in kind_counts %}<span class="pill {{ SEVERITY[k] }}">{{ KIND_NAMES[k] }} <b>{{ n }}</b></span>{% endfor %}</p>
-{% set rows = items %}{% set here = false %}{% include "console/_items.html" %}
-{% else %}
-<div class="empty">
-  <p><span class="dot ok" aria-hidden="true"></span><strong>지금 확인할 일이 없습니다.</strong></p>
-  {% if quiet.runs is not none %}<p class="muted">지난 7일 수집 {{ quiet.runs }}번이 모두 제대로 돌았고, 알림 {{ quiet.sent }}개가 나갔습니다.</p>
-  {% elif apps %}<p class="muted">지난 7일 알림 {{ quiet.sent }}개가 나갔습니다.</p>{% endif %}
+{% block band %}
+{{ ui.head("주의할 일", as_of ~ " 기준, 지난 7일", [("출처 보기", "/p/" ~ token ~ "/sources", false), ("승인함 열기", "/p/" ~ token ~ "/approvals", true)]) }}
+{% set on = apps | selectattr("current") | list | length %}
+{% set ns = namespace(drafts=0) %}{% for v in apps %}{% set ns.drafts = ns.drafts + (v.versions | selectattr("enabled_at", "none") | list | length) %}{% endfor %}
+{% set sent = by_day["all"] | sum %}
+<div class="band-tiles">
+  {% call ui.tile("hold" if counts.attention else "ok", "alert", "확인할 일", counts.attention, "건",
+                  "확인 " ~ sev.hold ~ ", 막힘 " ~ sev.block ~ (", 알림만 " ~ sev.info if sev.info else "")) %}{{ ui.severity(sev) }}{% endcall %}
+  {{ ui.tile("info", "apps", "켜 둔 앱", on, "개",
+             "초안 " ~ waiting ~ "개가 승인을 기다립니다" if waiting else ("초안 " ~ ns.drafts ~ "개" if ns.drafts else "초안 없음")) }}
+  {% if not apps %}
+  {{ ui.tile("ok", "sync", "수집", "없음", "", "앱을 만들면 그 앱이 읽는 출처의 수집이 보입니다.") }}
+  {% elif grid is none %}
+  {{ ui.tile("ok", "sync", "수집", "없음", "", "이 서버에서는 수집 기록을 볼 수 없습니다.") }}
+  {% else %}
+  {% call ui.tile("ok" if grid.ok == grid.total and grid.total else "block", "sync", "수집", grid.ok, " / " ~ grid.total ~ "번 정상") %}{% if grid.total %}{{ ui.strip(grid.overall(), "지난 7일 수집 " ~ grid.total ~ "번 중 " ~ grid.ok ~ "번 정상") }}{% else %}<p class="sub">지난 7일 수집 기록이 없습니다.</p>{% endif %}{% endcall %}
+  {% endif %}
+  {% call ui.tile("alert", "bell", "나간 알림", sent, "개") %}{{ ui.bars(by_day["all"], "지난 7일 알림 " ~ sent ~ "개") }}{% endcall %}
 </div>
-{% endif %}
+{% endblock %}
 
-<h2>내 앱</h2>
+{% block content %}
+<div class="cols">
+  <section class="panel" aria-labelledby="attn-h">
+    <div class="ph"><h2 id="attn-h">먼저 볼 것</h2>
+      {% if items %}<p class="counts">{% for k, n in kind_counts %}<span class="pill {{ SEVERITY[k] }}">{{ KIND_NAMES[k] }} <b>{{ n }}</b></span>{% endfor %}</p>{% endif %}</div>
+    {% if items %}
+    {% set rows = items %}{% set here = false %}{% include "console/_items.html" %}
+    {% else %}
+    <div class="empty">
+      <p><span class="dot ok" aria-hidden="true"></span><strong>지금 확인할 일이 없습니다.</strong></p>
+      {% if quiet.runs is not none %}<p class="muted">지난 7일 수집 {{ quiet.runs }}번이 모두 제대로 돌았고, 알림 {{ quiet.sent }}개가 나갔습니다.</p>
+      {% elif apps %}<p class="muted">지난 7일 알림 {{ quiet.sent }}개가 나갔습니다.</p>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  <div class="rail">
+    <section class="panel" aria-labelledby="runs-h">
+      <div class="ph"><h2 id="runs-h">수집 기록</h2><a href="/p/{{ token }}/sources">출처 보기</a></div>
+      <div class="pb">
+      {% if not apps %}
+        <p class="muted">앱을 만들면 그 앱이 읽는 출처의 수집이 보입니다.</p>
+      {% elif grid is none %}
+        <p class="muted">이 서버에서는 수집 기록을 볼 수 없습니다.</p>
+      {% elif not grid.total %}
+        <p class="muted">지난 7일 수집 기록이 없습니다.</p>
+      {% else %}
+        {% for sid, cells in grid.rows.items() %}
+        <div class="src-row"><span>{{ grid_titles[sid] }}</span>{{ ui.strip(cells, grid_titles[sid] ~ " 수집 " ~ (cells | length) ~ "번 중 " ~ (cells | select("equalto", "ok") | list | length) ~ "번 성공") }}</div>
+        {% endfor %}
+        <p class="legend"><span><i class="ok"></i>정상</span><span><i class="fail"></i>멈춤</span><span><i></i>빠짐</span><span class="at">마지막 수집 {{ grid.last | kst }}</span></p>
+      {% endif %}
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="tokens-h">
+      <div class="ph"><h2 id="tokens-h">오늘 토큰</h2></div>
+      <div class="pb">
+      {% if tokens %}
+        {% for v, b in tokens %}{{ ui.meter(v.latest.title, b.today, b.daily, b.ratio) }}{% endfor %}
+        {% set shared = tokens | map(attribute="1") | selectattr("shared_daily") | first %}
+        {% if shared %}{{ ui.meter("함께 쓰는 몫(하루 전체의 " ~ SHARED_PCT ~ "%)", shared.shared_today, shared.shared_daily, shared.shared_ratio, "shared") }}{% endif %}
+      {% else %}
+        <p class="muted">켠 앱이 없어 오늘 쓴 토큰이 없습니다.</p>
+      {% endif %}
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="ask-h">
+      <div class="ph"><h2 id="ask-h">승인함</h2><a href="/p/{{ token }}/approvals">열기</a></div>
+      <div class="pb">
+      {% if deadline %}
+        <div class="ask"><p>{{ ui.left(deadline.hours) }}<br><b>{{ deadline.what }}</b><br><span class="muted">{{ deadline.at | kst }}까지 승인하지 않으면 버립니다.</span></p></div>
+      {% else %}
+        <p class="muted">기다리는 결정이 없습니다.</p>
+      {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="sec-head"><h2>내 앱</h2>{% if apps %}<a href="/p/{{ token }}/apps">모두 보기</a>{% endif %}</div>
 {% if apps %}
-<div class="table-wrap">
-<table>
-  <thead><tr><th>앱</th><th>켠 판</th><th>지난 7일</th><th>오늘 토큰</th></tr></thead>
-  <tbody>
-  {% for v in apps %}
-  {% set drafts = v.versions | selectattr("enabled_at", "none") | list | length %}
-  {% set mine = per_app[v.id] %}
-  <tr>
-    <td><a href="/p/{{ token }}/apps/{{ v.id }}"><strong>{{ v.latest.title }}</strong></a><span class="id">{{ v.id }}</span></td>
-    <td>{% if v.current %}판 {{ v.current.version }}{% else %}아직 켜지 않음{% endif %}{% if drafts %}<span class="muted">, 초안 {{ drafts }}</span>{% endif %}</td>
-    <td>{% if v.status %}{% set c = v.status.collect %}{% if mine %}<span class="pill hold">확인 {{ mine }}</span>{% else %}<span class="pill ok">정상</span>{% endif %} 알림 {{ v.status.alerts.sent }}개{% if c and c.runs and not (c.sources.values() | selectattr("failed") | list) %}<span class="muted">, 수집 {{ c.runs }}번 모두 정상</span>{% endif %}{% else %}<span class="pill neutral">초안</span>{% endif %}</td>
-    <td>{% if v.status %}{% set b = budget_view(v.status) %}<span{% if b.ratio >= WARN %} class="warn-num"{% endif %}>{{ b.today | comma }} / {{ b.daily | comma }}</span>
-      <div class="bar{% if b.ratio >= WARN %} hot{% endif %}" aria-hidden="true"><i style="width: {{ (b.ratio * 100) | round(1) }}%"></i></div>{% else %}<span class="muted">없음</span>{% endif %}</td>
-  </tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="app-grid">
+  {% for v in apps %}{{ ui.app_card(v, per_app[v.id], by_day[v.id]) }}{% endfor %}
+  {{ ui.new_app_card() }}
 </div>
 {% else %}
 <div class="empty">

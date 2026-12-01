@@ -333,6 +333,7 @@ def test_console_home_warns_when_the_snapshot_folder_is_missing(web):
     shutil.rmtree(web.tmp / "snap")  # 경로가 틀렸거나 웹만 띄운 서버
     page = web.client.get(f"/p/{web.token}/console").text
     assert "수집 기록을 볼 수 없습니다" in page and "지금 확인할 일이 없습니다" not in page
+    assert page.count("수집 기록을 볼 수 없습니다") >= 2  # 수집 칸과 오른쪽 열
 
 
 def test_console_home_counts_a_held_alert(web):
@@ -352,7 +353,9 @@ def test_console_home_says_when_no_collect_ran(web):
 def test_an_app_reading_a_held_source_is_not_shown_as_fine(web):
     add_drift(web.factory, "kstartup", "biz_trgt_age")
     page = web.client.get(f"/p/{web.token}/console").text
-    assert "확인 1" in page and ">정상<" not in page  # 내 앱 표의 상태 알약
+    assert (
+        'class="pill hold">확인 1<' in page and 'class="pill ok">정상<' not in page
+    )  # 앱 카드의 상태 알약
     detail = web.client.get(f"/p/{web.token}/apps/my-watch").text
     assert "출처 형식 변화" in detail  # 앱 상세의 개요에도
 
@@ -552,6 +555,13 @@ def test_font_stylesheet_is_pinned_to_a_commit(web):
 # --- 다시 꾸미기 (docs/superpowers/specs/2026-12-01-console-look-design.md) ---
 
 
+def text(page):
+    """태그를 뗀 글(읽는 사람이 보는 그대로)."""
+    import re
+
+    return re.sub(r"<[^>]+>", "", page)
+
+
 def fail_run(root, at, source):
     import json
 
@@ -683,3 +693,30 @@ def test_items_carry_a_colored_edge_and_kind(web):
     add_held_alert(web.factory, "my-watch")
     page = web.client.get(f"/p/{web.token}/console").text
     assert 'class="item hold"' in page and 'class="kind hold">붙잡힌 알림' in page
+
+
+def test_console_home_tiles_show_real_numbers(web):
+    from datetime import timedelta
+
+    add_held_alert(web.factory, "my-watch")
+    add_drift(web.factory, "kstartup", "biz_trgt_age")
+    fail_run(web.tmp / "snap", T0 - timedelta(hours=6 * 9), "bizinfo")
+    add_sent_alerts(web.factory, "my-watch", hours_ago=[1, 30])
+    page = web.client.get(f"/p/{web.token}/console").text
+    assert "확인 1, 막힘 2" in page  # 붙잡힌 알림, 형식 변화와 수집 문제
+    assert (
+        "27 / 28번 정상" in text(page) and page.count("cell fail") >= 2
+    )  # 수집 칸과 오른쪽 열 bizinfo 줄
+    assert 'aria-label="지난 7일 알림 2개"' in page
+    assert "마지막 수집" in page and "새 앱 만들기" in page
+
+
+def test_console_home_rail_shows_the_next_deadline(web):
+    request_enable(web, "my-watch", 2)
+    page = web.client.get(f"/p/{web.token}/console").text
+    assert "시간 남음" in page and "초안 1개가 승인을 기다립니다" in page
+
+
+def test_console_home_without_enabled_apps(web):
+    page = web.client.get(f"/p/{web.other}/console").text  # 앱이 없는 사람
+    assert page.count('class="tile') == 4 and "아직 만든 앱이 없습니다" in page

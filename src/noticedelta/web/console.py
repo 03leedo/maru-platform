@@ -508,7 +508,7 @@ class RunGrid:
     rows: dict[str, list[str]]
     ok: int
     total: int
-    last: datetime | None
+    last: datetime | None  # 마지막 실행, 시간대 있음
 
     def overall(self) -> list[str]:
         """실행마다 칸 하나: 정상이면 ok, 아니면 fail."""
@@ -534,8 +534,9 @@ def run_grid(
             rows[src].append(cell)
             cells.append(cell)
         ok += all(c == "ok" for c in cells)
-    times = [at for at, _ in runs]
-    return RunGrid(times, rows, ok, len(runs), times[-1] if times else None)
+    times = [at for at, _ in runs]  # 실행 파일의 시각은 시간대 없는 로컬 시각이다
+    last = times[-1].astimezone() if times else None  # 화면(kst)에는 시간대를 붙여 넘긴다
+    return RunGrid(times, rows, ok, len(runs), last)
 
 
 def _utc(t: datetime) -> datetime:
