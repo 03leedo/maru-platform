@@ -547,3 +547,125 @@ def test_subscriber_screens_link_to_the_console_and_the_new_form_address(web):
 def test_font_stylesheet_is_pinned_to_a_commit(web):
     page = web.client.get("/").text
     assert "SUIT@55118d981336d8fce005eb62888c12c0568ef7b0/" in page and "SUIT@2/" not in page
+
+
+# --- 다시 꾸미기 (docs/superpowers/specs/2026-12-01-console-look-design.md) ---
+
+
+def fail_run(root, at, source):
+    import json
+
+    path = root / "runs" / f"{at.astimezone().replace(tzinfo=None):%Y%m%dT%H%M%S}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["sources"][source]["error"] = "timeout"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def add_sent_alerts(factory, app_id, *, hours_ago, aware=False, key="s"):
+    from datetime import timedelta
+
+    with factory() as s:
+        for i, h in enumerate(hours_ago):
+            at = T0 - timedelta(hours=h)
+            s.add(models.OutboxAlert(idempotency_key=f"{key}-{app_id}-{i}", person_id="someone",
+                                     item_id=f"item-{key}-{i}", payload={}, status="sent",
+                                     app_id=app_id, app_version=1,
+                                     sent_at=at if aware else at.replace(tzinfo=None)))  # fmt: skip
+        s.commit()
+
+
+def test_runs_in_keeps_status_numbers(tmp_path):
+    from datetime import timedelta
+
+    from noticedelta import app_status
+
+    root = write_runs(tmp_path / "snap")
+    got = app_status.runs_in(root, T0 - timedelta(days=7), T0)
+    assert len(got) == 28 and got[0][0] < got[-1][0]
+
+
+def test_run_grid_counts_ok_and_failed_runs(tmp_path):
+    from datetime import timedelta
+
+    from noticedelta.web import console
+
+    root = write_runs(tmp_path / "snap")
+    fail_run(root, T0 - timedelta(hours=6 * 9), "bizinfo")  # 그 실행의 bizinfo에 error
+    g = console.run_grid(root, ["bizinfo", "kstartup"], since=T0 - timedelta(days=7), now=T0)
+    assert g.total == 28 and g.ok == 27
+    assert g.rows["bizinfo"].count("fail") == 1 and set(g.rows["kstartup"]) == {"ok"}
+    assert g.last is not None and len(g.rows["bizinfo"]) == len(g.times) == 28
+
+
+def test_run_grid_marks_missing_and_unreadable_runs(tmp_path):
+    from datetime import timedelta
+
+    from noticedelta.web import console
+
+    root = write_runs(tmp_path / "snap", sources=("bizinfo",))  # kstartup이 빠진 실행
+    (root / "runs" / "20261130T230000.json").write_text("{깨짐", encoding="utf-8")
+    g = console.run_grid(root, ["bizinfo", "kstartup"], since=T0 - timedelta(days=7), now=T0)
+    assert g.ok == 0 and set(g.rows["kstartup"]) == {"none"} and g.total == 29
+
+
+def test_run_grid_without_root_is_none():
+    from noticedelta.web import console
+
+    assert console.run_grid(None, ["bizinfo"], since=T0, now=T0) is None
+
+
+def test_alerts_by_day_sums_match_status(web):
+    from noticedelta.web import console
+
+    add_sent_alerts(
+        web.factory, "my-watch", hours_ago=[1, 30, 30, 100, 167, 200]
+    )  # 200시간 전은 기간 밖
+    with web.factory() as s:
+        days = console.alerts_by_day(s, ["my-watch"], now=T0)
+    assert days["my-watch"] == [1, 0, 1, 0, 0, 2, 1] and days["all"] == days["my-watch"]
+    assert sum(days["all"]) == 5  # 상태 보고(sent_at >= now-7일)의 수와 같다
+
+
+def test_alerts_by_day_reads_aware_and_naive_times(web):
+    from noticedelta.web import console
+
+    add_sent_alerts(web.factory, "my-watch", hours_ago=[2], aware=True)
+    add_sent_alerts(web.factory, "my-watch", hours_ago=[3], aware=False, key="n")
+    with web.factory() as s:
+        assert sum(console.alerts_by_day(s, ["my-watch"], now=T0)["all"]) == 2
+
+
+def test_severity_counts_and_next_deadline():
+    from datetime import timedelta
+
+    from noticedelta.web import console
+
+    items = [
+        console.Item("approval", "a"),
+        console.Item("drift", "b"),
+        console.Item("collect", "c"),
+    ]
+    assert console.severity_counts(items) == {"hold": 1, "block": 2, "info": 0}
+    first = (T0 + timedelta(hours=14, minutes=40)).isoformat()
+    cards = [
+        {"id": "x", "what": "앱 켜기", "status": "held", "decide_by": first},
+        {"id": "y", "what": "늦음", "status": "held", "decide_by": (T0 + timedelta(hours=20)).isoformat()},
+        {"id": "z", "what": "승인됨", "status": "approved", "decide_by": None},
+    ]  # fmt: skip
+    assert console.next_deadline(cards, now=T0) == {
+        "id": "x",
+        "what": "앱 켜기",
+        "at": first,
+        "hours": 14,
+    }
+    assert console.next_deadline([], now=T0) is None
+
+
+def test_badge_is_stable_and_from_the_palette():
+    from noticedelta.web import console
+
+    assert console.badge("deadline-watch") == console.badge("deadline-watch")
+    assert console.badge("deadline-watch") in console.BADGE_COLORS
+    assert console.badge("deadline-watch") != console.badge(
+        "busan-watch"
+    )  # 데모 두 앱은 색이 다르다

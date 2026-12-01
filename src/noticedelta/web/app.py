@@ -155,6 +155,7 @@ def create_app(
     env.filters["comma"] = lambda n: f"{n:,}"
     env.filters["show"] = calc.show
     env.globals["budget_view"] = calc.budget_view
+    env.globals["badge"] = calc.badge
     templates = Jinja2Templates(env=env)
 
     def snapshot_runs() -> Path | None:
@@ -357,6 +358,8 @@ def create_app(
         titles = {sid: sheet.title for sid, sheet in mine.items()}
         items = calc.attention(apps, cards, drifts, now=at, titles=titles)
         runs = [v.status["collect"]["runs"] for v in apps if v.status and v.status["collect"]]
+        read = list(dict.fromkeys(u.id for v in apps for u in v.latest.sources))  # 처음 나온 순서
+        grid = calc.run_grid(snapshot_runs(), read, since=at - calc.WINDOW, now=at)
         return {
             **common,
             "token": token,
@@ -376,6 +379,16 @@ def create_app(
                 "runs": max(runs) if runs else None,
                 "sent": sum(v.status["alerts"]["sent"] for v in apps if v.status),
             },
+            "grid": grid,
+            "grid_titles": {
+                sid: (CATALOG[sid].title if sid in CATALOG else titles.get(sid, sid))
+                for sid in read
+            },  # fmt: skip
+            "by_day": calc.alerts_by_day(s, [v.id for v in apps], now=at),
+            "sev": calc.severity_counts(items),
+            "deadline": calc.next_deadline(cards, now=at),
+            "waiting": sum(c["status"] == "held" and c["tool"] == "enable_app" for c in cards),
+            "tokens": [(v, calc.budget_view(v.status)) for v in apps if v.status],
         }
 
     @app.get("/p/{token}/console", response_class=HTMLResponse)

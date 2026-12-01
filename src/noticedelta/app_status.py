@@ -44,9 +44,11 @@ def _local(t: datetime) -> datetime:
     return t.astimezone().replace(tzinfo=None) if t.tzinfo is not None else t
 
 
-def _runs(root: Path, since: datetime, now: datetime, sources: list[str]) -> dict:
+def runs_in(root: Path, since: datetime, now: datetime) -> list[tuple[datetime, dict]]:
+    """기간 안의 수집 실행 파일을 시각 오름차순으로. 시각은 시간대 없는 로컬 시각이고,
+    안 읽히는 파일은 내용 없이({}) 낸다(실행은 있었다)."""
     lo, hi = _local(since), _local(now)
-    times, per = [], {s: Counter() for s in sources}
+    out = []
     for path in sorted((root / "runs").glob("*.json")):
         try:
             at = datetime.strptime(path.stem, "%Y%m%dT%H%M%S")
@@ -54,11 +56,19 @@ def _runs(root: Path, since: datetime, now: datetime, sources: list[str]) -> dic
             continue
         if not lo <= at <= hi:
             continue
-        times.append(at)
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            continue
+            data = {}
+        out.append((at, data if isinstance(data, dict) else {}))
+    return out
+
+
+def _runs(root: Path, since: datetime, now: datetime, sources: list[str]) -> dict:
+    lo, hi = _local(since), _local(now)
+    times, per = [], {s: Counter() for s in sources}
+    for at, data in runs_in(root, since, now):
+        times.append(at)
         for src in sources:
             r = (data.get("sources") or {}).get(src)
             if r is None:
