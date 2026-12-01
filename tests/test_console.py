@@ -669,3 +669,17 @@ def test_badge_is_stable_and_from_the_palette():
     assert console.badge("deadline-watch") != console.badge(
         "busan-watch"
     )  # 데모 두 앱은 색이 다르다
+
+
+@pytest.mark.parametrize("path", ["console", "apps", "apps/my-watch", "sources", "approvals"])
+def test_every_console_page_has_the_navy_frame(web, path):
+    page = web.client.get(f"/p/{web.token}/{path}").text
+    assert 'class="band"' in page and 'class="sheet"' in page
+    assert page.count('<svg class="ic"') >= 5  # 메뉴 아이콘 다섯
+    assert 'aria-current="page"' in page
+
+
+def test_items_carry_a_colored_edge_and_kind(web):
+    add_held_alert(web.factory, "my-watch")
+    page = web.client.get(f"/p/{web.token}/console").text
+    assert 'class="item hold"' in page and 'class="kind hold">붙잡힌 알림' in page

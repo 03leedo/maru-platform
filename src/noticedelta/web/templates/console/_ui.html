@@ -1,0 +1,104 @@
+{# 콘솔 그림 부품. {% import "console/_ui.html" as ui with context %} 로 쓴다.
+   아이콘은 인라인 SVG(외부 자원 없음), 색은 currentColor. #}
+{% set ICON_PATHS = {
+  "alert": '<path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4.5"/><path d="M12 17.2v.1"/>',
+  "apps": '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
+  "source": '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
+  "inbox": '<path d="M3.5 13.5h5l1.8 2.8h3.4l1.8-2.8h5"/><path d="M6 5h12l2.5 8.5v5.5h-17v-5.5z"/>',
+  "home": '<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/>',
+  "sync": '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/>',
+  "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
+  "token": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9"/><path d="M9 10h6"/><path d="M9 14h6"/>',
+  "clock": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  "plus": '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  "key": '<circle cx="8" cy="15" r="4"/><path d="M11 12 19.5 3.5"/><path d="M16 7l2.5 2.5"/>',
+} %}
+
+{% macro icon(name) -%}
+<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{{ ICON_PATHS[name] | safe }}</svg>
+{%- endmacro %}
+
+{# 띠 머리. actions: (글, href, 주 단추인가) 묶음 목록 #}
+{% macro head(title, sub="", actions=()) -%}
+<div class="band-head">
+  <div><h1>{{ title }}</h1>{% if sub %}<p>{{ sub }}</p>{% endif %}</div>
+  {% if actions %}<div class="band-actions">{% for label, href, primary in actions %}<a class="btn{% if not primary %} ghost{% endif %}" href="{{ href }}">{{ label }}</a>{% endfor %}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{# 상태 칸. color: hold(주황) info(파랑) ok(초록) alert(보라) block(빨강). 그림은 call 블록으로 #}
+{% macro tile(color, icon_name, label, value, unit="", sub="") -%}
+<div class="tile {{ color }}">
+  <p class="lab"><span class="chip">{{ icon(icon_name) }}</span>{{ label }}</p>
+  <p class="val">{{ value }}{% if unit %}<small>{{ unit }}</small>{% endif %}</p>
+  {% if caller is defined %}{{ caller() }}{% endif %}
+  {% if sub %}<p class="sub">{{ sub }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{# 수집 격자: 칸마다 ok·fail·none. label은 읽는 사람을 위한 요약 #}
+{% macro strip(cells, label) -%}
+<span class="strip" role="img" aria-label="{{ label }}">{% for c in cells %}<i class="cell {{ c }}"></i>{% endfor %}</span>
+{%- endmacro %}
+
+{# 7칸 막대. 높이는 가장 큰 칸 대비 #}
+{% macro bars(counts, label) -%}
+{% set top = counts | max if counts else 0 %}
+<span class="bars" role="img" aria-label="{{ label }}">{% for n in counts %}<i style="height: {{ ((n / top * 100) | round | int) if top else 0 }}%"></i>{% endfor %}</span>
+{%- endmacro %}
+
+{# 심각도 막대: 확인(주황)과 막힘(빨강), 알림만(파랑) #}
+{% macro severity(sev) -%}
+{% if sev.hold or sev.block or sev.info %}
+<span class="seg" aria-hidden="true">{% if sev.hold %}<b class="hold" style="flex: {{ sev.hold }}"></b>{% endif %}{% if sev.block %}<b class="block" style="flex: {{ sev.block }}"></b>{% endif %}{% if sev.info %}<b class="info" style="flex: {{ sev.info }}"></b>{% endif %}</span>
+{% else %}<span class="seg" aria-hidden="true"><b class="ok" style="flex: 1"></b></span>{% endif %}
+{%- endmacro %}
+
+{# 사용량 막대 한 줄 #}
+{% macro meter(label, used, cap, ratio) -%}
+<div class="meter-row">
+  <p><span>{{ label }}</span><span{% if ratio >= WARN %} class="warn-num"{% endif %}>{{ used | comma }} / {{ cap | comma }}</span></p>
+  <div class="bar{% if ratio >= WARN %} hot{% endif %}" aria-hidden="true"><i style="width: {{ (ratio * 100) | round(1) }}%"></i></div>
+</div>
+{%- endmacro %}
+
+{# 앱 배지: 이름 첫 글자, 색은 앱 id로 정해진다 #}
+{% macro avatar(app_id, title) -%}
+{% set t = title[5:] if title.startswith("(가상) ") else title %}
+<span class="ava" style="background: {{ badge(app_id) }}" aria-hidden="true">{{ t[:1] }}</span>
+{%- endmacro %}
+
+{# 앱 카드. mine: 이 앱에 닿는 주의할 일 수, days: 7칸 나간 알림 #}
+{% macro app_card(v, mine, days) -%}
+{% set drafts = v.versions | selectattr("enabled_at", "none") | list | length %}
+<article class="panel app-card">
+  <header>
+    {{ avatar(v.id, v.latest.title) }}
+    <div class="who"><h3><a href="/p/{{ token }}/apps/{{ v.id }}">{{ v.latest.title }}</a></h3><span class="id">{{ v.id }}</span></div>
+    {% if not v.status %}<span class="pill neutral">초안</span>{% elif mine %}<span class="pill hold">확인 {{ mine }}</span>{% else %}<span class="pill ok">정상</span>{% endif %}
+  </header>
+  <p class="muted">{% if v.current %}판 {{ v.current.version }} 켜 있음{% else %}아직 켜지 않음{% endif %}, 판 {{ v.versions | length }}개{% if drafts %}, 초안 {{ drafts }}{% endif %}</p>
+  {% if v.status %}
+  {% set c = v.status.collect %}
+  <div class="facts">
+    <span><b>{{ v.status.alerts.sent }}개</b>지난 7일 알림</span>
+    {% if c %}<span><b>{{ c.runs }}번</b>지난 7일 수집</span>{% endif %}
+    {% if v.status.alerts.held %}<span><b class="warn-num">{{ v.status.alerts.held }}개</b>붙잡힌 알림</span>{% endif %}
+  </div>
+  {{ bars(days, "지난 7일 알림 " ~ (days | sum) ~ "개") }}
+  {% set b = budget_view(v.status) %}
+  {{ meter("오늘 토큰", b.today, b.daily, b.ratio) }}
+  {% else %}
+  <p class="muted">켜면 수집, 알림, 예산 상태가 여기에 보입니다.</p>
+  {% endif %}
+</article>
+{%- endmacro %}
+
+{# 마지막 점선 카드 #}
+{% macro new_app_card() -%}
+<article class="panel app-card new">
+  <span class="ava plus" aria-hidden="true">{{ icon("plus") }}</span>
+  <h3>새 앱 만들기</h3>
+  <p class="muted">쓰는 AI 에이전트에게 말하면 설정을 만들고, 켜기는 승인함에서 내가 확인합니다.</p>
+</article>
+{%- endmacro %}
