@@ -12,7 +12,7 @@
   {% if grid is none %}
   {{ ui.tile("ok", "sync", "지난 7일 수집", "없음", "", "이 서버에서는 수집 기록을 볼 수 없습니다.") }}
   {% else %}
-  {% call ui.tile("ok" if grid.ok == grid.total and grid.total else "block", "sync", "지난 7일 수집", grid.ok, " / " ~ grid.total ~ "번 정상") %}{% if grid.total %}{{ ui.strip(grid.overall(), "지난 7일 수집 " ~ grid.total ~ "번 중 " ~ grid.ok ~ "번 정상") }}{% endif %}{% endcall %}
+  {% call ui.tile("block" if grid.failed else "ok", "sync", "지난 7일 수집", grid.ok, " / " ~ grid.total ~ "번 정상") %}{% if grid.total %}{{ ui.strip(grid.overall(), "지난 7일 수집 " ~ grid.total ~ "번 중 " ~ grid.ok ~ "번 정상") }}{% endif %}{% endcall %}
   {% endif %}
 </div>
 {% endblock %}

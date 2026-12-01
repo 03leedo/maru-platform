@@ -6,7 +6,7 @@
 {{ ui.head("주의할 일", as_of ~ " 기준, 지난 7일", [("출처 보기", "/p/" ~ token ~ "/sources", false), ("승인함 열기", "/p/" ~ token ~ "/approvals", true)]) }}
 {% set on = apps | selectattr("current") | list | length %}
 {% set ns = namespace(drafts=0) %}{% for v in apps %}{% set ns.drafts = ns.drafts + (v.versions | selectattr("enabled_at", "none") | list | length) %}{% endfor %}
-{% set sent = by_day["all"] | sum %}
+{% set sent = by_day.total | sum %}
 <div class="band-tiles">
   {% call ui.tile("hold" if counts.attention else "ok", "alert", "확인할 일", counts.attention, "건",
                   "확인 " ~ sev.hold ~ ", 막힘 " ~ sev.block ~ (", 알림만 " ~ sev.info if sev.info else "")) %}{{ ui.severity(sev) }}{% endcall %}
@@ -17,9 +17,9 @@
   {% elif grid is none %}
   {{ ui.tile("ok", "sync", "수집", "없음", "", "이 서버에서는 수집 기록을 볼 수 없습니다.") }}
   {% else %}
-  {% call ui.tile("ok" if grid.ok == grid.total and grid.total else "block", "sync", "수집", grid.ok, " / " ~ grid.total ~ "번 정상") %}{% if grid.total %}{{ ui.strip(grid.overall(), "지난 7일 수집 " ~ grid.total ~ "번 중 " ~ grid.ok ~ "번 정상") }}{% else %}<p class="sub">지난 7일 수집 기록이 없습니다.</p>{% endif %}{% endcall %}
+  {% call ui.tile("block" if grid.failed else "ok", "sync", "수집", grid.ok, " / " ~ grid.total ~ "번 정상") %}{% if grid.total %}{{ ui.strip(grid.overall(), "지난 7일 수집 " ~ grid.total ~ "번 중 " ~ grid.ok ~ "번 정상") }}{% else %}<p class="sub">지난 7일 수집 기록이 없습니다.</p>{% endif %}{% endcall %}
   {% endif %}
-  {% call ui.tile("alert", "bell", "나간 알림", sent, "개") %}{{ ui.bars(by_day["all"], "지난 7일 알림 " ~ sent ~ "개") }}{% endcall %}
+  {% call ui.tile("alert", "bell", "나간 알림", sent, "개") %}{{ ui.bars(by_day.total, "지난 7일 알림 " ~ sent ~ "개") }}{% endcall %}
 </div>
 {% endblock %}
 
@@ -87,7 +87,7 @@
 <div class="sec-head"><h2>내 앱</h2>{% if apps %}<a href="/p/{{ token }}/apps">모두 보기</a>{% endif %}</div>
 {% if apps %}
 <div class="app-grid">
-  {% for v in apps %}{{ ui.app_card(v, per_app[v.id], by_day[v.id]) }}{% endfor %}
+  {% for v in apps %}{{ ui.app_card(v, per_app[v.id], by_day.per_app[v.id]) }}{% endfor %}
   {{ ui.new_app_card() }}
 </div>
 {% else %}

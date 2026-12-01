@@ -615,7 +615,10 @@ def test_run_grid_marks_missing_and_unreadable_runs(tmp_path):
     root = write_runs(tmp_path / "snap", sources=("bizinfo",))  # kstartup이 빠진 실행
     (root / "runs" / "20261130T230000.json").write_text("{깨짐", encoding="utf-8")
     g = console.run_grid(root, ["bizinfo", "kstartup"], since=T0 - timedelta(days=7), now=T0)
-    assert g.ok == 0 and set(g.rows["kstartup"]) == {"none"} and g.total == 29
+    assert set(g.rows["kstartup"]) == {"none"} and g.total == 29
+    # 받을 때가 아니어서 빠진 출처는 실패가 아니다. 안 읽히는 실행은 빠짐(회색)이다.
+    assert g.ok == 28 and g.failed == 0
+    assert g.overall().count("none") == 1 and "fail" not in g.overall()
 
 
 def test_run_grid_without_root_is_none():
@@ -632,8 +635,10 @@ def test_alerts_by_day_sums_match_status(web):
     )  # 200시간 전은 기간 밖
     with web.factory() as s:
         days = console.alerts_by_day(s, ["my-watch"], now=T0)
-    assert days["my-watch"] == [1, 0, 1, 0, 0, 2, 1] and days["all"] == days["my-watch"]
-    assert sum(days["all"]) == 5  # 상태 보고(sent_at >= now-7일)의 수와 같다
+    assert (
+        days.per_app["my-watch"] == [1, 0, 1, 0, 0, 2, 1] and days.total == days.per_app["my-watch"]
+    )
+    assert sum(days.total) == 5  # 상태 보고(sent_at >= now-7일)의 수와 같다
 
 
 def test_alerts_by_day_reads_aware_and_naive_times(web):
@@ -642,7 +647,7 @@ def test_alerts_by_day_reads_aware_and_naive_times(web):
     add_sent_alerts(web.factory, "my-watch", hours_ago=[2], aware=True)
     add_sent_alerts(web.factory, "my-watch", hours_ago=[3], aware=False, key="n")
     with web.factory() as s:
-        assert sum(console.alerts_by_day(s, ["my-watch"], now=T0)["all"]) == 2
+        assert sum(console.alerts_by_day(s, ["my-watch"], now=T0).total) == 2
 
 
 def test_severity_counts_and_next_deadline():
@@ -768,3 +773,55 @@ def test_intro_home_shows_the_console_and_marks_examples(web):
     assert 'src="/static/console-shot.png"' in page and 'alt="데모 콘솔 화면"' in page
     assert page.count("(예시)") >= 3  # 지어낸 공고·알림·구독자 정보
     assert web.client.get("/static/console-shot.png").status_code == 200
+
+
+def test_alerts_by_day_keeps_an_app_called_all_apart(web):
+    from noticedelta.web import console
+
+    add_sent_alerts(web.factory, "all", hours_ago=[1])
+    add_sent_alerts(web.factory, "my-watch", hours_ago=[2, 3], key="m")
+    with web.factory() as s:
+        days = console.alerts_by_day(s, ["all", "my-watch"], now=T0)
+    assert sum(days.per_app["all"]) == 1 and sum(days.total) == 3
+
+
+def test_alerts_by_day_bounds_the_query(web):
+    from sqlalchemy import event
+
+    from noticedelta.web import console
+
+    seen = []
+    with web.factory() as s:
+        engine = s.get_bind()
+        hook = lambda *a: seen.append(a[2])  # noqa: E731 (statement)
+        event.listen(engine, "before_cursor_execute", hook)
+        try:
+            console.alerts_by_day(s, ["my-watch"], now=T0)
+        finally:
+            event.remove(engine, "before_cursor_execute", hook)
+    assert any("sent_at >=" in q for q in seen)  # 지금까지 보낸 알림을 다 읽지 않는다
+
+
+def test_next_deadline_mixes_aware_and_naive_times():
+    from datetime import timedelta
+
+    from noticedelta.web import console
+
+    cards = [
+        {"id": "a", "what": "가", "status": "held", "decide_by": (T0 + timedelta(hours=5)).isoformat()},
+        {"id": "b", "what": "나", "status": "held",
+         "decide_by": (T0 + timedelta(hours=3)).replace(tzinfo=None).isoformat()},
+    ]  # fmt: skip
+    assert console.next_deadline(cards, now=T0)["id"] == "b"
+
+
+def test_skipped_sources_do_not_paint_the_collect_tile_red(web):
+    import json
+
+    for path in (web.tmp / "snap" / "runs").glob("*.json"):  # kstartup은 하루 한 번만 받는다
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not path.stem.endswith("T090000"):
+            data["sources"].pop("kstartup")
+        path.write_text(json.dumps(data), encoding="utf-8")
+    page = web.client.get(f"/p/{web.token}/console").text
+    assert "28 / 28번 정상" in text(page) and "cell fail" not in page

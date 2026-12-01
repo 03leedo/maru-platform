@@ -9,11 +9,11 @@
 {% for v in apps %}{% set ns.drafts = ns.drafts + (v.versions | selectattr("enabled_at", "none") | list | length) %}{% endfor %}
 {% for v, b in tokens %}{% set ns.used = ns.used + b.today %}{% set ns.cap = ns.cap + b.daily %}{% endfor %}
 {% set ratio = ([ns.used / ns.cap, 1] | min) if ns.cap else 0 %}
-{% set sent = by_day["all"] | sum %}
+{% set sent = by_day.total | sum %}
 <div class="band-tiles">
   {{ ui.tile("info", "apps", "켜 둔 앱", on, "개", "만든 앱 " ~ (apps | length) ~ "개") }}
   {{ ui.tile("hold" if waiting else "ok", "plus", "초안", ns.drafts, "개", "켜기 요청 " ~ waiting ~ "개가 승인을 기다립니다" if waiting else "기다리는 켜기 요청이 없습니다") }}
-  {% call ui.tile("alert", "bell", "지난 7일 알림", sent, "개") %}{{ ui.bars(by_day["all"], "지난 7일 알림 " ~ sent ~ "개") }}{% endcall %}
+  {% call ui.tile("alert", "bell", "지난 7일 알림", sent, "개") %}{{ ui.bars(by_day.total, "지난 7일 알림 " ~ sent ~ "개") }}{% endcall %}
   {% if tokens %}
   {% call ui.tile("hold" if ratio >= WARN else "info", "token", "오늘 토큰", ns.used | comma, " / " ~ (ns.cap | comma)) %}<div class="bar{% if ratio >= WARN %} hot{% endif %}" aria-hidden="true"><i style="width: {{ (ratio * 100) | round(1) }}%"></i></div>{% endcall %}
   {% else %}
@@ -25,7 +25,7 @@
 {% block content %}
 {% if apps %}
 <div class="app-grid">
-  {% for v in apps %}{{ ui.app_card(v, per_app[v.id], by_day[v.id]) }}{% endfor %}
+  {% for v in apps %}{{ ui.app_card(v, per_app[v.id], by_day.per_app[v.id]) }}{% endfor %}
   {{ ui.new_app_card() }}
 </div>
 {% else %}
