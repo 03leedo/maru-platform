@@ -199,3 +199,75 @@ def test_enabling_a_new_version_starts_a_rebase_and_validates_the_mode(env):
         factory, gate, sid, "preview_app", app_id="my-deadlines", version=2, on_switch="summary"
     )
     assert "error" in out  # 미리 돌려 보기는 on_switch를 받지 않는다(TypeError 대신 이유)
+
+
+# --- 에이전트가 만드는 고리를 끝까지 본다 (docs/superpowers/specs/2026-12-01-mcp-rag-design.md) ---
+
+
+def test_app_reading_tools_show_only_mine(env):
+    factory, gate, _ = env
+    mine, other = session(factory, gate, "p1"), session(factory, gate, "p2")
+    call(factory, gate, mine, "save_app", definition=definition())
+    [app] = call(factory, gate, mine, "list_apps")["apps"]
+    assert app["app_id"] == "my-deadlines" and app["role"] == "owner"
+    assert app["enabled_version"] is None and app["latest_version"] == 1 and app["drafts"] == 1
+    assert call(factory, gate, other, "list_apps")["apps"] == []
+    assert "없는 앱" in call(factory, gate, other, "get_app", app_id="my-deadlines")["error"]
+
+
+def test_get_app_defaults_to_enabled_then_latest(env):
+    factory, gate, _ = env
+    sid = session(factory, gate, "p1")
+    assert "error" in call(factory, gate, sid, "get_app", app_id="my-deadlines")
+    call(factory, gate, sid, "save_app", definition=definition())
+    call(factory, gate, sid, "save_app", definition=definition(version=2))
+    got = call(factory, gate, sid, "get_app", app_id="my-deadlines")
+    assert got["version"] == 2 and got["definition"]["version"] == 2  # 켠 판이 없으면 가장 새 판
+    assert [v["version"] for v in got["versions"]] == [1, 2]
+    with factory() as s:
+        app_registry.enable(s, "my-deadlines", 1, at=T0)
+        s.commit()
+    assert call(factory, gate, sid, "get_app", app_id="my-deadlines")["version"] == 1
+    assert call(factory, gate, sid, "get_app", app_id="my-deadlines", version=2)["version"] == 2
+
+
+def test_get_action_follows_an_enable_request(env):
+    factory, gate, _ = env
+    sid = session(factory, gate, "p1")
+    call(factory, gate, sid, "save_app", definition=definition())
+    asked = call(factory, gate, sid, "enable_app", app_id="my-deadlines", version=1)["action"]
+    seen = call(factory, gate, sid, "get_action", action_id=asked["id"])
+    assert seen["status"] == "held" and seen["tool"] == "enable_app" and seen["decide_by"]
+    with factory() as s:
+        gate.approve(s, asked["id"], by="person:p1", now=T0)
+        s.commit()
+    assert call(factory, gate, sid, "get_action", action_id=asked["id"])["status"] == "approved"
+
+
+def test_get_action_only_for_my_sessions(env):
+    factory, gate, _ = env
+    mine, other = session(factory, gate, "p1"), session(factory, gate, "p2")
+    call(factory, gate, mine, "save_app", definition=definition())
+    asked = call(factory, gate, mine, "enable_app", app_id="my-deadlines", version=1)["action"]
+    assert "없는 요청" in call(factory, gate, other, "get_action", action_id=asked["id"])["error"]
+    assert "없는 요청" in call(factory, gate, mine, "get_action", action_id="nope")["error"]
+
+
+def test_preview_with_no_recorded_changes_says_so(tmp_path):
+    engine = make_engine(f"sqlite:///{tmp_path / 'p.db'}")
+    models.Base.metadata.create_all(engine)
+    factory = sessionmaker(engine)
+    gate = build_gateway(factory, preview=lambda draft, on: {"draft": draft.id, "events": 0})
+    sid = session(factory, gate, "p1")
+    call(factory, gate, sid, "save_app", definition=definition())
+    out = call(factory, gate, sid, "preview_app", app_id="my-deadlines", version=1)
+    assert "기록된 정정이 없어" in out["note"]
+
+
+def test_status_of_a_draft_only_app(env):
+    factory, gate, _ = env
+    sid = session(factory, gate, "p1")
+    call(factory, gate, sid, "save_app", definition=definition())
+    out = call(factory, gate, sid, "app_status", app_id="my-deadlines")
+    assert "error" not in out and out["enabled"] is None and out["latest_version"] == 1
+    assert "아직 켜지 않았습니다" in out["summary"][0]
