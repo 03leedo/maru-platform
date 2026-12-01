@@ -761,3 +761,10 @@ def test_user_titles_are_escaped_in_new_cards(web):
     for path in ("apps", "console", "apps/xss-app", "sources"):
         page = web.client.get(f"/p/{web.token}/{path}").text
         assert "<script>x</script>" not in page
+
+
+def test_intro_home_shows_the_console_and_marks_examples(web):
+    page = web.client.get("/").text
+    assert 'src="/static/console-shot.png"' in page and 'alt="데모 콘솔 화면"' in page
+    assert page.count("(예시)") >= 3  # 지어낸 공고·알림·구독자 정보
+    assert web.client.get("/static/console-shot.png").status_code == 200
