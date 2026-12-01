@@ -271,3 +271,36 @@ def test_status_of_a_draft_only_app(env):
     out = call(factory, gate, sid, "app_status", app_id="my-deadlines")
     assert "error" not in out and out["enabled"] is None and out["latest_version"] == 1
     assert "아직 켜지 않았습니다" in out["summary"][0]
+
+
+def test_list_apps_hides_apps_i_was_removed_from(env):
+    factory, gate, _ = env
+    owner, helper = session(factory, gate, "p1"), session(factory, gate, "p2")
+    call(factory, gate, owner, "save_app", definition=definition())
+    with factory() as s:
+        app_registry.add_member(s, "my-deadlines", "p2", app_registry.MANAGER, at=T0)
+        s.commit()
+    assert [a["app_id"] for a in call(factory, gate, helper, "list_apps")["apps"]] == [
+        "my-deadlines"
+    ]
+    with factory() as s:
+        row = s.get(models.AppMemberRow, ("my-deadlines", "p2", app_registry.MANAGER))
+        row.removed_at = T0
+        s.commit()
+    assert call(factory, gate, helper, "list_apps")["apps"] == []  # 빠진 사람에게는 보이지 않는다
+
+
+def test_get_action_without_a_person_says_how(env):
+    factory, gate, _ = env
+    anon = session(factory, gate, None)
+    out = call(factory, gate, anon, "get_action", action_id="anything")
+    assert "내 링크" in out["error"]
+
+
+def test_get_action_explains_every_status():
+    from noticedelta.app_tools import ACTION_MEANING
+
+    for status in ("held", "approved", "committing", "committed", "discarded", "expired",
+                   "blocked", "failed", "undone"):  # fmt: skip
+        assert ACTION_MEANING.get(status), status
+    assert "기한" in ACTION_MEANING["expired"] and "기한" not in ACTION_MEANING["discarded"]

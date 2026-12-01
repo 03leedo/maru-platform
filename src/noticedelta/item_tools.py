@@ -31,7 +31,8 @@ from noticedelta.db.models import (
     SegmentRow,
 )
 from noticedelta.history import replay
-from noticedelta.tooling import Tool
+from noticedelta.llm.harness import NEUTRALIZED
+from noticedelta.tooling import Tool, guard
 
 MAX_ITEMS = 50
 MAX_PAIRS = 30
@@ -175,7 +176,9 @@ def item_tools(
                 q = q.where(Notice.source_id == source.strip())
             if open_only:
                 q = q.where(sa.exists().where(posting.item_id == Item.id, posting.status == "open"))
-            q = q.order_by(ItemVersion.source_time.desc(), SegmentRow.ord).limit(limit * 5)
+            # 후보는 최근 판 순으로 limit*5개까지 읽고 그 안에서 낱말 수로 줄 세운다(속도와 맞바꾼 타협)
+            q = q.order_by(ItemVersion.source_time.desc().nulls_last(), SegmentRow.ord)
+            q = q.limit(limit * 5)
             rows = s.execute(q).all()
             scored = sorted(
                 rows, key=lambda r: -sum(r[0].text.lower().count(t.lower()) for t in terms)
@@ -189,7 +192,8 @@ def item_tools(
                     "kind": seg.kind,
                     "where": _where(seg.locator),
                     "locator": seg.locator or {},
-                    "text": _around(seg.text, terms),
+                    # 자르기 전에 가린다: 자른 뒤면 지시문의 앞머리가 잘려 탐지를 피할 수 있다
+                    "text": _around(guard(seg.text)[0], [*terms, NEUTRALIZED]),
                     "url": url,
                 }
                 for seg, item, pv, url in scored[:limit]

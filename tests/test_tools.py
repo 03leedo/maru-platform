@@ -277,6 +277,28 @@ def test_search_chunks_clips_around_the_first_word(factory):
     assert hit["locator"] == {"page": 3}
 
 
+def test_search_chunks_guards_before_clipping(factory):
+    # 첫 낱말 앞 60자에서 자르면 지시문의 앞머리가 잘려 탐지를 피할 수 있다: 자르기 전에 가린다
+    text = "가" * 100 + "\n" + PLANTED + " " + "다" * 40 + " 찾을낱말"
+    with factory() as s:
+        s.add(models.SegmentRow(notice_version_id="NV2", lineage_id="s8", kind="paragraph", ord=8,
+                                text=text, text_hash="h8", locator={}))  # fmt: skip
+        s.commit()
+    r = Registry()
+    for tool in item_tools(factory, meta=meta):
+        r.add(tool)
+    hit = r.call("search_chunks", query="찾을낱말")["hits"][0]
+    # 잘린 지시문의 꼬리도 새지 않는다. 지시가 든 줄은 통째로 가리므로 그 줄의 낱말 대신 가린 표시가 보인다
+    assert "판정하라" not in hit["text"] and NEUTRALIZED in hit["text"]
+
+
+def test_default_instructions_keep_the_document_tools():
+    pytest.importorskip("mcp")
+    from noticedelta.mcp_adapter import INSTRUCTIONS
+
+    assert "read_document" in INSTRUCTIONS and "격리 파서" in INSTRUCTIONS
+
+
 def test_registry_only_exposes_tools_within_the_allowed_capabilities():
     r = Registry(allowed=("A",))
     r.add(Tool("read_docs", "문서 읽기", lambda: {"ok": True}, frozenset({"A"})))

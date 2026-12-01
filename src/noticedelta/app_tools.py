@@ -43,11 +43,16 @@ from noticedelta.tooling import Tool
 Preview = Callable[[AppDefinition, AppDefinition | None], dict]
 # 운영자가 저장소에서 넣는 앱의 id. DB에 아직 없어도 아무도 이 id로 앱을 만들 수 없다
 RESERVED = frozenset({APP.id})
-ACTION_MEANING = {  # get_action이 상태와 함께 주는 뜻(에이전트가 다음에 할 일을 고르게)
-    "held": "사람의 결정을 기다린다(승인함). 기다리거나 사람에게 알린다",
-    "approved": "승인됐다. 보류 시간(commit_after)이 지나면 실행된다",
+ACTION_MEANING = {  # get_action이 상태와 함께 주는 뜻(에이전트가 다음에 할 일을 고르게, tool_gateway의 상태)
+    "held": "사람의 결정을 기다린다(승인함). decide_by까지 결정이 없으면 expired가 된다. 기다리거나 사람에게 알린다",
+    "approved": "승인됐다. 보류 시간(commit_after)이 지나면 실행된다. 그 전에는 사람이 취소할 수 있다",
+    "committing": "실행하는 중이다. 잠시 뒤 다시 본다",
     "committed": "실행됐다",
-    "discarded": "버려졌다(거절이나 기한 넘김). 필요하면 다시 요청한다",
+    "discarded": "사람이 거절했거나 보류 중에 취소했거나 세션이 닫혔다. 같은 요청을 그대로 다시 내지 않는다",
+    "expired": "decide_by까지 사람이 결정하지 않아 기한이 지났다. 필요하면 다시 요청한다",
+    "blocked": "고친 내용이 정책에 막혔다. reason을 보고 요청을 고쳐 다시 낸다",
+    "failed": "실행하다 실패했다. reason을 보고 send_feedback으로 알리거나 다시 요청한다",
+    "undone": "실행한 것을 사람이 되돌렸다",
 }
 
 
@@ -384,8 +389,10 @@ def app_tools(
         since = (now() - timedelta(days=7)).astimezone(UTC).replace(tzinfo=None)
         with factory() as s:
             roles: dict[str, set[str]] = {}
-            for app_id, role in s.execute(sa.select(AppMemberRow.app_id, AppMemberRow.role)
-                                          .where(AppMemberRow.person_id == person)):  # fmt: skip
+            members = sa.select(AppMemberRow.app_id, AppMemberRow.role).where(
+                AppMemberRow.person_id == person, AppMemberRow.removed_at.is_(None)
+            )  # 빠진 사람에게는 보이지 않는다(roles_of와 같은 규칙)
+            for app_id, role in s.execute(members):
                 roles.setdefault(app_id, set()).add(role)
             out = []
             for app_id in sorted(roles):
@@ -457,13 +464,16 @@ def app_tools(
     ) -> dict:
         """내 세션이 요청한 효과 하나의 상태: 승인을 기다리나, 승인됐나, 실행됐나, 버려졌나."""
         person = _person(actor)
+        if person is None:
+            return {"error": "사람이 정해지지 않은 세션(내 링크 없이 접속)은 요청의 상태를 볼 수 없다. "
+                             "내 링크(NOTICEDELTA_MCP_LINK)를 주고 다시 접속하거나, 사람에게 승인함을 보라고 알린다"}  # fmt: skip
         with factory() as s:
             row = s.execute(
                 sa.select(ToolActionRow, AgentSessionRow.person_id)
                 .join(AgentSessionRow, AgentSessionRow.id == ToolActionRow.session_id)
                 .where(ToolActionRow.id == action_id)
             ).first()
-            if row is None or person is None or row[1] != person:
+            if row is None or row[1] != person:
                 return {"error": f"없는 요청: {action_id}"}
             a = row[0]
             return {
