@@ -1,29 +1,37 @@
 {% extends "console/base.html" %}
+{% import "console/_ui.html" as ui with context %}
 {% block page_title %}내 앱{% endblock %}
+
+{% block band %}
+{{ ui.head("내 앱", "내가 만든 앱마다 켠 판과 지난 7일의 상태입니다.") }}
+{% set on = apps | selectattr("current") | list | length %}
+{% set ns = namespace(drafts=0, used=0, cap=0) %}
+{% for v in apps %}{% set ns.drafts = ns.drafts + (v.versions | selectattr("enabled_at", "none") | list | length) %}{% endfor %}
+{% for v, b in tokens %}{% set ns.used = ns.used + b.today %}{% set ns.cap = ns.cap + b.daily %}{% endfor %}
+{% set ratio = ([ns.used / ns.cap, 1] | min) if ns.cap else 0 %}
+{% set sent = by_day.total | sum %}
+<div class="band-tiles">
+  {{ ui.tile("info", "apps", "켜 둔 앱", on, "개", "만든 앱 " ~ (apps | length) ~ "개") }}
+  {{ ui.tile("hold" if waiting else "ok", "plus", "초안", ns.drafts, "개", "켜기 요청 " ~ waiting ~ "개가 승인을 기다립니다" if waiting else "기다리는 켜기 요청이 없습니다") }}
+  {% call ui.tile("alert", "bell", "지난 7일 알림", sent, "개") %}{{ ui.bars(by_day.total, "지난 7일 알림 " ~ sent ~ "개") }}{% endcall %}
+  {% if tokens %}
+  {% call ui.tile("hold" if ratio >= WARN else "info", "token", "오늘 토큰", ns.used | comma, " / " ~ (ns.cap | comma)) %}<div class="bar{% if ratio >= WARN %} hot{% endif %}" aria-hidden="true"><i style="width: {{ (ratio * 100) | round(1) }}%"></i></div>{% endcall %}
+  {% else %}
+  {{ ui.tile("info", "token", "오늘 토큰", 0, "", "켠 앱이 없어 쓴 토큰이 없습니다.") }}
+  {% endif %}
+</div>
+{% endblock %}
+
 {% block content %}
-<header class="page-head">
-  <h1>내 앱</h1>
-  <p>내가 만든 앱마다 켠 판과 지난 7일의 상태 보고입니다.</p>
-</header>
-{% if not apps %}
+{% if apps %}
+<div class="app-grid">
+  {% for v in apps %}{{ ui.app_card(v, per_app[v.id], by_day.per_app[v.id]) }}{% endfor %}
+  {{ ui.new_app_card() }}
+</div>
+{% else %}
+<div class="empty">
 <p>아직 만든 앱이 없습니다. 쓰는 AI 에이전트에게 앱을 만들어 달라고 하면 여기에 보입니다.</p>
 <p class="muted">에이전트는 MCP로 이 링크에 연결하고, 앱 켜기는 승인함에서 내가 확인합니다.</p>
+</div>
 {% endif %}
-<ul class="app-list">
-{% for v in apps %}
-  <li>
-    <div class="app-head">
-      <h2><a href="/p/{{ token }}/apps/{{ v.id }}">{{ v.latest.title }}</a></h2>
-      <span class="id">{{ v.id }}</span>
-    </div>
-    <p class="muted">{% if v.current %}판 {{ v.current.version }} 켜 있음{% else %}아직 켜지 않음{% endif %}, 판 {{ v.versions | length }}개</p>
-    {% if v.lines %}
-    <ul class="report">{% for line in v.lines %}<li>{{ line }}</li>{% endfor %}</ul>
-    {% else %}
-    <p class="muted">켜면 수집·알림·예산 상태가 여기에 보입니다.</p>
-    {% endif %}
-    <p><a href="/p/{{ token }}/apps/{{ v.id }}">정의와 판 보기</a></p>
-  </li>
-{% endfor %}
-</ul>
 {% endblock %}

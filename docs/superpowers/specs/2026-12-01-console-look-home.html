@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>소개 홈 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@55118d981336d8fce005eb62888c12c0568ef7b0/fonts/static/woff2/SUIT.css">
+<style>
+:root {
+  --ink: #141A24; --soft: #5D6778; --mute: #8A93A3; --line: #DDE3EC;
+  --canvas: #EEF2F7; --navy: #17223A; --navy-2: #22305080;
+  --blue: #2B59C3; --blue-t: #E7EEFC;
+  --ok: #1E8A55; --ok-t: #E3F4EA;
+  --hold: #C27A0E; --hold-t: #FDF1DC;
+  --fix: #C2352B; --fix-t: #FBE6E4;
+  --violet: #6A4BC4; --violet-t: #EEE9FB;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "SUIT", system-ui, sans-serif; color: var(--ink); background: var(--canvas); }
+.wrap { width: 1180px; margin: 0 auto; }
+a { color: inherit; }
+
+nav.top { position: sticky; top: 0; z-index: 2; background: rgba(255,255,255,.9); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+nav.top .wrap { display: flex; align-items: center; height: 64px; gap: 28px; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 19px; margin-right: auto; }
+.glyph { width: 24px; height: 24px; border-radius: 7px; background: var(--ink); position: relative; }
+.glyph::after { content: ""; position: absolute; left: 5px; right: 5px; bottom: 5px; height: 4px; border-radius: 1px; background: #F2A93B; }
+nav.top a { font-size: 15px; font-weight: 600; color: var(--soft); text-decoration: none; }
+.btn { display: inline-block; font: inherit; font-size: 15px; font-weight: 700; padding: 11px 20px; border-radius: 10px; border: 0; background: var(--blue); color: #fff !important; text-decoration: none; }
+.btn.ghost { background: #fff; color: var(--ink) !important; box-shadow: inset 0 0 0 1px var(--line); }
+.btn.sm { padding: 8px 14px; font-size: 14px; }
+
+/* hero */
+.hero { background-color: #F6F8FB;
+  background-image: linear-gradient(rgba(43,89,195,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(43,89,195,.06) 1px, transparent 1px);
+  background-size: 32px 32px; border-bottom: 1px solid var(--line); overflow: hidden; }
+.hero .wrap { padding-top: 72px; }
+.hero-text { display: grid; grid-template-columns: 7fr 5fr; gap: 56px; align-items: end; margin-bottom: 48px; }
+h1 { margin: 0; font-size: 58px; line-height: 1.16; letter-spacing: -0.025em; font-weight: 800; }
+h1 span { color: #7B8699; }
+.lead { font-size: 18px; line-height: 1.7; color: #3B4352; margin: 0 0 24px; }
+.cta { display: flex; gap: 10px; }
+.shot { background: var(--navy); border-radius: 18px 18px 0 0; padding: 10px 10px 0; height: 560px; overflow: hidden; box-shadow: 0 -2px 40px rgba(23,34,58,.12); }
+.shot-in { width: 1160px; height: 550px; overflow: hidden; border-radius: 10px 10px 0 0; }
+.shot iframe { border: 0; width: 1440px; height: 1000px; transform: scale(.8056); transform-origin: top left; }
+
+/* sections */
+section.s { padding: 88px 0 8px; }
+.sh { display: grid; grid-template-columns: 7fr 5fr; gap: 56px; align-items: end; margin-bottom: 28px; }
+.sh h2 { margin: 0; font-size: 36px; line-height: 1.25; letter-spacing: -0.02em; }
+.sh h2 span { color: #7B8699; }
+.sh p { margin: 0; font-size: 16px; line-height: 1.7; color: var(--soft); }
+
+.card { background: #fff; border: 1px solid var(--line); border-radius: 16px; }
+
+/* bento of stages */
+.bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.st { padding: 22px 22px 20px; display: flex; flex-direction: column; min-height: 300px; }
+.st .step { font-size: 13px; font-weight: 800; color: var(--blue); }
+.st h3 { margin: 4px 0 4px; font-size: 21px; }
+.st .say { font-size: 15px; color: var(--soft); margin: 0 0 18px; line-height: 1.55; }
+.st .ui { margin-top: auto; background: #F7F9FC; border: 1px solid #E6EBF2; border-radius: 12px; padding: 14px; font-size: 13px; }
+.st .num { display: flex; align-items: baseline; gap: 8px; margin-top: 12px; }
+.st .num b { font-size: 26px; letter-spacing: -0.02em; }
+.st .num span { font-size: 13px; color: var(--soft); }
+.st.wide { grid-column: span 2; }
+
+.srcs { display: grid; gap: 7px; }
+.srcs div { display: flex; justify-content: space-between; align-items: center; background: #fff; border: 1px solid #E6EBF2; border-radius: 8px; padding: 7px 10px; font-weight: 600; }
+.tag { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+.tag.api { background: var(--blue-t); color: var(--blue); }
+.tag.html { background: var(--violet-t); color: var(--violet); }
+.tag.file { background: var(--hold-t); color: var(--hold); }
+
+.strip { display: grid; grid-template-columns: repeat(28, 1fr); gap: 2px; }
+.strip b { height: 22px; border-radius: 2px; background: var(--ok); }
+.strip b.x { background: var(--fix); }
+.strip-l { display: flex; justify-content: space-between; color: var(--soft); font-size: 12px; margin-top: 6px; }
+
+.para { line-height: 1.7; }
+.para .row { display: grid; grid-template-columns: 70px 1fr; gap: 8px; padding: 5px 0; border-bottom: 1px dashed #E1E6EE; }
+.para .row:last-child { border: 0; }
+.para .k { color: var(--soft); }
+.para s { color: var(--mute); }
+.para strong { color: var(--blue); }
+
+.cmp { display: grid; gap: 8px; }
+.cmp .r { display: grid; grid-template-columns: 96px 1fr 44px; gap: 10px; align-items: center; }
+.cmp .bar { height: 12px; border-radius: 6px; background: #E3E8F0; overflow: hidden; }
+.cmp .bar i { display: block; height: 100%; border-radius: 6px; }
+
+.alert { background: #fff; border: 1px solid #E6EBF2; border-radius: 10px; padding: 12px; }
+.alert .h { display: flex; justify-content: space-between; font-size: 12px; color: var(--soft); margin-bottom: 6px; }
+.alert p { margin: 0 0 6px; font-weight: 700; font-size: 14px; line-height: 1.45; }
+.alert .ev { font-size: 12px; color: var(--soft); border-left: 3px solid var(--blue); padding-left: 8px; }
+
+.vault { display: grid; gap: 7px; }
+.vault div { display: flex; justify-content: space-between; align-items: center; background: #fff; border: 1px solid #E6EBF2; border-radius: 8px; padding: 7px 10px; }
+.vault code { font-family: ui-monospace, monospace; letter-spacing: .08em; color: var(--soft); }
+.lock { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--ok-t); color: var(--ok); }
+
+/* preview run (F15) */
+.trial { display: grid; grid-template-columns: 5fr 7fr; overflow: hidden; }
+.trial .l { padding: 32px; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+.trial .l h3 { margin: 0 0 10px; font-size: 24px; letter-spacing: -0.01em; line-height: 1.35; }
+.trial .l p { margin: 0 0 14px; color: var(--soft); line-height: 1.7; font-size: 15px; }
+.verdict { margin-top: auto; display: flex; gap: 10px; align-items: center; background: var(--fix-t); color: var(--fix); border-radius: 10px; padding: 12px 14px; font-weight: 700; font-size: 15px; }
+.verdict i { width: 10px; height: 10px; border-radius: 50%; background: var(--fix); }
+.trial .r { padding: 26px 28px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid #EEF1F5; }
+th { color: var(--soft); font-weight: 600; font-size: 13px; }
+td s { color: var(--mute); }
+td strong { color: var(--blue); }
+.out { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+.out div { border-radius: 12px; padding: 14px 16px; }
+.out b { display: block; font-size: 30px; letter-spacing: -0.02em; }
+.out span { font-size: 13px; }
+
+/* apps */
+.apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.app { padding: 20px; display: flex; flex-direction: column; gap: 8px; min-height: 210px; }
+.app .h { display: flex; justify-content: space-between; align-items: center; }
+.app h3 { margin: 0; font-size: 18px; }
+.app p { margin: 0; font-size: 14px; color: var(--soft); line-height: 1.6; }
+.app .reads { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+.app.new { border-style: dashed; background: transparent; }
+.pill { font-size: 12px; font-weight: 800; padding: 2px 10px; border-radius: 999px; }
+.pill.ok { background: var(--ok-t); color: var(--ok); }
+.pill.n { background: #EEF1F5; color: var(--soft); }
+
+/* dark parts band */
+.dark { background: var(--navy); color: #fff; margin-top: 96px; padding: 80px 0; }
+.dark .sh h2 span { color: #8C9BBA; }
+.dark .sh p { color: #AEB9D0; }
+.parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.part { background: #1F2C48; border: 1px solid #2C3B5E; border-radius: 16px; padding: 24px; }
+.part h3 { margin: 0 0 6px; font-size: 19px; }
+.part p { margin: 0; color: #AEB9D0; font-size: 15px; line-height: 1.6; }
+.part .big { font-size: 40px; font-weight: 800; letter-spacing: -0.02em; margin: 22px 0 2px; color: #fff; }
+.part .cap { font-size: 13px; color: #8C9BBA; }
+
+.open { padding: 88px 0 96px; }
+.open .card { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; padding: 32px 36px; }
+.open h2 { margin: 0 0 6px; font-size: 28px; }
+.open p { margin: 0; color: var(--soft); }
+footer { border-top: 1px solid var(--line); padding: 22px 0 40px; font-size: 13px; color: var(--soft); }
+
+.hero { background-color: #E9EEFD !important;
+  background-image:
+    radial-gradient(640px 360px at 78% 62%, rgba(76,125,240,.30), transparent 70%),
+    radial-gradient(520px 320px at 18% 80%, rgba(166,139,255,.26), transparent 70%),
+    linear-gradient(rgba(43,89,195,.075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(43,89,195,.075) 1px, transparent 1px) !important;
+  background-size: auto, auto, 32px 32px, 32px 32px !important; }
+h1 span { color: #2B59C3; }
+.shot { background: #141D35; box-shadow: 0 -10px 60px rgba(43,89,195,.28); }
+.sh h2 span { color: #2B59C3; }
+.ic { width: 20px; height: 20px; }
+.sthead { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.schip { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: var(--c-t); color: var(--c); }
+.st .step { color: var(--c); }
+.st { border-top: 3px solid var(--c); }
+.app .h { justify-content: flex-start; gap: 10px; }
+.app .h .pill { margin-left: auto; white-space: nowrap; }
+.app h3 { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ava { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 16px; flex: none; }
+.ava.plus { background: #fff; color: var(--blue); box-shadow: inset 0 0 0 1.5px #C9D4EE; font-size: 22px; font-weight: 600; }
+.dark { background-color: #141D35;
+  background-image: radial-gradient(700px 320px at 85% 0%, rgba(76,125,240,.30), transparent 70%),
+    linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+  background-size: auto, 32px 32px, 32px 32px; }
+.dark .sh h2 span { color: #8FB0FF; }
+.part .big { color: #8FB0FF; }
+.part:nth-child(2) .big { color: #5FE0B0; }
+.part:nth-child(3) .big { color: #FFC266; }
+.open .card { background: #2B59C3; border-color: #2B59C3; color: #fff;
+  background-image: radial-gradient(500px 200px at 90% 0%, rgba(255,255,255,.18), transparent 70%); }
+.open p { color: #D5E0FA; }
+.open .btn { background: #fff; color: #2B59C3 !important; }
+</style>
+</head>
+<body>
+<nav class="top"><div class="wrap">
+  <div class="brand"><span class="glyph"></span>마루</div>
+  <a href="#">하는 일</a><a href="#">앱</a><a href="#">공통 부품</a>
+  <a class="btn sm" href="#">콘솔 열기</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div class="hero-text">
+    <h1>앱은 설정 한 장,<br><span>나머지는 마루가 합니다.</span></h1>
+    <div>
+      <p class="lead">마루는 공공 출처를 모아 두고 수집, 원문 맞추기, 판정, 알림, 개인정보 보호를 맡습니다. 앱은 무엇을 읽고 누구에게 알릴지만 적습니다.</p>
+      <div class="cta"><a class="btn" href="#">데모 콘솔 열기</a><a class="btn ghost" href="#">앱 둘러보기</a></div>
+    </div>
+  </div>
+  <div class="shot"><div class="shot-in"><iframe src="2026-12-01-console-look-console.html?only=t6" title="콘솔 화면" scrolling="no"></iframe></div></div>
+</div></header>
+
+<section class="s"><div class="wrap">
+  <div class="sh"><h2>공고 하나가 바뀌면<br><span>마루는 이렇게 움직입니다.</span></h2>
+    <p>수집과 원문 맞추기는 출처마다 한 번, 엔진과 알림은 앱마다 따로 돕니다. 숫자는 지금까지 잰 결과입니다.</p></div>
+  <div class="bento">
+    <div class="card st" style="--c:#2B59C3;--c-t:#E7EEFC"><div class="sthead"><span class="schip"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg></span><span class="step">1. 출처</span></div><h3>공공 출처를 모읍니다</h3><p class="say">API, 게시판, 직접 올린 파일을 한 줄로 등록합니다.</p>
+      <div class="ui srcs"><div>기업마당 <span class="tag api">API</span></div><div>K-Startup 사업공고 <span class="tag api">API</span></div><div>창업지원단 게시판 <span class="tag html">게시판</span></div><div>부산 공고 목록 <span class="tag file">올린 파일</span></div></div></div>
+    <div class="card st" style="--c:#1E8A55;--c-t:#E3F4EA"><div class="sthead"><span class="schip"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg></span><span class="step">2. 수집</span></div><h3>6시간마다 읽습니다</h3><p class="say">원문과 첨부까지 받아 두고, 멈추면 바로 보입니다.</p>
+      <div class="ui"><div class="strip"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b class="x"></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+        <div class="strip-l"><span>7일 전</span><span>지금</span></div>
+        <div class="num"><b>94%</b><span>첨부를 읽음(119개 중 112개)</span></div></div></div>
+    <div class="card st" style="--c:#6A4BC4;--c-t:#EEE9FB"><div class="sthead"><span class="schip"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M17 4v16"/><path d="M7 8h10"/><path d="M7 16h10"/></svg></span><span class="step">3. 원문 맞추기</span></div><h3>정정 전후를 잇습니다</h3><p class="say">문단과 표 행 단위로 무엇이 바뀌었는지 찾습니다.</p>
+      <div class="ui para"><div class="strip-l" style="margin:0 0 4px">정정 공고(예시)</div><div class="row"><span class="k">접수 마감</span><span><s>12월 5일</s> → <strong>12월 12일</strong></span></div><div class="row"><span class="k">지원 금액</span><span>최대 1억 원(그대로)</span></div><div class="row"><span class="k">제출 서류</span><span><strong>사업자등록증 추가</strong></span></div>
+        <div class="num"><b>0 / 375</b><span>바뀐 글 놓침(합성 정정 340건)</span></div></div></div>
+    <div class="card st" style="--c:#C27A0E;--c-t:#FDF1DC"><div class="sthead"><span class="schip"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2.5v2.5M15 2.5v2.5M9 19v2.5M15 19v2.5M2.5 9h2.5M2.5 15h2.5M19 9h2.5M19 15h2.5"/></svg></span><span class="step">4. 엔진</span></div><h3>앱이 엔진을 고릅니다</h3><p class="say">지금은 바뀐 곳만 다시 읽는 변경 영향 엔진입니다.</p>
+      <div class="ui cmp"><div class="r">전체 재추출<span class="bar"><i style="width:100%;background:#9AA5B8"></i></span>100</div><div class="r">변경 영향<span class="bar"><i style="width:28%;background:var(--blue)"></i></span>28</div>
+        <div class="num"><b>72%</b><span>토큰 덜 씀(재현율 0.91 대 0.97)</span></div></div></div>
+    <div class="card st" style="--c:#D2457A;--c-t:#FCE8F0"><div class="sthead"><span class="schip"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></span><span class="step">5. 알림</span></div><h3>바뀐 사람에게만 알립니다</h3><p class="say">근거가 된 원문 조각을 함께 붙입니다.</p>
+      <div class="ui"><div class="alert"><div class="h"><span>NoticeDelta 알림(예시)</span><span>3시간 전</span></div><p>신청하신 공고의 접수 마감이 12월 12일로 늦춰졌습니다.</p><div class="ev">정정 공고 2쪽, 「접수 기간」 표 1행</div></div></div></div>
+    <div class="card st" style="--c:#12A39A;--c-t:#E0F5F3"><div class="sthead"><span class="schip"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span><span class="step">6. 구독자</span></div><h3>내 정보는 금고에 둡니다</h3><p class="say">값은 암호화해 두고 AI에 보내기 전에 가립니다.</p>
+      <div class="ui vault"><div class="strip-l" style="margin:0;background:none;border:0;padding:0">구독자 정보(예시)</div><div>사업자 번호 <code>●●●-●●-●●●●●</code><span class="lock">암호화</span></div><div>대표자 나이 <code>●●</code><span class="lock">암호화</span></div><div>지역 <code>부산</code><span class="lock">판정에만</span></div></div></div>
+  </div>
+</div></section>
+
+<section class="s"><div class="wrap">
+  <div class="sh"><h2>켜기 전에<br><span>지난 기록으로 미리 돌려 봅니다.</span></h2>
+    <p>새 판은 지난 정정과 가상 구독자로 먼저 돌립니다. 가짜 알림이 많으면 켜지 않습니다.</p></div>
+  <div class="card trial">
+    <div class="l"><h3>지원사업 정정 알림<br>초안 「문의처도 알리기」</h3><p>지난 정정 30건과 가상 구독자 20명으로 미리 돌렸습니다. 토큰은 쓰지 않았습니다.</p>
+      <div class="verdict"><i></i>그래서 이 초안은 켜지 않았습니다</div></div>
+    <div class="r">
+      <table><thead><tr><th>구분</th><th>켠 판</th><th>초안</th></tr></thead>
+        <tbody><tr><td>알림 필드</td><td><s>마감일, 지원 금액, 제출 서류</s></td><td><strong>마감일, 지원 금액, 제출 서류, 문의처</strong></td></tr>
+        <tr><td>읽는 출처</td><td>기업마당, K-Startup</td><td>그대로</td></tr></tbody></table>
+      <div class="out"><div style="background:var(--blue-t);color:var(--blue)"><b>120건</b><span>생기는 알림</span></div><div style="background:var(--fix-t);color:var(--fix)"><b>80건</b><span>그중 가짜 알림(사람 라벨)</span></div><div style="background:var(--ok-t);color:var(--ok)"><b>0</b><span>쓴 토큰</span></div></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="s"><div class="wrap">
+  <div class="sh"><h2>마루 위에서 도는 앱</h2><p>앱은 같은 출처와 부품을 나눠 씁니다.</p></div>
+  <div class="apps">
+    <div class="card app"><div class="h"><span class="ava" style="background:#2B59C3">N</span><h3>NoticeDelta</h3><span class="pill ok">운영 중</span></div><p>지원사업 정정 알림. 자격, 마감, 금액이 바뀐 사람에게만 알립니다.</p><div class="reads"><span class="tag api">기업마당</span><span class="tag api">K-Startup</span></div></div>
+    <div class="card app"><div class="h"><span class="ava" style="background:#F2A93B">마</span><h3>(가상) 마감 지킴이</h3><span class="pill n">데모</span></div><p>마감일만 지켜봅니다. 출처가 주는 접수 기간만 읽어 LLM을 부르지 않습니다.</p><div class="reads"><span class="tag api">기업마당</span><span class="tag api">K-Startup</span></div></div>
+    <div class="card app"><div class="h"><span class="ava" style="background:#12A39A">부</span><h3>(가상) 부산 보육기업</h3><span class="pill n">데모</span></div><p>창업지원단이 올린 공고 목록 파일과 K-Startup을 함께 읽습니다.</p><div class="reads"><span class="tag file">올린 파일</span><span class="tag api">K-Startup</span></div></div>
+    <div class="card app new"><div class="h"><span class="ava plus">+</span><h3>새 앱</h3></div><p>쓰는 AI 에이전트에게 말하면 설정을 만들고, 켜기는 내가 승인함에서 확인합니다.</p></div>
+  </div>
+</div></section>
+
+<section class="dark"><div class="wrap">
+  <div class="sh"><h2>앱이 따로 만들지 않아도 되는 것<br><span>공통 부품</span></h2><p>모든 앱이 같은 기록기, 같은 금고, 같은 관문을 씁니다.</p></div>
+  <div class="parts">
+    <div class="part"><h3>비행 기록기</h3><p>수집, 추출, 판정을 모두 기록해 같은 입력을 다시 흘릴 수 있습니다.</p><div class="big">22 / 22</div><div class="cap">다시 흘린 실행이 같은 출력을 냄</div></div>
+    <div class="part"><h3>개인정보 보호</h3><p>값은 금고에 암호화해 두고 용도별로만 엽니다.</p><div class="big">0개</div><div class="cap">조각 84.7만 개를 되돌려 원문과 다른 것</div></div>
+    <div class="part"><h3>도구 게이트웨이</h3><p>에이전트가 밖으로 보내는 일은 사람이 확인합니다.</p><div class="big">68% 줄어듦</div><div class="cap">승인 요청 수(직접 짠 과제 20개 파일럿), 샌 정보 0건</div></div>
+  </div>
+</div></section>
+
+<section class="open"><div class="wrap">
+  <div class="card"><div><h2>콘솔을 열어 보세요</h2><p>가상 앱 둘과 주의할 일이 들어 있는 데모 콘솔입니다.</p></div><a class="btn" href="#">데모 콘솔 열기</a></div>
+</div></section>
+<footer><div class="wrap">개인정보 처리 안내, 베타 서비스</div></footer>
+</body>
+</html>

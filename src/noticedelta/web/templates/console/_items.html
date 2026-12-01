@@ -1,8 +1,8 @@
-{# 주의할 일 줄. rows: Item 목록, here: 이 쪽의 앵커로 가는 링크는 숨길 때 True #}
+{# 주의할 일 줄. rows: Item 목록, here: 이 쪽의 앵커로 가는 링크는 숨길 때 True.
+   왼쪽 색 테두리와 종류 알약이 심각도를 말한다(주황 확인, 빨강 막힘, 파랑 알림만). #}
 <ul class="items">
   {% for i in rows %}
-  <li>
-    <span class="dot {{ SEVERITY[i.kind] }}" aria-hidden="true"></span>
+  <li class="item {{ SEVERITY[i.kind] }}">
     <span class="what">
       <span class="kind {{ SEVERITY[i.kind] }}">{{ KIND_NAMES[i.kind] }}</span>
       <span class="text">{{ i.text }}</span>

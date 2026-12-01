@@ -155,6 +155,7 @@ def create_app(
     env.filters["comma"] = lambda n: f"{n:,}"
     env.filters["show"] = calc.show
     env.globals["budget_view"] = calc.budget_view
+    env.globals["badge"] = calc.badge
     templates = Jinja2Templates(env=env)
 
     def snapshot_runs() -> Path | None:
@@ -357,6 +358,8 @@ def create_app(
         titles = {sid: sheet.title for sid, sheet in mine.items()}
         items = calc.attention(apps, cards, drifts, now=at, titles=titles)
         runs = [v.status["collect"]["runs"] for v in apps if v.status and v.status["collect"]]
+        read = list(dict.fromkeys(u.id for v in apps for u in v.latest.sources))  # 처음 나온 순서
+        grid = calc.run_grid(snapshot_runs(), read, since=at - calc.WINDOW, now=at)
         return {
             **common,
             "token": token,
@@ -376,6 +379,16 @@ def create_app(
                 "runs": max(runs) if runs else None,
                 "sent": sum(v.status["alerts"]["sent"] for v in apps if v.status),
             },
+            "grid": grid,
+            "grid_titles": {
+                sid: (CATALOG[sid].title if sid in CATALOG else titles.get(sid, sid))
+                for sid in read
+            },  # fmt: skip
+            "by_day": calc.alerts_by_day(s, [v.id for v in apps], now=at),
+            "sev": calc.severity_counts(items),
+            "deadline": calc.next_deadline(cards, now=at),
+            "waiting": sum(c["status"] == "held" and c["tool"] == "enable_app" for c in cards),
+            "tokens": [(v, calc.budget_view(v.status)) for v in apps if v.status],
         }
 
     @app.get("/p/{token}/console", response_class=HTMLResponse)
@@ -419,7 +432,9 @@ def create_app(
                 .order_by(ToolActionRow.requested_at.desc())
                 .limit(20)
             ).all()
-            ctx |= {"nav": "approvals", "cards": cards, "sessions": sessions, "done": done,
+            at = now()
+            left = {c["id"]: d["hours"] for c in cards if (d := calc.next_deadline([c], now=at))}
+            ctx |= {"nav": "approvals", "cards": cards, "sessions": sessions, "done": done, "left": left,
                     "FLAG_NAMES": FLAG_NAMES, "STATUS_NAMES": ACTION_STATUS_NAMES}  # fmt: skip
             return templates.TemplateResponse(request, "console/approvals.html", ctx)
 
@@ -569,9 +584,13 @@ def create_app(
                          "compared": d.compared} for d in ctx["drifts"] if d.source == sid]  # fmt: skip
                 rows.append({"id": sid, "title": sheet.title, "kind": kind, "item": sheet.item,
                              "drops": drops, "readers": readers, "held": held})  # fmt: skip
+            grid = ctx["grid"]
+            platform = calc.platform_sources(ctx["apps"], CATALOG, ctx["drifts"])
+            for r in [*platform, *rows]:
+                r["cells"] = grid.rows.get(r["id"]) if grid else None
             ctx |= {
                 "nav": "sources",
-                "platform": calc.platform_sources(ctx["apps"], CATALOG, ctx["drifts"]),
+                "platform": platform,
                 "sources": rows,
                 "max_mb": file_drop.MAX_BYTES // 10**6,
                 "DRIFT_KINDS": calc.DRIFT_KINDS,
@@ -648,12 +667,15 @@ def create_app(
             result = run_preview(
                 AppDefinition.model_validate(bodies[b]), AppDefinition.model_validate(bodies[a])
             )
+        at = now()
         raw = view.latest.model_dump(mode="json", by_alias=True, exclude_none=True)
         ctx |= {
             "nav": "apps",
             "view": view,
             "mine": [i for i in ctx["items"] if app_id in i.apps],
             "definition": calc.definition_view(view.latest, sheets),
+            "app_grid": calc.run_grid(snapshot_runs(), [u.id for u in view.latest.sources],
+                                      since=at - calc.WINDOW, now=at),  # fmt: skip
             "budget": calc.budget_view(view.status) if view.status else None,
             "cap": cap,
             "raw": json.dumps(raw, ensure_ascii=False, indent=2),

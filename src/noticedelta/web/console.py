@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import zlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta, timezone
@@ -20,10 +21,10 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from noticedelta import app_registry
-from noticedelta.app_status import GAP_WARN, app_status, describe
+from noticedelta.app_status import GAP_WARN, app_status, describe, runs_in
 from noticedelta.appspec import AppDefinition, MetaRef
 from noticedelta.catalog import SourceSheet
-from noticedelta.db.models import AppDefinitionRow, AppMemberRow
+from noticedelta.db.models import AppDefinitionRow, AppMemberRow, OutboxAlert
 from noticedelta.sources import CATALOG
 
 KST = timezone(timedelta(hours=9))
@@ -485,3 +486,133 @@ def collect(
             lines = describe(status)
         out.append(AppView(app_id, current, latest, vs, status, lines or []))
     return out
+
+
+# --- 그림 자료 (docs/superpowers/specs/2026-12-01-console-look-design.md) ---
+
+BADGE_COLORS: tuple[str, ...] = ("#2B59C3", "#F2A93B", "#12A39A", "#6A4BC4", "#D2457A", "#1E8A55")
+
+
+def badge(app_id: str) -> str:
+    """앱 배지 색. 같은 id는 늘 같은 색이다(hash()는 실행마다 달라 crc32를 쓴다)."""
+    return BADGE_COLORS[zlib.crc32(app_id.encode()) % len(BADGE_COLORS)]
+
+
+@dataclass(frozen=True)
+class RunGrid:
+    """지난 기간의 수집 실행을 출처마다 칸으로. 칸 값: ok(성공), fail(오류), none(그 실행에 없음).
+
+    none은 실패가 아니다: 사용자 RSS·게시판 출처는 every_hours가 지났을 때만 받으므로 빠진 실행이
+    흔하다. 실행 하나는 오류가 있으면 fail, 내 출처가 하나도 없으면(안 읽히는 파일 포함) none,
+    그 밖에는 ok다. ok·failed는 그 수다."""
+
+    times: list[datetime]
+    rows: dict[str, list[str]]
+    ok: int
+    total: int
+    last: datetime | None  # 마지막 실행, 시간대 있음
+
+    def overall(self) -> list[str]:
+        """실행마다 칸 하나: 오류가 있으면 fail, 내 출처가 하나도 없으면 none, 그 밖에는 ok."""
+        return [_run_cell([r[i] for r in self.rows.values()]) for i in range(len(self.times))]
+
+    @property
+    def failed(self) -> int:
+        return self.overall().count("fail")
+
+
+def _run_cell(cells: list[str]) -> str:
+    if "fail" in cells:
+        return "fail"
+    if cells and all(c == "none" for c in cells):
+        return "none"
+    return "ok"
+
+
+def run_grid(
+    root: Path | None, sources: Sequence[str], *, since: datetime, now: datetime
+) -> RunGrid | None:
+    if root is None:
+        return None
+    runs = runs_in(root, since, now)
+    rows: dict[str, list[str]] = {s: [] for s in sources}
+    ok = 0
+    for _, data in runs:
+        got = data.get("sources")
+        got = got if isinstance(got, dict) else {}
+        cells = []
+        for src in sources:
+            r = got.get(src)
+            cell = "none" if not isinstance(r, dict) else ("fail" if r.get("error") else "ok")
+            rows[src].append(cell)
+            cells.append(cell)
+        ok += _run_cell(cells) == "ok"
+    times = [at for at, _ in runs]  # 실행 파일의 시각은 시간대 없는 로컬 시각이다
+    last = times[-1].astimezone() if times else None  # 화면(kst)에는 시간대를 붙여 넘긴다
+    return RunGrid(times, rows, ok, len(runs), last)
+
+
+def _utc(t: datetime) -> datetime:
+    """시간대 없는 DB 시각은 UTC로 본다(app_status._naive와 같은 규칙)."""
+    return t.replace(tzinfo=UTC) if t.tzinfo is None else t.astimezone(UTC)
+
+
+@dataclass(frozen=True)
+class AlertDays:
+    """앱마다의 칸(per_app)과 모두 더한 칸(total). 합계를 앱 id와 같은 사전에 두지 않는다
+    (앱 id가 'all'일 수 있다)."""
+
+    per_app: dict[str, list[int]]
+    total: list[int]
+
+
+def alerts_by_day(
+    session: Session, app_ids: Sequence[str], *, now: datetime, days: int = 7
+) -> AlertDays:
+    """나간 알림을 24시간 칸 days개에. 칸 i는 [now-(days-i)일, now-(days-1-i)일)이고 마지막 칸은
+    now 뒤도 받는다. 그래서 합이 상태 보고의 '나간 알림'(sent_at >= now-days일)과 같다."""
+    out = {a: [0] * days for a in app_ids}
+    total = [0] * days
+    if app_ids:
+        start = _utc(now) - timedelta(days=days)
+        floor = (start - timedelta(days=1)).replace(
+            tzinfo=None
+        )  # 시간대가 어긋나도 넉넉히, 정확한 경계는 아래에서
+        rows = session.execute(
+            sa.select(OutboxAlert.app_id, OutboxAlert.sent_at).where(
+                OutboxAlert.app_id.in_(list(app_ids)),
+                OutboxAlert.status.in_(("sent", "corrected")),
+                OutboxAlert.sent_at.is_not(None),
+                OutboxAlert.sent_at >= floor,
+            )
+        ).all()
+        for app_id, at in rows:
+            since = _utc(at) - start
+            if since < timedelta(0):
+                continue
+            i = min(int(since // timedelta(days=1)), days - 1)
+            out[app_id][i] += 1
+            total[i] += 1
+    return AlertDays(out, total)
+
+
+def severity_counts(items: Sequence[Item]) -> dict[str, int]:
+    out = {"hold": 0, "block": 0, "info": 0}
+    for i in items:
+        out[SEVERITY[i.kind]] += 1
+    return out
+
+
+def next_deadline(cards: Sequence[dict], *, now: datetime) -> dict | None:
+    """기다리는 결정 가운데 마감이 가장 이른 것. hours는 남은 시간(내림, 0 이상)."""
+    held = [c for c in cards if c.get("status") == "held" and c.get("decide_by")]
+    if not held:
+        return None
+    first = min(held, key=lambda c: _utc(datetime.fromisoformat(c["decide_by"])))
+    left = _utc(datetime.fromisoformat(first["decide_by"])) - _utc(now)
+    return {
+        "id": first["id"],
+        "what": first["what"],
+        "at": first["decide_by"],
+        "hours": max(0, int(left // timedelta(hours=1))),
+    }
