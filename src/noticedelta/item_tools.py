@@ -232,7 +232,13 @@ def item_tools(
             ]
             return out
 
-    def list_changes(since: str = "", item_id: str = "", limit: int = 20) -> dict:
+    def list_changes(
+        since: Annotated[
+            str, Field(description="이 날짜(YYYY-MM-DD) 뒤의 변경만. 비우면 전부")
+        ] = "",
+        item_id: Annotated[str, Field(description="이 항목의 변경만. 비우면 전부")] = "",
+        limit: Annotated[int, Field(description="돌려줄 변경 수(1~50)")] = 20,
+    ) -> dict:
         """최근 변경(정정)을 새것부터. since는 날짜(YYYY-MM-DD), item_id로 한 항목만 볼 수 있다."""
         try:
             after = datetime.fromisoformat(since) if since.strip() else None
@@ -317,7 +323,7 @@ def item_tools(
     extra = {
         "search_items": {"count": "total", "logged_args": ("query",)},
         "search_chunks": {"count": "hits", "logged_args": ("query",)},
-        "list_changes": {"count": "changes"},
+        "list_changes": {"count": "changes", "version": "2"},
         "get_change": {"count": "pairs"},
     }
     return [

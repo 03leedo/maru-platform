@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 from noticedelta import people  # noqa: E402
-from noticedelta.agent import build_gateway  # noqa: E402
+from noticedelta.agent import SERVER_INSTRUCTIONS, SERVER_NAME, build_gateway  # noqa: E402
 from noticedelta.config import load_env, open_db  # noqa: E402
 from noticedelta.grants import APP  # noqa: E402
 from noticedelta.parsing import parser_from_env  # noqa: E402
@@ -82,7 +82,9 @@ def main() -> None:
             s, app_id=APP.id, agent=args.client, person_id=person_id, now=now
         ).id
         s.commit()
-    build_gateway_server(gate, factory, sid).run("stdio")
+    build_gateway_server(
+        gate, factory, sid, name=SERVER_NAME, instructions=SERVER_INSTRUCTIONS
+    ).run("stdio")
 
 
 if __name__ == "__main__":

@@ -373,3 +373,26 @@ def test_mcp_server_lists_and_calls_the_registered_tools(registry):
     assert by_name["search_items"].annotations.read_only_hint is True
     assert by_name["search_items"].meta == {"capabilities": ["A"]}
     assert "(가상) 청년 창업 지원" in str(result)
+
+
+def test_mcp_tools_carry_argument_descriptions(registry):
+    pytest.importorskip("mcp")
+    from noticedelta.mcp_adapter import build_server
+
+    tools = asyncio.run(build_server(registry).list_tools())
+    props = {t.name: t for t in tools}["search_chunks"].input_schema["properties"]
+    assert props["query"].get("description") and props["limit"].get("description")
+
+
+def test_mcp_server_speaks_as_the_platform(registry):
+    pytest.importorskip("mcp")
+    from noticedelta.agent import SERVER_INSTRUCTIONS, SERVER_NAME
+    from noticedelta.mcp_adapter import build_server
+    from noticedelta.web import brand
+
+    server = build_server(registry, name=SERVER_NAME, instructions=SERVER_INSTRUCTIONS)
+    assert (
+        server.name == brand.PLATFORM_LATIN.lower() and server.instructions == SERVER_INSTRUCTIONS
+    )
+    for word in (brand.PLATFORM_NAME, "search_chunks", "save_app", "get_action", "[지원사업 앱]"):
+        assert word in SERVER_INSTRUCTIONS

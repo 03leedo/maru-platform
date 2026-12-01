@@ -21,8 +21,9 @@ import copy
 from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
+from pydantic import Field
 from sqlalchemy.orm import Session
 
 from noticedelta import app_registry, user_sources
@@ -170,7 +171,15 @@ def app_tools(
         with factory() as s:
             return user_sources.sheets(s, owner=person)
 
-    def check(definition: dict, actor: str | None = None) -> dict:
+    def check(
+        definition: Annotated[
+            dict,
+            Field(
+                description="앱 정의(app_schema 모양의 JSON 객체). owner는 비워도 된다: 저장할 때 접속한 사람으로 채운다"
+            ),
+        ],
+        actor: str | None = None,
+    ) -> dict:
         """앱 정의를 검사만 한다. 문제마다 어디가, 무엇이, 어떻게 고치는지 준다."""
         data = copy.deepcopy(definition)
         if isinstance(data, dict):  # 소유자 칸은 저장할 때 게이트웨이가 채운다
@@ -204,7 +213,15 @@ def app_tools(
             return f"정의에 문제 {len(problems)}개(check_app으로 자세히): {shown}"
         return None
 
-    def save_app(definition: dict, actor: str | None) -> dict:
+    def save_app(
+        definition: Annotated[
+            dict,
+            Field(
+                description="앱 정의(app_schema 모양의 JSON 객체). owner는 비워도 된다: 저장할 때 접속한 사람으로 채운다"
+            ),
+        ],
+        actor: str | None,
+    ) -> dict:
         """초안 판을 넣는다(켜지 않는다). 새 앱이면 부른 사람이 소유자가 된다."""
         data = copy.deepcopy(definition)
         data["owner"] = actor  # 정의의 소유자 칸은 게이트웨이가 넣은 사람으로
@@ -270,7 +287,17 @@ def app_tools(
             return "on_switch는 silent(조용히 반영) 또는 summary(사람마다 한 번 요약)다"
         return validate_version(args)
 
-    def enable_app(app_id: str, version: int, actor: str | None, on_switch: str = "silent") -> dict:
+    def enable_app(
+        app_id: str,
+        version: int,
+        actor: str | None,
+        on_switch: Annotated[
+            str,
+            Field(
+                description="이미 켠 판을 바꿀 때 구독자에게: silent(조용히 반영) 또는 summary(사람마다 한 번 요약)"
+            ),
+        ] = "silent",
+    ) -> dict:
         """판을 켠다. 소유자의 확인을 받고 보류 시간이 지나야 켜진다. 켜면 구독자가 있는 사업을 새 판으로
         다시 계산한다(정정 알림은 내지 않는다). on_switch: silent(조용히) 또는 summary(사람마다 한 번 요약)."""
         from noticedelta.pipeline import enqueue_rebase
@@ -355,11 +382,13 @@ def app_tools(
             "check_app",
             "앱 정의를 검사만 한다. 문제마다 어디가·무엇이·어떻게 고치는지 준다. 아무것도 남기지 않는다.",
             check,
+            version="2",
         ),
         Tool(
             "save_app",
             "앱 정의의 초안 판을 넣는다(켜지 않는다). 새 앱이면 내가 소유자가 된다. 되돌릴 수 있다.",
             save_app,
+            version="2",
             effect="internal",
             undo=undo_save,
             authorize=may_save,
@@ -377,6 +406,7 @@ def app_tools(
             "앱의 판을 켠다. 구독자의 알림이 바뀌는 일이라 소유자의 확인을 받고 보류 시간 뒤에 켜진다.",
             enable_app,
             frozenset({"C"}),
+            version="2",
             effect="external",
             confirm=True,
             authorize=existing_owner,

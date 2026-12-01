@@ -125,3 +125,31 @@ def test_a_closed_session_answers_blocked_over_mcp(env):
         s.commit()
     fn = gateway_call(gate, factory, sid, gate.tools["get_profile"], lambda: T0)
     assert fn()["blocked"]["step"] == "session"
+
+
+def test_grants_tools_are_labelled_and_platform_tools_are_not(env):
+    _, gate, _ = env
+    for name in ("get_profile", "check", "explain", "send_inquiry"):
+        assert gate.tools[name].description.startswith("[지원사업 앱]"), name
+    for name in ("search_chunks", "save_app", "app_schema", "read_document"):
+        assert not gate.tools[name].description.startswith("["), name
+
+
+def test_gateway_server_shows_argument_descriptions(env):
+    pytest.importorskip("mcp")
+    import asyncio
+
+    from noticedelta.mcp_adapter import build_gateway_server
+
+    factory, gate, sid = env
+    tools = asyncio.run(build_gateway_server(gate, factory, sid).list_tools())
+    by_name = {t.name: t.input_schema["properties"] for t in tools}
+    assert "silent" in by_name["enable_app"]["on_switch"]["description"]
+    assert "deadline" in by_name["send_inquiry"]["kind"]["description"]
+    from noticedelta.mcp_adapter import _shown
+    from noticedelta.usage import feedback_tool
+
+    _, ann = _shown(feedback_tool(None))  # 사용 기록이 있을 때만 붙는 도구
+    assert "missing_tool" in str(ann["kind"])
+    assert "YYYY-MM-DD" in by_name["list_changes"]["since"]["description"]
+    assert "app_schema" in by_name["save_app"]["definition"]["description"]
