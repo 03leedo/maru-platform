@@ -16,7 +16,7 @@
         <input type="checkbox" name="item" value="{{ it.item_id }}"{% if it.item_id in watching %} checked disabled{% endif %}>
         <span><strong>{{ it.title }}</strong>{% if it.org %}<span class="muted">{{ it.org }}</span>{% endif %}</span>
         {% if it.item_id in watching %}<span class="pill ok">지켜보는 중</span>{% endif %}
-      </label>{% if it.url %}<a class="go-link" href="{{ it.url }}" rel="noopener" target="_blank">원문</a>{% endif %}</li>
+      </label>{% if it.url %}<a class="go-link" href="{{ it.url }}" rel="noopener noreferrer" target="_blank">원문</a>{% endif %}</li>
       {% endfor %}
     </ul>
     <div class="pb pick-submit"><button type="submit">고른 공고 지켜보기</button>

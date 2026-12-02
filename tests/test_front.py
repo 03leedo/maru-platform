@@ -119,7 +119,7 @@ def test_watching_twice_keeps_one_row(web):
 
 def test_watch_rejects_items_outside_the_app(web):
     client, factory, tokens, _ = web
-    for item in ("D1", "nope"):
+    for item in ("D1", "nope", "K3"):  # 다른 출처, 없는 것, 닫힌 공고
         r = client.post("/a/watch-board/watch", data={"item": [item], "token": tokens["other"]})
         assert r.status_code == 400
     assert rows(factory) == []
@@ -184,3 +184,92 @@ def test_deleting_me_removes_my_watches(web):
     assert rows(factory, ids["owner"])
     client.post(f"/p/{tokens['owner']}/delete")
     assert rows(factory, ids["owner"]) == []
+
+
+def test_a_front_visitor_can_delete_themselves(web):
+    client, factory, *_ = web
+    r = client.post("/a/watch-board/watch", data={"item": ["K1"]}, follow_redirects=False)
+    token = r.headers["location"].split("/")[2]
+    assert (
+        "/p/" + token + "/delete" in client.get(r.headers["location"]).text
+    )  # 내 앱 화면에 지우기 길
+    assert client.get(f"/p/{token}/delete").status_code == 200  # 지원사업 프로필이 없어도
+    assert client.post(f"/p/{token}/delete", follow_redirects=False).status_code == 303
+    assert rows(factory) == []
+    with factory() as s:
+        assert people.resolve(s, token) is None
+
+
+def test_watching_again_refreshes_fields_and_version(web):
+    client, factory, tokens, ids = web
+    with factory() as s:
+        s.add(models.SubscriptionRow(person_id=ids["other"], item_id="K1", app_id="watch-board",
+                                     app_version=0, fields=["old"]))  # fmt: skip
+        s.commit()
+    client.post("/a/watch-board/watch", data={"item": ["K1"], "token": tokens["other"]})
+    with factory() as s:
+        row = s.query(models.SubscriptionRow).filter_by(person_id=ids["other"]).one()
+        assert (row.fields, row.app_version) == (["deadline"], 1)
+
+
+def test_watchlist_app_without_field_rules_is_not_watchable(web):
+    client, factory, *_ = web
+    data = watch_app("quiet-board").model_dump(mode="json", by_alias=True, exclude_none=True)
+    data["alerts"]["rules"] = [{"on": "verdict_changed"}]
+    with factory() as s:
+        app_registry.register(s, AppDefinition.model_validate(data), at=T0)
+        app_registry.enable(s, "quiet-board", 1, at=T0)
+        s.commit()
+    page = client.get("/a/quiet-board").text
+    assert 'name="item"' not in page and "아직 이 화면에서 구독할 수 없습니다" in page
+    assert client.post("/a/quiet-board/watch", data={"item": ["K1"]}).status_code == 400
+
+
+def test_double_submit_does_not_fail(web, monkeypatch):
+    import sqlalchemy.exc
+
+    from noticedelta.web import front
+
+    client, _, tokens, _ = web
+
+    def raced(*a, **k):
+        raise sqlalchemy.exc.IntegrityError("insert", {}, Exception("UNIQUE constraint failed"))
+
+    monkeypatch.setattr(front, "watch", raced)  # 다른 요청이 같은 행을 먼저 넣었다
+    r = client.post("/a/watch-board/watch", data={"item": ["K1"], "token": tokens["other"]},
+                    follow_redirects=False)  # fmt: skip
+    assert r.status_code == 303
+
+
+def test_original_links_are_only_http(web):
+    client, factory, *_ = web
+    with factory() as s:
+        s.add(
+            models.Item(
+                id="K4", title="(가상) 링크 이상한 공고", title_key="K4", current_version_no=1
+            )
+        )
+        s.flush()
+        s.add(models.Notice(id="nK4", source_id="kstartup", external_id="K4", title="t", item_id="K4",
+                            url="javascript:alert(1)", status="open"))  # fmt: skip
+        s.commit()
+    page = client.get("/a/watch-board").text
+    assert "(가상) 링크 이상한 공고" in page and "javascript:" not in page
+
+
+def test_mine_and_unwatch_respect_the_app_kind(web):
+    client, factory, tokens, ids = web
+    r = client.get(f"/p/{tokens['other']}/a/{APP.id}", follow_redirects=False)
+    assert r.status_code in (302, 303, 307) and r.headers["location"] == "/grants"
+    with factory() as s:
+        s.add(models.SubscriptionRow(person_id=ids["other"], item_id="K2", app_id="rule-board",
+                                     app_version=1, fields=[]))  # fmt: skip
+        s.commit()
+    assert client.post(f"/p/{tokens['other']}/a/rule-board/unwatch/K2").status_code == 400
+    assert rows(factory, ids["other"]) == [(ids["other"], "K2", "rule-board")]
+
+
+def test_title_search_treats_wildcards_literally(web):
+    client, *_ = web
+    assert "(가상) 청년 창업 지원" not in client.get("/a/watch-board?q=%25").text
+    assert "(가상) 청년 창업 지원" not in client.get("/a/watch-board?q=_").text

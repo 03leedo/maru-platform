@@ -45,7 +45,8 @@ def app_card(session: Session, app_id: str) -> dict | None:
         "sources": [source_attribution(session, u.id) for u in app.sources],
         "fields": fields,
         "field_labels": [labels.get(f, f) for f in fields],
-        "watchable": app.subjects.model == "watchlist",
+        # 지켜보기 앱이어도 값이 바뀌면 알리는 규칙이 없으면 알림이 오지 않으므로 받지 않는다
+        "watchable": app.subjects.model == "watchlist" and bool(fields),
     }
 
 
@@ -53,23 +54,36 @@ def _source_ids(app: AppDefinition) -> list[str]:
     return [u.id for u in app.sources]
 
 
-def items(session: Session, app: AppDefinition, *, q: str = "", limit: int = PAGE) -> list[dict]:
-    """앱이 읽는 출처의 열린 항목, 최근 것부터. q는 제목 부분 일치."""
-    query = (
-        sa.select(Item, Notice.url, Notice.source_id)
-        .join(Notice, Notice.item_id == Item.id)
-        .where(Notice.source_id.in_(_source_ids(app)), Notice.status == "open")
+def _open_in(app: AppDefinition):
+    """이 앱이 읽는 출처에 열린 게시물이 있는 항목."""
+    return sa.exists().where(
+        Notice.item_id == Item.id,
+        Notice.source_id.in_(_source_ids(app)),
+        Notice.status == "open",
     )
+
+
+def _web(url: str | None) -> str | None:
+    """원문 링크는 http(s)만 화면에 낸다(출처가 준 javascript: 같은 주소를 막는다)."""
+    return url if url and url.lower().startswith(("http://", "https://")) else None
+
+
+def items(session: Session, app: AppDefinition, *, q: str = "", limit: int = PAGE) -> list[dict]:
+    """앱이 읽는 출처의 열린 항목, 최근 것부터. q는 제목 부분 일치(%, _는 글자 그대로)."""
+    query = sa.select(Item).where(_open_in(app))
     if q.strip():
-        query = query.where(Item.title.contains(q.strip()))
-    out: dict[str, dict] = {}
-    for item, url, source in session.execute(query.order_by(Item.created_at.desc(), Item.id)):
-        if item.id not in out:
-            out[item.id] = {"item_id": item.id, "title": item.title, "org": item.org, "url": url,
-                            "source": source}  # fmt: skip
-        if len(out) >= limit:
-            break
-    return list(out.values())
+        query = query.where(Item.title.contains(q.strip(), autoescape=True))
+    found = session.scalars(query.order_by(Item.created_at.desc(), Item.id).limit(limit)).all()
+    links: dict[str, tuple[str | None, str]] = {}
+    for item_id, url, source in session.execute(
+        sa.select(Notice.item_id, Notice.url, Notice.source_id).where(
+            Notice.item_id.in_([i.id for i in found]), Notice.source_id.in_(_source_ids(app))
+        )
+    ):
+        if links.get(item_id, (None,))[0] is None:
+            links[item_id] = (_web(url), source)
+    return [{"item_id": i.id, "title": i.title, "org": i.org, "url": links.get(i.id, (None, ""))[0],
+             "source": links.get(i.id, (None, ""))[1]} for i in found]  # fmt: skip
 
 
 def check_items(session: Session, app: AppDefinition, item_ids: Sequence[str]) -> list[str]:
@@ -79,15 +93,9 @@ def check_items(session: Session, app: AppDefinition, item_ids: Sequence[str]) -
         raise ValueError("고른 항목이 없습니다")
     if len(ids) > MAX_PICK:
         raise ValueError(f"한 번에 {MAX_PICK}개까지 고릅니다")
-    known = set(
-        session.scalars(
-            sa.select(Notice.item_id).where(
-                Notice.item_id.in_(ids), Notice.source_id.in_(_source_ids(app))
-            )
-        )
-    )
+    known = set(session.scalars(sa.select(Item.id).where(Item.id.in_(ids), _open_in(app))))
     if missing := [i for i in ids if i not in known]:
-        raise ValueError(f"이 앱이 읽지 않는 항목입니다: {', '.join(missing[:5])}")
+        raise ValueError(f"이 앱이 읽는 열린 공고가 아닙니다: {', '.join(missing[:5])}")
     return ids
 
 
@@ -112,6 +120,8 @@ def watch(session: Session, app: AppDefinition, person_id: str, item_ids: Sequen
             added += 1
         elif row.app_id != app.id:
             elsewhere += 1
+        else:  # 같은 앱을 다시 고르면 지금 켠 판의 필드로 고친다
+            row.fields, row.app_version = fields, app.version
     session.flush()
     return {"added": added, "elsewhere": elsewhere}
 

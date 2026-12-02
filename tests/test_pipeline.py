@@ -856,3 +856,33 @@ def test_a_watched_field_change_reaches_the_watcher(env):
         mine = [a for a in s.scalars(sa.select(models.OutboxAlert)) if a.person_id == "w1"]
     assert mine and {a.app_id for a in mine} == {"limit-watch"}
     assert all(a.status == "sent" for a in mine)
+
+
+def test_watchers_follow_the_apps_current_fields(env):
+    """지켜보기 행의 필드가 옛 판 것이어도, 지켜보기 앱은 지금 켠 판이 알리는 필드로 알린다."""
+    pytest.importorskip("fastapi")
+    from noticedelta.appspec import AppDefinition
+
+    data = other_app().model_dump(mode="json", by_alias=True, exclude_none=True)
+    data.update(id="limit-watch", title="(가상) 지원 한도 지켜보기")
+    data["subjects"] = {"model": "watchlist"}
+    data["engine"]["fields"] = {"amount": {"type": "amount", "from": "extract",
+                                           "guide": "지원 한도", "keywords": ["지원 한도"]}}  # fmt: skip
+    data["alerts"]["rules"] = [{"on": "field_changed", "fields": ["amount"]}]
+    app = AppDefinition.model_validate(data)
+    env.ctx.extractor, env.ctx.extra_apps = RulesFromText(), (app,)
+    env.ctx.extractor_for = lambda a: AmountFromText() if a.id == app.id else RulesFromText()
+    env.collect("2026-11-07", pdf(RULES, "○ 지원 한도 5000만원", DOCS))
+    env.work()
+    with env.factory() as s:
+        pv = s.scalars(sa.select(models.ItemVersion)).one()
+        s.add(models.Person(id="w2"))
+        s.flush()
+        s.add(models.SubscriptionRow(person_id="w2", item_id=pv.item_id, app_id=app.id,
+                                     app_version=1, fields=["deadline"]))  # 옛 판의 필드  # fmt: skip
+        s.commit()
+    env.collect("2026-11-14", pdf(RULES, "○ 지원 한도 3000만원", DOCS))
+    env.work()
+    with env.factory() as s:
+        mine = [a for a in s.scalars(sa.select(models.OutboxAlert)) if a.person_id == "w2"]
+    assert mine and {a.app_id for a in mine} == {"limit-watch"}

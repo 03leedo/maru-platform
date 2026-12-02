@@ -41,6 +41,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from noticedelta import app_registry, budgets, drift, managers, people, user_sources, vault
@@ -312,8 +313,9 @@ def create_app(
 
     @app.get("/p/{token}/delete", response_class=HTMLResponse)
     def delete_confirm(request: Request, token: str):
-        with session_factory() as s:
-            load(s, token)
+        with session_factory() as s:  # 앱의 앞문으로 온 사람은 지원사업 프로필이 없다
+            if people.resolve(s, token) is None:
+                raise HTTPException(404, "없는 링크입니다")
         return templates.TemplateResponse(request, "delete.html", {**common, "token": token})
 
     @app.post("/p/{token}/delete")
@@ -448,13 +450,22 @@ def create_app(
             else:  # 처음 온 사람: 개인정보 없이 링크만 만든다(이 주소가 열쇠다)
                 person, token = people.create(s, at=now())
                 person_id = person.id
-            result = front.watch(s, card["app"], person_id, [str(v) for v in form.getlist("item")])
-            s.commit()
+                s.commit()  # 링크는 지켜보기가 부딪혀도 남긴다(그 주소로 다시 온다)
+            try:
+                result = front.watch(
+                    s, card["app"], person_id, [str(v) for v in form.getlist("item")]
+                )
+                s.commit()
+            except IntegrityError:  # 같은 폼을 두 번 보내 다른 요청이 같은 행을 먼저 넣었다
+                s.rollback()
+                result = {"elsewhere": 0}
         note = f"?elsewhere={result['elsewhere']}" if result["elsewhere"] else ""
         return RedirectResponse(f"/p/{token}/a/{app_id}{note}", status_code=303)
 
     @app.get("/p/{token}/a/{app_id}", response_class=HTMLResponse)
     def front_mine(request: Request, token: str, app_id: str, q: str = "", elsewhere: int = 0):
+        if app_id == consent.APP.id:
+            return RedirectResponse("/grants", status_code=303)
         with session_factory() as s:
             person_id = person_of(s, token)
             card = front_card(s, app_id)
@@ -469,7 +480,8 @@ def create_app(
     def front_unwatch(token: str, app_id: str, item_id: str):
         with session_factory() as s:
             person_id = person_of(s, token)
-            front_card(s, app_id)
+            if not front_card(s, app_id)["watchable"]:
+                raise HTTPException(400, "이 앱은 화면에서 지켜볼 수 없습니다")
             front.unwatch(s, app_id, person_id, item_id)
             s.commit()
         return RedirectResponse(f"/p/{token}/a/{app_id}", status_code=303)
