@@ -728,6 +728,7 @@ def create_app(
                 raise HTTPException(404, "없는 앱입니다")
             sheets = {**CATALOG, **user_sources.sheets(s, owner=person_id)}
             cap = budgets.cap_of(s, app_id, primary=consent.APP.id, daily=daily)
+            watchers = front.watchers(s, app_id)  # 앱 화면(/a/<앱>)에서 지켜보는 사람
         vs = view.versions
         enabled = view.current
         bodies = {v.version: v.body for v in vs}
@@ -757,6 +758,7 @@ def create_app(
             "view": view,
             "mine": [i for i in ctx["items"] if app_id in i.apps],
             "definition": calc.definition_view(view.latest, sheets),
+            "watchers": watchers,
             "app_grid": calc.run_grid(snapshot_runs(), [u.id for u in view.latest.sources],
                                       since=at - calc.WINDOW, now=at),  # fmt: skip
             "budget": calc.budget_view(view.status) if view.status else None,

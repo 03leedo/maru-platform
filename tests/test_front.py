@@ -169,3 +169,18 @@ def test_my_app_page_shows_only_this_apps_alerts(web):
         s.commit()
     page = client.get(f"/p/{tokens['other']}/a/watch-board").text
     assert "마감이 12월 12일로 늦춰졌습니다" in page and "다른 앱의 알림" not in page
+
+
+def test_console_app_detail_links_the_app_page(web):
+    client, factory, tokens, _ = web
+    client.post("/a/watch-board/watch", data={"item": ["K1"], "token": tokens["other"]})
+    page = client.get(f"/p/{tokens['owner']}/apps/watch-board").text
+    assert 'href="/a/watch-board"' in page and "지켜보는 사람 1명" in page
+
+
+def test_deleting_me_removes_my_watches(web):
+    client, factory, tokens, ids = web
+    client.post("/a/watch-board/watch", data={"item": ["K1"], "token": tokens["owner"]})
+    assert rows(factory, ids["owner"])
+    client.post(f"/p/{tokens['owner']}/delete")
+    assert rows(factory, ids["owner"]) == []

@@ -809,3 +809,50 @@ def test_a_superseded_switch_ends_instead_of_deferring_forever(env):
             sa.select(models.Job).where(models.Job.status.not_in(("done", "dead")))
         ).all()
     assert pending == []  # 판 2의 작업은 끝났다(미루기를 되풀이하지 않는다)
+
+
+class AmountFromText:
+    """ "지원 한도 N만원"을 금액 필드로 뽑는 가짜 추출기(LLM 대신)."""
+
+    def __call__(self, fields, segments):
+        import re
+
+        from noticedelta.impact import FieldValue
+
+        for seg in segments:
+            m = re.search(r"지원 한도 (\d+)만원", seg.text)
+            if m and "amount" in fields:
+                return {"amount": FieldValue("amount", "amount", int(m.group(1)) * 10_000,
+                                             [seg.lineage_id], 1.0)}  # fmt: skip
+        return {}
+
+
+def test_a_watched_field_change_reaches_the_watcher(env):
+    """앱의 앞문(web/front.py)으로 지켜보기를 한 사람에게, 지켜보는 필드가 바뀌면 그 앱의 알림이 간다."""
+    pytest.importorskip("fastapi")
+    from noticedelta.appspec import AppDefinition
+    from noticedelta.web import front
+
+    data = other_app().model_dump(mode="json", by_alias=True, exclude_none=True)
+    data.update(id="limit-watch", title="(가상) 지원 한도 지켜보기")
+    data["subjects"] = {"model": "watchlist"}
+    data["engine"]["fields"] = {"amount": {"type": "amount", "from": "extract",
+                                           "guide": "지원 한도", "keywords": ["지원 한도"]}}  # fmt: skip
+    data["alerts"]["rules"] = [{"on": "field_changed", "fields": ["amount"]}]
+    app = AppDefinition.model_validate(data)
+    env.ctx.extractor, env.ctx.extra_apps = RulesFromText(), (app,)
+    env.ctx.extractor_for = lambda a: AmountFromText() if a.id == app.id else RulesFromText()
+    env.collect("2026-11-07", pdf(RULES, "○ 지원 한도 5000만원", DOCS))
+    env.work()
+    with env.factory() as s:
+        pv = s.scalars(sa.select(models.ItemVersion)).one()
+        s.add(models.Person(id="w1"))
+        s.flush()
+        assert front.watch(s, app, "w1", [pv.item_id]) == {"added": 1, "elsewhere": 0}
+        s.commit()
+    env.collect("2026-11-14", pdf(RULES, "○ 지원 한도 3000만원", DOCS))
+    env.work()
+    with env.factory() as s:
+        mine = [a for a in s.scalars(sa.select(models.OutboxAlert)) if a.person_id == "w1"]
+    assert mine and {a.app_id for a in mine} == {"limit-watch"}
+    assert all(a.status == "sent" for a in mine)
