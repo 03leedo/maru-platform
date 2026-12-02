@@ -11,10 +11,10 @@ RUN pip install --no-cache-dir uv==0.5.11
 WORKDIR /app
 # 의존성 층을 먼저(코드만 바뀌면 다시 받지 않는다)
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --no-install-project --extra postgres --extra web
+RUN uv sync --frozen --no-dev --no-install-project --extra postgres --extra web --extra mcp
 COPY src ./src
 COPY scripts ./scripts
-RUN uv sync --frozen --no-dev --extra postgres --extra web \
+RUN uv sync --frozen --no-dev --extra postgres --extra web --extra mcp \
  && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
  && mkdir -p /app/data && chown app /app/data
 ENV PATH=/app/.venv/bin:$PATH

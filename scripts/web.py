@@ -1,10 +1,11 @@
 """판정 화면을 띄운다 (작업 목록 7번).
 
-    uv sync --extra web
+    uv sync --extra web --extra mcp     # 원격 MCP(NOTICEDELTA_MCP_HTTP=1)를 켜려면 mcp가 필요하다
     uv run python scripts/web.py --demo     # data/demo.db에 가상 사업 셋과 콘솔 데모를 넣고 띄운다
     uv run python scripts/web.py            # .env의 DATABASE_URL(기본 sqlite:///data/dev.db)
 
-http://127.0.0.1:8000 은 플랫폼 소개 홈, /grants 에서 조건을 넣으면 개인 링크가 생긴다. 실제 공고는 AI 추출(5번)을 붙인 뒤에
+http://127.0.0.1:8000 은 마루 소개 홈이다. /grants 에서 조건을 넣으면 개인 링크가 생기고, 콘솔은
+/p/<토큰>/console, 앱의 앞문은 /a/<앱>이다. NOTICEDELTA_MCP_HTTP=1이면 원격 MCP(/mcp)도 연다(docs/mcp.md). 실제 공고는 AI 추출(5번)을 붙인 뒤에
 자격 규칙이 생기므로, 그 전에는 --demo로 확인한다.
 """
 

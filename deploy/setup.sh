@@ -19,7 +19,7 @@ usermod -aG docker noticedelta
 chown -R noticedelta:noticedelta "$APP"
 chmod +x deploy/backup.sh
 
-sudo -u noticedelta /usr/local/bin/uv sync --no-dev --extra postgres --extra web
+sudo -u noticedelta /usr/local/bin/uv sync --no-dev --extra postgres --extra web --extra mcp  # mcp: 원격 MCP(/mcp)
 docker build -t noticedelta-parser infra/parser
 
 cp deploy/systemd/*.service deploy/systemd/*.timer /etc/systemd/system/

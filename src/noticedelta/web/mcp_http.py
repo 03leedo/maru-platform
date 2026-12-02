@@ -36,6 +36,7 @@ from noticedelta.grants import APP
 from noticedelta.mcp_adapter import GATEWAY_NOTE, _shown
 from noticedelta.tool_gateway import SessionClosed, ToolGateway
 from noticedelta.tooling import Tool
+from noticedelta.web import brand
 
 PATH = "/mcp"
 RATE = 120  # 사람마다 1분에. 인증에 실패한 요청은 보낸 주소마다 같은 수로 센다
@@ -82,7 +83,7 @@ def caller(factory: Callable[[], Session], headers: Mapping[str, str], *, allow:
 
 REASONS = {
     401: "내 링크 토큰을 Authorization: Bearer <토큰>으로 준다",
-    403: "이 연결은 마루에 앱을 가진 사람(소유자·관리자)과 운영자가 허락한 사람만 쓴다",
+    403: f"이 연결은 {brand.PLATFORM_NAME}에 앱을 가진 사람(소유자·관리자)과 운영자가 허락한 사람만 쓴다",
     429: "1분에 부를 수 있는 수를 넘었다. 잠시 뒤에 다시 부른다",
 }
 
@@ -131,7 +132,7 @@ async def _refuse(send, status: int) -> None:
     body = json.dumps({"error": REASONS[status]}, ensure_ascii=False).encode()
     headers = [(b"content-type", b"application/json; charset=utf-8")]
     if status == 401:
-        headers.append((b"www-authenticate", b'Bearer realm="maru"'))
+        headers.append((b"www-authenticate", f'Bearer realm="{SERVER_NAME}"'.encode()))
     await send({"type": "http.response.start", "status": status, "headers": headers})
     await send({"type": "http.response.body", "body": body})
 
