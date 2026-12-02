@@ -29,7 +29,7 @@ from noticedelta.web.app import create_app  # noqa: E402
 T0 = datetime(2026, 12, 1, 0, tzinfo=UTC)  # 한국 시간 9시
 TABLES = (models.Person, models.AppDefinitionRow, models.AppMemberRow, models.UserSourceRow,
           models.SourceDropRow, models.SourceDrift, models.OutboxAlert, models.ToolActionRow,
-          models.RecordRow)  # fmt: skip
+          models.RecordRow, models.SubscriptionRow, models.Item, models.Notice)  # fmt: skip
 
 
 def fresh_db(tmp_path):
@@ -150,3 +150,22 @@ def test_refresh_drops_an_approved_request_the_worker_never_ran(tmp_path):
     with factory() as s:
         assert s.get(models.ToolActionRow, card.id).status == "discarded"
     assert len(held_enable_cards(factory)) == 1  # 다음 데모에서 다시 승인할 수 있다
+
+
+def test_demo_has_a_watchlist_app_with_a_watcher(tmp_path):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from noticedelta.web.app import create_app
+    from noticedelta.web.demo import DEMO_WATCHER
+
+    factory = fresh_db(tmp_path)
+    seed_console_demo(factory, now=T0, root=tmp_path / "snap")
+    before = counts(factory)
+    seed_console_demo(factory, now=T0, root=tmp_path / "snap")
+    assert counts(factory) == before  # 지켜보기 데모도 두 번 넣어도 늘지 않는다
+    c = TestClient(create_app(factory, now=lambda: T0, cipher=vault.Cipher(vault.Cipher.new_key())))
+    page = c.get("/a/watch-board").text
+    assert "(가상) 공고 지켜보기" in page and "(가상) 2026 청년 창업 사관학교" in page
+    mine = c.get(f"/p/{DEMO_WATCHER}/a/watch-board").text
+    assert "12월 17일" in mine and "지켜보는 공고" in mine
