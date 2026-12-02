@@ -29,7 +29,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -57,9 +57,11 @@ from noticedelta.grants import SIDO
 from noticedelta.metrics import collect, prometheus_text
 from noticedelta.names import FIELD_NAMES, RESULT_NAMES
 from noticedelta.notify import inbox
+from noticedelta.parsing import parser_from_env
 from noticedelta.sources import CATALOG, file_drop
 from noticedelta.sources.base import SourceError
 from noticedelta.tool_gateway import ToolGateway
+from noticedelta.usage import UsageLog
 from noticedelta.web import brand, consent
 from noticedelta.web import console as calc
 from noticedelta.web.console import changed_paths, kst
@@ -136,19 +138,30 @@ def create_app(
     preview: Preview | None = None,
     snapshots: Path | None = None,
     demo_link: str | None = None,
+    mcp: bool = False,
+    mcp_allow: Collection[str] = (),
+    mcp_rate: int = 120,
 ) -> FastAPI:
     """cipher: 개인정보 금고의 열쇠. 없으면 NOTICEDELTA_VAULT_KEY, 그것도 없으면 개발용 열쇠 파일.
 
     gateway: 승인함이 쓰는 도구 게이트웨이. 없으면 에이전트 도구를 모아 만든다(효과는 워커가 실행한다).
     snapshots: 수집 기록(runs/*.json)이 있는 스냅샷 폴더. 없으면 NOTICEDELTA_SNAPSHOTS(snapshots_root).
     demo_link: 데모로 띄웠을 때 소개 홈의 "콘솔 열기"가 바로 갈 주소.
+    mcp: 원격 MCP(/mcp)를 연다. mcp_allow는 앱이 없어도 붙을 수 있는 사람 id, mcp_rate는 사람마다 1분 한도
+    (web/mcp_http.py).
     """
     cipher = cipher or vault.load_cipher(ROOT / "data" / "vault.key")
-    gate = gateway or build_gateway(session_factory, cipher=cipher)
+    # 원격 MCP(/mcp)도 이 게이트웨이를 쓴다: 파일을 읽을 파서와, 호출·피드백을 남길 사용 기록을 준다
+    gate = gateway or build_gateway(session_factory, cipher=cipher, parser=parser_from_env(),
+                                    usage=UsageLog(session_factory, client="remote"))  # fmt: skip
     run_preview = preview or backtest_preview(CASSETTES, session_factory)
     daily = int(os.environ.get(DAILY_ENV, "200000") or 200000)
     app = FastAPI(title="NoticeDelta", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    if mcp:
+        from noticedelta.web.mcp_http import attach
+
+        attach(app, gate, session_factory, allow=frozenset(mcp_allow), clock=now, rate=mcp_rate)
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
     env.filters["human"] = humanize
     env.filters["kst"] = kst
