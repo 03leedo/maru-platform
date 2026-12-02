@@ -1,6 +1,6 @@
 # MCP 서버
 
-외부 에이전트가 플랫폼 기능을 도구로 쓰게 한다(ARCHITECTURE 3.2, 5.2). 도구는 두 묶음이다.
+외부 에이전트가 플랫폼(마루) 기능을 도구로 쓰게 한다(ARCHITECTURE 3.2, 5.2). 서버 이름은 `maru`이다. 이름과 안내문은 `agent.py`(SERVER_NAME, SERVER_INSTRUCTIONS)가 `web/brand.py`에서 읽어 만든다. 안내문은 세 가지를 알려 준다: 부품, RAG로 쓰는 법, 앱 만드는 순서. 도구는 아래 묶음으로 나뉜다.
 
 - **공통 기능**: 에이전트가 자기 문서를 맡겨 플랫폼 기능을 빌려 쓴다. 문서 읽기(격리 파서), 두 판 비교, 글 검사.
 - **수집한 데이터 조회**: 플랫폼이 모아 둔 항목과 변경 이력을 읽는다.
@@ -27,7 +27,7 @@ uv run python scripts/mcp_server.py --files <폴더>         # stdio 서버. 이
 에이전트는 이 명령을 자식 프로세스로 띄워 쓴다. Claude Code에 붙이려면:
 
 ```bash
-claude mcp add noticedelta -- uv --directory <저장소 폴더> run python scripts/mcp_server.py --files <문서 폴더> --client claude-code
+claude mcp add maru -- uv --directory <저장소 폴더> run python scripts/mcp_server.py --files <문서 폴더> --client claude-code
 ```
 
 HWP·PDF를 읽으려면 Docker와 파서 이미지(`docker build -t noticedelta-parser infra/parser`)가 있어야 한다. 글(text)만 다루는 도구는 Docker 없이 돈다.
@@ -50,6 +50,20 @@ HWP·PDF를 읽으려면 Docker와 파서 이미지(`docker build -t noticedelta
 | `get_item(item_id)` | 원문 링크, 첨부, 뽑아 둔 필드, 버전 이력, 출처 API의 구조화 값 | A |
 | `list_changes(since, item_id, limit)` | 최근 변경(정정) 목록. 읽는 글이 바뀌지 않은 버전은 뺀다 | A |
 | `get_change(event_id, max_pairs)` | 바뀐 조각의 이전·이후 글(발췌)과 위치 | A |
+| `search_chunks(query, item_id, source, open_only, limit)` | **조각 검색(RAG의 검색 단계).** 낱말이 모두 들어간 조각(문단·표 칸)을 찾아, 인용 위치(본문·첨부, 쪽·표·행)와 원문 링크를 함께 준다. 각 항목의 지금 판만 본다. 낱말 부분 일치라 조사가 붙어도 찾지만, 뜻으로는 찾지 않는다. 후보는 최근 판 순으로 limit×5개까지 읽고 그 안에서 낱말 수로 줄 세운다(속도와 맞바꾼 타협). 지시가 든 줄은 자르기 전에 통째로 가린다. 합성 조각 20만 개에서 0.3~0.55초(SQLite) | A |
+
+앱 만들기(앱 소유자):
+
+| 도구 | 하는 일 |
+|---|---|
+| `app_schema`, `check_app`, `save_app`, `preview_app`, `enable_app`, `set_app_budget`, `app_status` | 정의 → 검사 → 초안 저장 → 지난 기록으로 비교 → 켜기 요청(소유자 승인) → 상태. `preview_app`은 다시 흘린 정정이 0건이면 그렇다고 알린다. `app_status`는 켜지 않은 앱이면 가장 새 판과 초안 수를 준다 |
+| `list_apps` | 내가 소유자·관리자인 앱: 켠 판, 가장 새 판, 초안 수, 지난 7일 나간 알림 |
+| `get_app(app_id, version)` | 판 목록과 한 판의 정의(0이면 켠 판, 없으면 가장 새 판). 남의 앱은 "없는 앱"으로 답한다 |
+| `get_action(action_id)` | 내가 요청한 효과의 상태(held·approved·committing·committed·discarded·expired·blocked·failed·undone)와 뜻, decide_by, commit_after. 남의 요청은 "없는 요청". 내 링크 없이 접속한 세션은 볼 수 없다고 답한다 |
+
+지원사업 앱 전용(설명이 `[지원사업 앱]`으로 시작한다. 다른 앱을 만들 때는 쓰지 않는다): `get_profile`, `check`, `explain`, `send_inquiry`. 이 표시는 조립(`agent.py`)에서 붙인다. 공통·엔진 층에는 도메인 낱말을 쓰지 않는다(tests/test_layers.py).
+
+도구 인자에는 설명이 붙어 MCP 입력 모양의 `description`으로 나간다. 예를 들어 `enable_app.on_switch`는 silent·summary를, `send_inquiry.kind`는 문의 종류를, `list_changes.since`는 YYYY-MM-DD를 알려 준다.
 
 피드백:
 

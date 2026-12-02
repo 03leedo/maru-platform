@@ -6,7 +6,7 @@
     uv run python scripts/mcp_server.py --list            # 내놓는 도구와 능력 속성·효과만 본다
 
 Claude Code에 붙이기:
-    claude mcp add noticedelta -- uv --directory <저장소 폴더> run python scripts/mcp_server.py --files <폴더>
+    claude mcp add maru -- uv --directory <저장소 폴더> run python scripts/mcp_server.py --files <폴더>
 
 내 정보 도구(get_profile, check, explain)를 쓰려면 .env에 내 링크 토큰을 둔다(NOTICEDELTA_MCP_LINK,
 웹 주소 /p/<토큰>의 토큰). 웹의 "내 정보 고치기"에서 에이전트 도우미(선택)에 동의해야 값이 나온다.
@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 from noticedelta import people  # noqa: E402
-from noticedelta.agent import build_gateway  # noqa: E402
+from noticedelta.agent import SERVER_INSTRUCTIONS, SERVER_NAME, build_gateway  # noqa: E402
 from noticedelta.config import load_env, open_db  # noqa: E402
 from noticedelta.grants import APP  # noqa: E402
 from noticedelta.parsing import parser_from_env  # noqa: E402
@@ -82,7 +82,9 @@ def main() -> None:
             s, app_id=APP.id, agent=args.client, person_id=person_id, now=now
         ).id
         s.commit()
-    build_gateway_server(gate, factory, sid).run("stdio")
+    build_gateway_server(
+        gate, factory, sid, name=SERVER_NAME, instructions=SERVER_INSTRUCTIONS
+    ).run("stdio")
 
 
 if __name__ == "__main__":

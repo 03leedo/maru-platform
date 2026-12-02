@@ -19,15 +19,23 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable, Collection
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
+import sqlalchemy as sa
+from pydantic import Field
 from sqlalchemy.orm import Session
 
 from noticedelta import app_registry, user_sources
 from noticedelta.appspec import AppDefinition, check_app
-from noticedelta.db.models import AppDefinitionRow, AppMemberRow
+from noticedelta.db.models import (
+    AgentSessionRow,
+    AppDefinitionRow,
+    AppMemberRow,
+    OutboxAlert,
+    ToolActionRow,
+)
 from noticedelta.grants import APP
 from noticedelta.sources import CATALOG
 from noticedelta.tooling import Tool
@@ -35,6 +43,21 @@ from noticedelta.tooling import Tool
 Preview = Callable[[AppDefinition, AppDefinition | None], dict]
 # 운영자가 저장소에서 넣는 앱의 id. DB에 아직 없어도 아무도 이 id로 앱을 만들 수 없다
 RESERVED = frozenset({APP.id})
+ACTION_MEANING = {  # get_action이 상태와 함께 주는 뜻(에이전트가 다음에 할 일을 고르게, tool_gateway의 상태)
+    "held": "사람의 결정을 기다린다(승인함). decide_by까지 결정이 없으면 expired가 된다. 기다리거나 사람에게 알린다",
+    "approved": "승인됐다. 보류 시간(commit_after)이 지나면 실행된다. 그 전에는 사람이 취소할 수 있다",
+    "committing": "실행하는 중이다. 잠시 뒤 다시 본다",
+    "committed": "실행됐다",
+    "discarded": "사람이 거절했거나 보류 중에 취소했거나 세션이 닫혔다. 같은 요청을 그대로 다시 내지 않는다",
+    "expired": "decide_by까지 사람이 결정하지 않아 기한이 지났다. 필요하면 다시 요청한다",
+    "blocked": "고친 내용이 정책에 막혔다. reason을 보고 요청을 고쳐 다시 낸다",
+    "failed": "실행하다 실패했다. reason을 보고 send_feedback으로 알리거나 다시 요청한다",
+    "undone": "실행한 것을 사람이 되돌렸다",
+}
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat(timespec="minutes") if value else None
 
 
 def _now() -> datetime:
@@ -170,7 +193,15 @@ def app_tools(
         with factory() as s:
             return user_sources.sheets(s, owner=person)
 
-    def check(definition: dict, actor: str | None = None) -> dict:
+    def check(
+        definition: Annotated[
+            dict,
+            Field(
+                description="앱 정의(app_schema 모양의 JSON 객체). owner는 비워도 된다: 저장할 때 접속한 사람으로 채운다"
+            ),
+        ],
+        actor: str | None = None,
+    ) -> dict:
         """앱 정의를 검사만 한다. 문제마다 어디가, 무엇이, 어떻게 고치는지 준다."""
         data = copy.deepcopy(definition)
         if isinstance(data, dict):  # 소유자 칸은 저장할 때 게이트웨이가 채운다
@@ -204,7 +235,15 @@ def app_tools(
             return f"정의에 문제 {len(problems)}개(check_app으로 자세히): {shown}"
         return None
 
-    def save_app(definition: dict, actor: str | None) -> dict:
+    def save_app(
+        definition: Annotated[
+            dict,
+            Field(
+                description="앱 정의(app_schema 모양의 JSON 객체). owner는 비워도 된다: 저장할 때 접속한 사람으로 채운다"
+            ),
+        ],
+        actor: str | None,
+    ) -> dict:
         """초안 판을 넣는다(켜지 않는다). 새 앱이면 부른 사람이 소유자가 된다."""
         data = copy.deepcopy(definition)
         data["owner"] = actor  # 정의의 소유자 칸은 게이트웨이가 넣은 사람으로
@@ -258,7 +297,11 @@ def app_tools(
             on = app_registry.current(s, app_id)
         if preview is None:
             return {"error": "이 서버에서는 미리 돌려 보기를 쓸 수 없다"}
-        return preview(draft, on if on is not None and on.version != version else None)
+        out = preview(draft, on if on is not None and on.version != version else None)
+        if out.get("events") == 0:
+            out["note"] = ("기록된 정정이 없어 비교할 것이 없다. 이 앱이 읽는 출처에 정정이 쌓이면 다시 돌린다"
+                           "(지금은 개발 세트의 정정만 다시 흘린다)")  # fmt: skip
+        return out
 
     def validate_version(args: dict) -> str | None:
         if not isinstance(args.get("app_id"), str) or type(args.get("version")) is not int:
@@ -270,7 +313,17 @@ def app_tools(
             return "on_switch는 silent(조용히 반영) 또는 summary(사람마다 한 번 요약)다"
         return validate_version(args)
 
-    def enable_app(app_id: str, version: int, actor: str | None, on_switch: str = "silent") -> dict:
+    def enable_app(
+        app_id: str,
+        version: int,
+        actor: str | None,
+        on_switch: Annotated[
+            str,
+            Field(
+                description="이미 켠 판을 바꿀 때 구독자에게: silent(조용히 반영) 또는 summary(사람마다 한 번 요약)"
+            ),
+        ] = "silent",
+    ) -> dict:
         """판을 켠다. 소유자의 확인을 받고 보류 시간이 지나야 켜진다. 켜면 구독자가 있는 사업을 새 판으로
         다시 계산한다(정정 알림은 내지 않는다). on_switch: silent(조용히) 또는 summary(사람마다 한 번 요약)."""
         from noticedelta.pipeline import enqueue_rebase
@@ -302,7 +355,20 @@ def app_tools(
         with factory() as s:
             app = app_registry.current(s, app_id) or (APP if app_id == APP.id else None)
             if app is None:
-                return {"error": f"켠 판이 없는 앱: {app_id}"}
+                rows = _versions(s, app_id)
+                if not rows:
+                    return {"error": f"없는 앱: {app_id}"}
+                drafts = sum(r.enabled_at is None for r in rows)
+                return {
+                    "app_id": app_id,
+                    "enabled": None,
+                    "latest_version": rows[-1].version,
+                    "drafts": drafts,
+                    "summary": [
+                        f"아직 켜지 않았습니다. 가장 새 판은 {rows[-1].version}이고 초안은 {drafts}개입니다. "
+                        "preview_app으로 비교한 뒤 enable_app으로 켭니다."
+                    ],
+                }
             at = now()
             kst = timezone(timedelta(hours=9))
             today = at.astimezone(kst).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -310,6 +376,115 @@ def app_tools(
             out = status(s, app, root=snapshots, since=at - timedelta(days=days),
                          now=at, primary=APP.id, daily=daily, today=today)  # fmt: skip
         return {**out, "summary": describe(out)}
+
+    def _versions(s: Session, app_id: str) -> list[AppDefinitionRow]:
+        return list(s.scalars(sa.select(AppDefinitionRow).where(AppDefinitionRow.app_id == app_id)
+                              .order_by(AppDefinitionRow.version)))  # fmt: skip
+
+    def list_apps(actor: str | None) -> dict:
+        """내가 소유자이거나 관리자인 앱: 켠 판, 가장 새 판, 초안 수, 지난 7일 나간 알림."""
+        person = _person(actor)
+        if person is None:
+            return {"apps": []}
+        since = (now() - timedelta(days=7)).astimezone(UTC).replace(tzinfo=None)
+        with factory() as s:
+            roles: dict[str, set[str]] = {}
+            members = sa.select(AppMemberRow.app_id, AppMemberRow.role).where(
+                AppMemberRow.person_id == person, AppMemberRow.removed_at.is_(None)
+            )  # 빠진 사람에게는 보이지 않는다(roles_of와 같은 규칙)
+            for app_id, role in s.execute(members):
+                roles.setdefault(app_id, set()).add(role)
+            out = []
+            for app_id in sorted(roles):
+                rows = _versions(s, app_id)
+                if not rows:
+                    continue
+                on = app_registry.current(s, app_id)
+                sent = s.scalar(
+                    sa.select(sa.func.count())
+                    .select_from(OutboxAlert)
+                    .where(
+                        OutboxAlert.app_id == app_id,
+                        OutboxAlert.status.in_(("sent", "corrected")),
+                        OutboxAlert.sent_at >= since,
+                    )
+                )
+                out.append({
+                    "app_id": app_id,
+                    "title": on.title if on else rows[-1].body.get("title"),
+                    "role": app_registry.OWNER if app_registry.OWNER in roles[app_id]
+                    else sorted(roles[app_id])[0],
+                    "enabled_version": on.version if on else None,
+                    "latest_version": rows[-1].version,
+                    "drafts": sum(r.enabled_at is None for r in rows),
+                    "sent_7d": sent,
+                })  # fmt: skip
+        return {"apps": out}
+
+    def get_app(
+        app_id: str,
+        actor: str | None,
+        version: Annotated[
+            int, Field(description="볼 판. 0이면 켠 판, 켠 판이 없으면 가장 새 판")
+        ] = 0,
+    ) -> dict:
+        """앱 하나의 판 목록과 한 판의 정의(내가 소유자·관리자인 앱, 또는 운영자의 앱)."""
+        with factory() as s:
+            if app_id not in RESERVED and not app_registry.roles_of(s, app_id, _person(actor)):
+                return {"error": f"없는 앱: {app_id}"}  # 남의 앱은 있는지도 말하지 않는다
+            rows = _versions(s, app_id)
+            if not rows:
+                return {"error": f"없는 앱: {app_id}"}
+            on = app_registry.current(s, app_id)
+            if version == 0:
+                version = on.version if on else rows[-1].version
+            row = next((r for r in rows if r.version == version), None)
+            if row is None:
+                return {"error": f"{app_id}에 판 {version}이 없다"}
+            enabled = on.version if on else None
+            return {
+                "app_id": app_id,
+                "version": version,
+                "enabled": enabled == version,
+                "versions": [
+                    {
+                        "version": r.version,
+                        "enabled": enabled == r.version,
+                        "enabled_at": _iso(r.enabled_at),
+                        "created_at": _iso(r.created_at),
+                    }
+                    for r in rows
+                ],  # fmt: skip
+                "definition": row.body,
+            }
+
+    def get_action(
+        action_id: Annotated[str, Field(description="요청의 id(효과 도구 결과의 action.id)")],
+        actor: str | None,
+    ) -> dict:
+        """내 세션이 요청한 효과 하나의 상태: 승인을 기다리나, 승인됐나, 실행됐나, 버려졌나."""
+        person = _person(actor)
+        if person is None:
+            return {"error": "사람이 정해지지 않은 세션(내 링크 없이 접속)은 요청의 상태를 볼 수 없다. "
+                             "내 링크(NOTICEDELTA_MCP_LINK)를 주고 다시 접속하거나, 사람에게 승인함을 보라고 알린다"}  # fmt: skip
+        with factory() as s:
+            row = s.execute(
+                sa.select(ToolActionRow, AgentSessionRow.person_id)
+                .join(AgentSessionRow, AgentSessionRow.id == ToolActionRow.session_id)
+                .where(ToolActionRow.id == action_id)
+            ).first()
+            if row is None or row[1] != person:
+                return {"error": f"없는 요청: {action_id}"}
+            a = row[0]
+            return {
+                "id": a.id,
+                "tool": a.tool,
+                "status": a.status,
+                "meaning": ACTION_MEANING.get(a.status, ""),
+                "reason": a.reason,
+                "decide_by": _iso(a.decide_by),
+                "commit_after": _iso(a.commit_after),
+            }
 
     def validate_budget(args: dict) -> str | None:
         from noticedelta.budgets import others_cap
@@ -335,6 +510,22 @@ def app_tools(
     return [
         Tool("app_schema", "앱 정의의 JSON 스키마를 준다.", app_schema),
         Tool(
+            "list_apps",
+            "내가 소유자이거나 관리자인 앱 목록: 켠 판, 가장 새 판, 초안 수, 지난 7일 나간 알림.",
+            list_apps,
+        ),
+        Tool(
+            "get_app",
+            "앱 하나의 판 목록과 한 판의 정의를 준다(기본은 켠 판, 없으면 가장 새 판).",
+            get_app,
+        ),
+        Tool(
+            "get_action",
+            "내가 요청한 효과(앱 켜기, 예산, 메일, 출처 등록) 하나의 상태와 뜻을 준다. 승인을 기다리는지, "
+            "승인돼 보류 중인지, 실행됐는지, 버려졌는지 본다.",
+            get_action,
+        ),
+        Tool(
             "app_status",
             "앱의 상태(수집·형식 변화·파싱·붙잡힌 알림·예산)를 숫자와 사람 말 요약으로 준다.",
             app_status,
@@ -355,11 +546,13 @@ def app_tools(
             "check_app",
             "앱 정의를 검사만 한다. 문제마다 어디가·무엇이·어떻게 고치는지 준다. 아무것도 남기지 않는다.",
             check,
+            version="2",
         ),
         Tool(
             "save_app",
             "앱 정의의 초안 판을 넣는다(켜지 않는다). 새 앱이면 내가 소유자가 된다. 되돌릴 수 있다.",
             save_app,
+            version="2",
             effect="internal",
             undo=undo_save,
             authorize=may_save,
@@ -377,6 +570,7 @@ def app_tools(
             "앱의 판을 켠다. 구독자의 알림이 바뀌는 일이라 소유자의 확인을 받고 보류 시간 뒤에 켜진다.",
             enable_app,
             frozenset({"C"}),
+            version="2",
             effect="external",
             confirm=True,
             authorize=existing_owner,

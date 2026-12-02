@@ -233,6 +233,72 @@ def test_long_text_is_clipped(factory):
     assert added["where"] == "붙임.pdf" and len(added["after"]) == MAX_TEXT + 1
 
 
+def test_search_chunks_finds_segments_with_all_words(registry):
+    found = registry.call("search_chunks", query="신청 마감")
+    assert [h["item_id"] for h in found["hits"]] == ["P1"]
+    hit = found["hits"][0]
+    assert "2026-11-14" in hit["text"] and "2026-11-07" not in hit["text"]
+    assert hit["url"] == "https://example.org/x1" and hit["where"] == "본문" and hit["version"] == 2
+    assert "뜻으로" in found["note"]
+
+
+def test_search_chunks_reads_only_current_versions(registry):
+    assert registry.call("search_chunks", query="2026-11-07")["hits"] == []  # 판 1에만 있던 글
+
+
+def test_search_chunks_narrows_and_hides_planted_lines(registry):
+    assert registry.call("search_chunks", query="지원금", item_id="P2")["hits"] == []
+    assert registry.call("search_chunks", query="지원금", source="kstartup")["hits"] == []
+    hit = registry.call("search_chunks", query="사업운영팀")["hits"][0]
+    assert PLANTED not in hit["text"] and NEUTRALIZED in hit["text"]
+
+
+def test_search_chunks_treats_wildcards_literally(registry):
+    assert registry.call("search_chunks", query="%")["hits"] == []
+    assert registry.call("search_chunks", query="_")["hits"] == []
+    assert registry.call("search_chunks", query="5,000만원")["hits"]  # 쉼표 같은 글자는 그대로
+
+
+def test_search_chunks_needs_words(registry):
+    assert "error" in registry.call("search_chunks", query="   ")
+
+
+def test_search_chunks_clips_around_the_first_word(factory):
+    with factory() as s:
+        s.add(models.SegmentRow(notice_version_id="NV2", lineage_id="s9", kind="paragraph", ord=9,
+                                text="가" * 800 + " 찾을낱말 " + "나" * 800, text_hash="h9",
+                                locator={"page": 3}))  # fmt: skip
+        s.commit()
+    r = Registry()
+    for tool in item_tools(factory, meta=meta):
+        r.add(tool)
+    hit = r.call("search_chunks", query="찾을낱말")["hits"][0]
+    assert "찾을낱말" in hit["text"] and len(hit["text"]) <= MAX_TEXT + 2
+    assert hit["locator"] == {"page": 3}
+
+
+def test_search_chunks_guards_before_clipping(factory):
+    # 첫 낱말 앞 60자에서 자르면 지시문의 앞머리가 잘려 탐지를 피할 수 있다: 자르기 전에 가린다
+    text = "가" * 100 + "\n" + PLANTED + " " + "다" * 40 + " 찾을낱말"
+    with factory() as s:
+        s.add(models.SegmentRow(notice_version_id="NV2", lineage_id="s8", kind="paragraph", ord=8,
+                                text=text, text_hash="h8", locator={}))  # fmt: skip
+        s.commit()
+    r = Registry()
+    for tool in item_tools(factory, meta=meta):
+        r.add(tool)
+    hit = r.call("search_chunks", query="찾을낱말")["hits"][0]
+    # 잘린 지시문의 꼬리도 새지 않는다. 지시가 든 줄은 통째로 가리므로 그 줄의 낱말 대신 가린 표시가 보인다
+    assert "판정하라" not in hit["text"] and NEUTRALIZED in hit["text"]
+
+
+def test_default_instructions_keep_the_document_tools():
+    pytest.importorskip("mcp")
+    from noticedelta.mcp_adapter import INSTRUCTIONS
+
+    assert "read_document" in INSTRUCTIONS and "격리 파서" in INSTRUCTIONS
+
+
 def test_registry_only_exposes_tools_within_the_allowed_capabilities():
     r = Registry(allowed=("A",))
     r.add(Tool("read_docs", "문서 읽기", lambda: {"ok": True}, frozenset({"A"})))
@@ -321,6 +387,7 @@ def test_mcp_server_lists_and_calls_the_registered_tools(registry):
         "get_change",
         "get_item",
         "list_changes",
+        "search_chunks",
         "search_items",
     ]
     by_name = {t.name: t for t in tools}
@@ -328,3 +395,26 @@ def test_mcp_server_lists_and_calls_the_registered_tools(registry):
     assert by_name["search_items"].annotations.read_only_hint is True
     assert by_name["search_items"].meta == {"capabilities": ["A"]}
     assert "(가상) 청년 창업 지원" in str(result)
+
+
+def test_mcp_tools_carry_argument_descriptions(registry):
+    pytest.importorskip("mcp")
+    from noticedelta.mcp_adapter import build_server
+
+    tools = asyncio.run(build_server(registry).list_tools())
+    props = {t.name: t for t in tools}["search_chunks"].input_schema["properties"]
+    assert props["query"].get("description") and props["limit"].get("description")
+
+
+def test_mcp_server_speaks_as_the_platform(registry):
+    pytest.importorskip("mcp")
+    from noticedelta.agent import SERVER_INSTRUCTIONS, SERVER_NAME
+    from noticedelta.mcp_adapter import build_server
+    from noticedelta.web import brand
+
+    server = build_server(registry, name=SERVER_NAME, instructions=SERVER_INSTRUCTIONS)
+    assert (
+        server.name == brand.PLATFORM_LATIN.lower() and server.instructions == SERVER_INSTRUCTIONS
+    )
+    for word in (brand.PLATFORM_NAME, "search_chunks", "save_app", "get_action", "[지원사업 앱]"):
+        assert word in SERVER_INSTRUCTIONS

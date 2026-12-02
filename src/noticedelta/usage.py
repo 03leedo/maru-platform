@@ -19,9 +19,10 @@ import uuid
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Annotated, Any
 
 import sqlalchemy as sa
+from pydantic import Field
 from sqlalchemy.orm import Session
 
 from noticedelta.db.models import AgentFeedback, ToolCallRow
@@ -170,7 +171,18 @@ class UsageLog:
 
 
 def feedback_tool(usage: UsageLog) -> Tool:
-    def send_feedback(kind: str, message: str, tool: str = "") -> dict:
+    def send_feedback(
+        kind: Annotated[
+            str,
+            Field(
+                description="wrong(틀림), lacking(부족함), confusing(헷갈림), slow(느림), missing_tool(없는 도구), other"
+            ),
+        ],
+        message: Annotated[
+            str, Field(description="무엇이 기대와 달랐나. 개인정보나 문서 원문은 넣지 않는다")
+        ],
+        tool: Annotated[str, Field(description="관련된 도구 이름(있으면)")] = "",
+    ) -> dict:
         """도구가 기대와 다르게 동작하거나, 결과가 틀렸거나 부족하거나, 필요한 도구가 없을 때 남긴다.
 
         kind: wrong(틀림) / lacking(부족함) / confusing(헷갈림) / slow(느림) / missing_tool(없는 도구) / other.
@@ -183,6 +195,7 @@ def feedback_tool(usage: UsageLog) -> Tool:
         "이 서버의 도구가 기대와 다르게 동작하거나, 결과가 틀렸거나 부족하거나, 필요한 도구가 없을 때 "
         "남긴다. 운영자가 읽고 도구를 고친다. 개인정보나 문서 원문은 넣지 않는다.",
         send_feedback,
+        version="2",
     )
 
 

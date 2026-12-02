@@ -18,8 +18,9 @@ from datetime import UTC, datetime
 from email.message import EmailMessage
 from email.utils import make_msgid
 from pathlib import Path
-from typing import Protocol
+from typing import Annotated, Protocol
 
+from pydantic import Field
 from sqlalchemy.orm import Session
 
 from noticedelta.db.models import Item
@@ -76,7 +77,14 @@ def inquiry_tool(
             return f"본문은 {MAX_BODY}자까지의 글이다"
         return None
 
-    def send_inquiry(item_id: str, to: str, kind: str, body: str = "") -> dict:
+    def send_inquiry(
+        item_id: Annotated[str, Field(description="문의할 항목(search_items의 item_id)")],
+        to: Annotated[
+            str, Field(description="받는 주소. 출처가 알려 준 문의처만 된다(get_item으로 본다)")
+        ],
+        kind: str,  # 설명은 아래에서 단다(종류 목록이 인자 kinds에서 온다)
+        body: Annotated[str, Field(description="덧붙일 말(선택, 개인정보는 넣지 않는다)")] = "",
+    ) -> dict:
         """항목 하나에 대해 기관에 묻는 메일을 보낸다(승인·보류 뒤에 나간다)."""
         with factory() as s:
             item = s.get(Item, item_id)
@@ -88,6 +96,11 @@ def inquiry_tool(
         subject = " ".join(f"[문의] {title}".split())[:150]  # 머리글은 한 줄로
         return outbox.send(to.strip(), subject, text)
 
+    # from __future__ 때문에 주석은 글자로 남는데, kinds는 이 함수의 지역 값이라 나중에 풀 수 없다.
+    # 그래서 이 칸만 실제 객체로 넣는다(MCP 입력 모양의 설명이 된다)
+    send_inquiry.__annotations__["kind"] = Annotated[
+        str, Field(description="문의 종류: " + ", ".join(f"{k}({v})" for k, v in kinds.items()))
+    ]
     return Tool(
         "send_inquiry",
         "항목(공고) 하나에 대해 기관의 문의처로 메일을 보낸다. 바로 나가지 않고, 필요하면 사람의 승인을"
@@ -100,4 +113,5 @@ def inquiry_tool(
         form=("item_id", "to", "kind"),
         validate=validate,
         logged_args=("item_id", "kind"),
+        version="2",
     )
