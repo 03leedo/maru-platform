@@ -1,6 +1,6 @@
 """판정 화면을 띄운다 (작업 목록 7번).
 
-    uv sync --extra web
+    uv sync --extra web --extra mcp     # 원격 MCP(NOTICEDELTA_MCP_HTTP=1)를 켜려면 mcp가 필요하다
     uv run python scripts/web.py --demo     # data/demo.db에 가상 사업 셋과 콘솔 데모를 넣고 띄운다
     uv run python scripts/web.py            # .env의 DATABASE_URL(기본 sqlite:///data/dev.db)
 

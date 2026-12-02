@@ -44,9 +44,10 @@ make demo      # 변경 영향 엔진 시나리오를 녹화된 응답으로 재
 모든 도구 호출은 도구 게이트웨이를 지난다. 밖으로 나가는 일(앱 켜기, 메일, 출처 등록)은 사람이 승인함에서 확인한 뒤 실행된다.
 
 ```bash
-# 로컬(stdio)
-claude mcp add maru -- uv --directory <저장소> run --extra web --extra mcp python scripts/mcp_server.py --client claude-code
-# 배포한 마루(원격, 앱 소유자·관리자만)
+# 로컬(stdio). 내 링크 토큰은 .env의 NOTICEDELTA_MCP_LINK에 둔다(명령줄에 쓰지 않는다).
+# 토큰이 없으면 사람이 정해지지 않은 세션이라 앱 만들기와 내 정보 도구를 쓸 수 없다.
+claude mcp add maru -- uv --directory <저장소> run --extra web --extra mcp python scripts/mcp_server.py --files <문서 폴더> --client claude-code
+# 배포한 마루(원격): 앱 소유자·관리자, 또는 운영자가 허락한 사람(NOTICEDELTA_MCP_ALLOW)
 claude mcp add --transport http maru https://<마루 주소>/mcp --header "Authorization: Bearer <내 링크 토큰>"
 ```
 

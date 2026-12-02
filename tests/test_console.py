@@ -825,3 +825,30 @@ def test_skipped_sources_do_not_paint_the_collect_tile_red(web):
         path.write_text(json.dumps(data), encoding="utf-8")
     page = web.client.get(f"/p/{web.token}/console").text
     assert "28 / 28번 정상" in text(page) and "cell fail" not in page
+
+
+def test_platform_name_is_not_hard_coded_in_python():
+    """사용자에게 보이는 글(문자열 상수)에 플랫폼 이름을 직접 적지 않는다. 주석·독스트링은 괜찮다."""
+    import ast
+    from pathlib import Path
+
+    root = Path(brand.__file__).resolve().parents[1]
+    names = (brand.PLATFORM_NAME, brand.PLATFORM_LATIN.lower())
+    found = []
+    for path in root.rglob("*.py"):
+        if path.name == "brand.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        docs = {id(n.body[0].value) for n in ast.walk(tree)
+                if isinstance(n, ast.Module | ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+                and n.body and isinstance(n.body[0], ast.Expr)}  # fmt: skip
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str | bytes)
+                and id(node) not in docs
+            ):
+                text = node.value.decode("latin-1") if isinstance(node.value, bytes) else node.value
+                if any(n in text.lower() if n.isascii() else n in text for n in names):
+                    found.append(f"{path.relative_to(root)}:{node.lineno}")
+    assert found == []
