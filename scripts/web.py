@@ -45,6 +45,11 @@ def main() -> None:
         contact=os.environ.get("NOTICEDELTA_CONTACT"),
         snapshots=snapshots,
         demo_link=link,
+        # 원격 MCP(/mcp): 앱 소유자·관리자와 허락한 사람(사람 id를 쉼표로)만. docs/mcp.md
+        mcp=os.environ.get("NOTICEDELTA_MCP_HTTP") == "1",
+        mcp_allow={
+            p.strip() for p in os.environ.get("NOTICEDELTA_MCP_ALLOW", "").split(",") if p.strip()
+        },
     )
     uvicorn.run(app, host=args.host, port=args.port)
 
