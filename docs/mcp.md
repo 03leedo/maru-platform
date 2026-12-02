@@ -87,11 +87,15 @@ uv run python scripts/usage_report.py --purge-days 180
 ## 구조
 
 ```text
-scripts/mcp_server.py   조립: 도구를 등록부에 넣고 서버를 띄운다
-mcp_adapter (공통)      등록부의 도구를 MCP로 내놓는다. 엔진도 도메인도 모른다
+scripts/mcp_server.py   로컬(stdio) 서버를 띄운다
+web/mcp_http.py (앱)    원격(/mcp): 토큰·자격·한도를 본 뒤 그 사람의 게이트웨이 세션으로 부른다
+agent.py (앱)           도구를 모아 게이트웨이를 만든다. 서버 이름·안내문, [지원사업 앱] 표시, 출처 표기
+mcp_adapter (공통)      도구를 MCP로 내놓는다(인자 설명 포함). 엔진도 도메인도 모른다
+tool_gateway (공통)     세션 오염 표시, 전이 시점 판단, 승인과 보류 후 확정
 tooling (공통)          Tool(이름·설명·함수·능력 속성), Registry, 결과 가리기
 doc_tools (엔진)        문서 읽기·두 판 비교·글 검사
-item_tools (엔진)       항목·변경을 읽는 도구
+item_tools (엔진)       항목·변경 조회, 조각 검색(search_chunks)
+app_tools (앱)          앱 만들기·상태, 내 앱·요청 상태(list_apps, get_app, get_action)
 ```
 
 - **경로 입력**: 서버를 띄울 때 `--files`로 준 폴더 안만 읽는다. 경로를 끝까지 풀어(`..`, 링크) 확인한다. `--files`가 없으면 경로로는 받지 않는다. 파일은 20MB까지.
