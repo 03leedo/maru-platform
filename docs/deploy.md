@@ -60,6 +60,21 @@ sudo docker compose -f deploy/compose.yml --env-file .env up -d
 sudo systemctl enable --now noticedelta-web noticedelta-collect.timer noticedelta-backup.timer
 ```
 
+## 원격 MCP 켜기 (선택)
+
+에이전트가 배포한 마루에 붙게 하려면 `.env`에 아래 값을 넣고 웹을 다시 띄운다(`sudo systemctl restart noticedelta-web`). Caddy와 k3s 설정은 그대로다. `/mcp`도 웹이 받는다.
+
+- `NOTICEDELTA_MCP_HTTP=1`
+- `NOTICEDELTA_MCP_ALLOW=<사람 id>,...`: 앱이 아직 없는데 붙어야 하는 사람(처음 앱을 만드는 사람). 앱 소유자·관리자는 적지 않아도 붙는다.
+
+사람 id는 그 사람의 링크 토큰으로 찾는다(서버에서, 토큰은 채팅에 올리지 않는다).
+
+```bash
+sudo -u noticedelta .venv/bin/python -c "from noticedelta.config import load_env, open_db; from noticedelta import people; load_env(); _, f = open_db(); print(people.resolve(f(), input('토큰: ')))"
+```
+
+붙는 방법과 자격은 [mcp.md](mcp.md)의 "원격으로 붙기"에 있다.
+
 ## 집 PC의 데이터 옮기기
 
 원문 기록(`data/snapshots`)만 옮기고, DB는 서버에서 새로 만든다. 같은 원문을 다시 처리하면 같은 결과가 나온다.
