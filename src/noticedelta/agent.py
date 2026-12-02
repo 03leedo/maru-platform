@@ -29,6 +29,7 @@ from noticedelta.parsing import Parser
 from noticedelta.person_tools import person_tools
 from noticedelta.programs import api_contacts, api_meta
 from noticedelta.source_tools import source_tools
+from noticedelta.sources import CATALOG
 from noticedelta.tool_gateway import ToolGateway
 from noticedelta.tooling import Tool
 from noticedelta.usage import UsageLog, feedback_tool
@@ -82,6 +83,20 @@ SERVER_INSTRUCTIONS = f"""{brand.PLATFORM_NAME}({brand.PLATFORM_LATIN})는 공�
 - 이 서버는 도구 호출을 기록한다(도구, 인자의 모양, 결과 크기, 오류). 인자 값과 결과 내용은 남기지 않는다."""
 
 
+ATTRIBUTION_HOW = "발췌는 고치지 말고 출처(이름·이용 조건)를 함께 밝힌다. 원문은 url에서 확인한다"
+
+
+def source_attribution(source_id: str) -> dict:
+    """출처 표기: 이름과 이용 조건(출처 한 장의 terms.license, docs/research/terms.md)."""
+    sheet = CATALOG.get(source_id)
+    return {
+        "source": source_id,
+        "title": sheet.title if sheet else source_id,
+        "license": sheet.terms.license if sheet else "출처의 이용 조건을 따른다",
+        "how": ATTRIBUTION_HOW,
+    }
+
+
 def _labelled(tool: Tool) -> Tool:
     """지원사업 앱 전용 도구라고 설명 앞에 적는다(설명이 바뀌었으니 판도 바꾼다)."""
     return replace(tool, description=APP_LABEL + tool.description, version=f"{tool.version}-app")
@@ -107,7 +122,7 @@ def agent_tools(
     ]
     tools = [
         *doc_tools(parser, roots),
-        *item_tools(factory, meta=api_meta),
+        *item_tools(factory, meta=api_meta, attribution=source_attribution),
         *(_labelled(t) for t in grants_only),
         *source_tools(factory),
         *app_tools(

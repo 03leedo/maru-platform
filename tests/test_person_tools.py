@@ -153,3 +153,11 @@ def test_gateway_server_shows_argument_descriptions(env):
     assert "missing_tool" in str(ann["kind"])
     assert "YYYY-MM-DD" in by_name["list_changes"]["since"]["description"]
     assert "app_schema" in by_name["save_app"]["definition"]["description"]
+
+
+def test_source_attribution_reads_the_catalog():
+    from noticedelta.agent import source_attribution
+
+    got = source_attribution("bizinfo")
+    assert got["license"].startswith("공공누리") and got["title"] and "출처" in got["how"]
+    assert "이용 조건" in source_attribution("nope")["license"]

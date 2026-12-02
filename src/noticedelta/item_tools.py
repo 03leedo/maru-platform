@@ -89,8 +89,18 @@ def _where(locator: dict | None) -> str:
 
 
 def item_tools(
-    session_factory: Callable[[], Session], *, meta: MetaReader | None = None
+    session_factory: Callable[[], Session],
+    *,
+    meta: MetaReader | None = None,
+    attribution: Callable[[str], dict] | None = None,
 ) -> list[Tool]:
+    """attribution: 출처 id → 출처 표기(이름, 이용 조건). 주면 글을 돌려주는 도구의 결과에 단다."""
+
+    def credits(sources: list[str]) -> dict:
+        if attribution is None:
+            return {}
+        return {"attribution": [attribution(src) for src in dict.fromkeys(sources)]}
+
     def postings(s: Session, item_id: str) -> list[dict]:
         rows = s.scalars(sa.select(Notice).where(Notice.item_id == item_id)).all()
         return [
@@ -161,7 +171,7 @@ def item_tools(
         posting = aliased(Notice)
         with session_factory() as s:
             q = (
-                sa.select(SegmentRow, Item, ItemVersion, Notice.url)
+                sa.select(SegmentRow, Item, ItemVersion, Notice.url, Notice.source_id)
                 .join(ItemVersion, ItemVersion.notice_version_id == SegmentRow.notice_version_id)
                 .join(Item, sa.and_(Item.id == ItemVersion.item_id,
                                     Item.current_version_no == ItemVersion.version_no))
@@ -195,10 +205,11 @@ def item_tools(
                     # 자르기 전에 가린다: 자른 뒤면 지시문의 앞머리가 잘려 탐지를 피할 수 있다
                     "text": _around(guard(seg.text)[0], [*terms, NEUTRALIZED]),
                     "url": url,
+                    "source": source,
                 }
-                for seg, item, pv, url in scored[:limit]
+                for seg, item, pv, url, source in scored[:limit]
             ]
-        return {"hits": hits, "note": CHUNK_NOTE}
+        return {"hits": hits, "note": CHUNK_NOTE, **credits([h["source"] for h in hits])}
 
     def get_item(item_id: str) -> dict:
         """항목 하나의 지금 상태: 원문 링크, 첨부, 뽑아 둔 필드, 버전 이력."""
@@ -212,6 +223,7 @@ def item_tools(
                 .order_by(ItemVersion.version_no)
             ).all()
             out = {**summary(s, p), "postings": postings(s, p.id)}
+            out |= credits([x["source"] for x in out["postings"]])
             out["version_history"] = [
                 {"version_no": v.version_no, "seen_at": _iso(v.source_time)} for v in versions
             ]
@@ -301,7 +313,9 @@ def item_tools(
                     }
                 )
             shown = pairs[: max(1, min(max_pairs, MAX_PAIRS))]
+            sources = [x["source"] for x in postings(s, ev.item_id)]
             return {
+                **credits(sources),
                 "event_id": ev.id,
                 "item_id": ev.item_id,
                 "title": title,

@@ -418,3 +418,20 @@ def test_mcp_server_speaks_as_the_platform(registry):
     )
     for word in (brand.PLATFORM_NAME, "search_chunks", "save_app", "get_action", "[지원사업 앱]"):
         assert word in SERVER_INSTRUCTIONS
+
+
+def test_item_tools_attach_attribution(factory):
+    r = Registry()
+    for tool in item_tools(
+        factory, meta=meta, attribution=lambda sid: {"source": sid, "license": "L"}
+    ):
+        r.add(tool)
+    found = r.call("search_chunks", query="신청 마감")
+    assert found["hits"][0]["source"] == "bizinfo"
+    assert found["attribution"] == [{"source": "bizinfo", "license": "L"}]
+    assert r.call("get_item", item_id="P1")["attribution"] == [
+        {"source": "bizinfo", "license": "L"}
+    ]
+    assert r.call("get_change", event_id="E2")["attribution"] == [
+        {"source": "bizinfo", "license": "L"}
+    ]
