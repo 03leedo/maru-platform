@@ -17,6 +17,7 @@ from pathlib import Path
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from noticedelta import user_sources
 from noticedelta.app_tools import Preview, app_tools, backtest_preview
 from noticedelta.appspec import AppDefinition
 from noticedelta.config import snapshots_root
@@ -86,9 +87,13 @@ SERVER_INSTRUCTIONS = f"""{brand.PLATFORM_NAME}({brand.PLATFORM_LATIN})는 공�
 ATTRIBUTION_HOW = "발췌는 고치지 말고 출처(이름·이용 조건)를 함께 밝힌다. 원문은 url에서 확인한다"
 
 
-def source_attribution(source_id: str) -> dict:
-    """출처 표기: 이름과 이용 조건(출처 한 장의 terms.license, docs/research/terms.md)."""
+def source_attribution(session: Session | None, source_id: str) -> dict:
+    """출처 표기: 이름과 이용 조건(출처 한 장의 terms.license, docs/research/terms.md).
+
+    운영자의 출처(CATALOG)가 아니면 사용자가 등록한 출처의 장을 본다(등록할 때 적은 이용 조건)."""
     sheet = CATALOG.get(source_id)
+    if sheet is None and session is not None:
+        sheet = user_sources.sheets(session).get(source_id)
     return {
         "source": source_id,
         "title": sheet.title if sheet else source_id,

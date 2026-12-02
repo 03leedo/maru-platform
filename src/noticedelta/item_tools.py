@@ -92,14 +92,14 @@ def item_tools(
     session_factory: Callable[[], Session],
     *,
     meta: MetaReader | None = None,
-    attribution: Callable[[str], dict] | None = None,
+    attribution: Callable[[Session, str], dict] | None = None,
 ) -> list[Tool]:
-    """attribution: 출처 id → 출처 표기(이름, 이용 조건). 주면 글을 돌려주는 도구의 결과에 단다."""
+    """attribution: (DB 세션, 출처 id) → 출처 표기(이름, 이용 조건). 주면 글을 돌려주는 도구의 결과에 단다."""
 
-    def credits(sources: list[str]) -> dict:
+    def credits(s: Session, sources: list[str]) -> dict:
         if attribution is None:
             return {}
-        return {"attribution": [attribution(src) for src in dict.fromkeys(sources)]}
+        return {"attribution": [attribution(s, src) for src in dict.fromkeys(sources)]}
 
     def postings(s: Session, item_id: str) -> list[dict]:
         rows = s.scalars(sa.select(Notice).where(Notice.item_id == item_id)).all()
@@ -209,7 +209,7 @@ def item_tools(
                 }
                 for seg, item, pv, url, source in scored[:limit]
             ]
-        return {"hits": hits, "note": CHUNK_NOTE, **credits([h["source"] for h in hits])}
+        return {"hits": hits, "note": CHUNK_NOTE, **credits(s, [h["source"] for h in hits])}
 
     def get_item(item_id: str) -> dict:
         """항목 하나의 지금 상태: 원문 링크, 첨부, 뽑아 둔 필드, 버전 이력."""
@@ -223,7 +223,7 @@ def item_tools(
                 .order_by(ItemVersion.version_no)
             ).all()
             out = {**summary(s, p), "postings": postings(s, p.id)}
-            out |= credits([x["source"] for x in out["postings"]])
+            out |= credits(s, [x["source"] for x in out["postings"]])
             out["version_history"] = [
                 {"version_no": v.version_no, "seen_at": _iso(v.source_time)} for v in versions
             ]
@@ -315,7 +315,7 @@ def item_tools(
             shown = pairs[: max(1, min(max_pairs, MAX_PAIRS))]
             sources = [x["source"] for x in postings(s, ev.item_id)]
             return {
-                **credits(sources),
+                **credits(s, sources),
                 "event_id": ev.id,
                 "item_id": ev.item_id,
                 "title": title,

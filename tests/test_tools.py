@@ -423,7 +423,7 @@ def test_mcp_server_speaks_as_the_platform(registry):
 def test_item_tools_attach_attribution(factory):
     r = Registry()
     for tool in item_tools(
-        factory, meta=meta, attribution=lambda sid: {"source": sid, "license": "L"}
+        factory, meta=meta, attribution=lambda s, sid: {"source": sid, "license": "L"}
     ):
         r.add(tool)
     found = r.call("search_chunks", query="신청 마감")

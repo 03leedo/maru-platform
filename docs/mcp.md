@@ -105,7 +105,7 @@ item_tools (엔진)       항목·변경을 읽는 도구
 배포한 마루의 웹 앱이 `https://<마루 주소>/mcp`(Streamable HTTP)로 같은 도구를 내놓는다(`web/mcp_http.py`, 설계: [superpowers/specs/2026-12-02-remote-mcp-design.md](superpowers/specs/2026-12-02-remote-mcp-design.md)). 서버에서 `NOTICEDELTA_MCP_HTTP=1`로 켠다. 기본은 꺼져 있다.
 
 ```bash
-claude mcp add --transport http maru https://<마루 주소>/mcp --header "Authorization: Bearer <내 링크 토큰>" --header "X-Maru-Client: claude-code"
+claude mcp add --transport http maru https://<마루 주소>/mcp --header "Authorization: Bearer <내 링크 토큰>"
 ```
 
 - **누가**:
@@ -116,7 +116,9 @@ claude mcp add --transport http maru https://<마루 주소>/mcp --header "Autho
 - **확인**:
   - 앞단에서 토큰이 없거나 틀리면 401(`WWW-Authenticate: Bearer`), 자격이 없으면 403, 사람마다 1분에 120번을 넘기면 429다.
   - 도구를 부를 때 토큰으로 사람을 다시 찾는다.
-- **세션**: 게이트웨이 세션은 (사람, 앱, `remote:<X-Maru-Client>`)로 이어진다. 다시 접속해도 오염 표시(A·B·C)가 남고, 로컬 세션과는 나뉜다.
+- **세션**: 게이트웨이 세션은 (사람, 앱, `remote`)로 이어진다. 다시 접속해도 오염 표시(A·B·C)가 남고, 로컬 세션과는 나뉜다. 세션 열쇠에 클라이언트가 고르는 값(헤더)을 넣지 않는다. 넣으면 이름만 바꿔 깨끗한 세션을 얻는다.
+- **한도**: 인증에 실패한 요청(401·403)도 보낸 주소마다 1분 120번까지 받는다.
+- **파일과 기록**: 웹의 게이트웨이도 파서(`parser_from_env`)와 사용 기록(접속 이름 `remote`)을 갖는다. 원격에서도 HWP·PDF를 읽고, `send_feedback`과 `usage_report.py`가 원격 호출을 본다.
 - **파일**: 원격에서는 `file_base64`나 `text`로만 받는다. 서버의 경로는 읽지 않는다.
 - **출처 표기**: 공고 글을 돌려주는 도구(`search_chunks`, `get_item`, `get_change`)는 결과의 `attribution`에 출처 이름과 이용 조건(출처 한 장의 `terms.license`)을 단다. 발췌를 고치지 말고 출처를 밝힌다.
 - DNS 리바인딩 보호는 끈다. 모든 요청이 토큰을 지나므로 얻을 것이 없고, 켜 두면 Caddy 뒤의 도메인 Host가 막힌다.

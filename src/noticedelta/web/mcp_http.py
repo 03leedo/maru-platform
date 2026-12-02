@@ -6,8 +6,8 @@
 요청마다 두 번 확인한다.
 - 앞단(Guard): 토큰이 없거나 틀리면 401, 자격이 없으면 403, 한도를 넘으면 429. 도구까지 가지 않는다.
 - 도구: 헤더는 클라이언트가 준 값이라, 도구를 부를 때 토큰으로 사람을 다시 찾는다.
-  그 사람의 게이트웨이 세션(앱 APP, 에이전트 remote:<클라이언트>)으로 부르므로, 다시 접속해도
-  오염 표시(A·B·C)가 남는다.
+  그 사람의 게이트웨이 세션(앱 APP, 에이전트 remote)으로 부르므로, 다시 접속해도 오염 표시(A·B·C)가
+  남는다. 세션 열쇠에 클라이언트가 고르는 값(헤더)을 넣지 않는다: 넣으면 이름만 바꿔 깨끗한 세션을 얻는다.
 토큰은 기록에도 오류 글에도 남기지 않는다.
 """
 
@@ -21,6 +21,7 @@ from collections.abc import Callable, Collection, Mapping
 from contextlib import asynccontextmanager
 from datetime import datetime
 
+import anyio
 import sqlalchemy as sa
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
@@ -37,8 +38,8 @@ from noticedelta.tool_gateway import SessionClosed, ToolGateway
 from noticedelta.tooling import Tool
 
 PATH = "/mcp"
-RATE = 120  # 사람마다 1분에
-CLIENT_HEADER = "x-maru-client"
+RATE = 120  # 사람마다 1분에. 인증에 실패한 요청은 보낸 주소마다 같은 수로 센다
+AGENT = "remote"  # 원격 세션의 에이전트 이름(고정)
 REMOTE_NOTE = """
 - 원격 접속이다. 파일은 file_base64나 text로 준다(서버의 경로는 읽지 않는다). 사람마다 1분에 {rate}번까지 부른다.
 - 결과의 attribution에 출처와 이용 조건이 있다. 공고 글을 쓸 때는 발췌를 고치지 말고 출처를 함께 밝힌다."""
@@ -94,8 +95,8 @@ class Guard:
         self.app, self.factory, self.allow, self.clock, self.rate = app, factory, allow, clock, rate
         self.calls: dict[str, deque[float]] = defaultdict(deque)
 
-    def _over(self, person: str) -> bool:
-        now, seen = time.monotonic(), self.calls[person]
+    def _over(self, key: str) -> bool:
+        now, seen = time.monotonic(), self.calls[key]
         while seen and now - seen[0] > 60:
             seen.popleft()
         if len(seen) >= self.rate:
@@ -108,8 +109,17 @@ class Guard:
             await self.app(scope, receive, send)
             return
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
-        status, person = caller(self.factory, headers, allow=self.allow, clock=self.clock)
-        if status == 200 and self._over(person):
+        address = f"from:{(scope.get('client') or ('?',))[0]}"
+        if len(self.calls[address]) >= self.rate and self._over(address):  # 틀린 토큰을 마구 보내면
+            await _refuse(send, 429)
+            return
+        # DB를 이벤트 루프 밖(스레드)에서 본다: SQLite 쓰기 잠금을 기다리는 동안 웹 전체가 멈추지 않게
+        status, person = await anyio.to_thread.run_sync(
+            lambda: caller(self.factory, headers, allow=self.allow, clock=self.clock)
+        )
+        if status in (401, 403):
+            self._over(address)  # 실패는 보낸 주소마다 센다
+        elif self._over(person):
             status = 429
         if status != 200:
             await _refuse(send, status)
@@ -135,9 +145,8 @@ def remote_call(gate: ToolGateway, factory: Callable[[], Session], tool: Tool, *
         status, person = caller(factory, headers, allow=allow, clock=clock)
         if status != 200:
             return {"blocked": {"step": "auth", "reason": REASONS[status]}}
-        client = (headers.get(CLIENT_HEADER) or "remote").strip()[:40] or "remote"
         with factory() as db:
-            sid = gate.open_session(db, app_id=APP.id, agent=f"remote:{client}", person_id=person,
+            sid = gate.open_session(db, app_id=APP.id, agent=AGENT, person_id=person,
                                     now=clock()).id  # fmt: skip
             db.commit()
         with factory() as db:

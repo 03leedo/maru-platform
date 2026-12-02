@@ -38,9 +38,9 @@ AX 평가([docs/ax-review.md](../../ax-review.md))의 "막힌 것 2"를 푼다. 
   - 도구마다 `ctx: Context`를 받아 다음 순서로 처리한다.
     1. `ctx.headers`의 `Authorization: Bearer <토큰>`을 `people.resolve`로 사람으로 바꾼다.
     2. 접속 자격(앱 멤버 또는 `NOTICEDELTA_MCP_ALLOW`)을 본다.
-    3. `gate.open_session(app=APP.id, agent="remote:<클라이언트>", person=…)`으로 세션을 잇는다.
+    3. `gate.open_session(app=APP.id, agent="remote", person=…)`으로 세션을 잇는다.
     4. `gate.call`을 부른다.
-  - 클라이언트 이름은 `X-Maru-Client` 헤더에서 읽고, 없으면 `remote`다.
+  - 에이전트 이름은 `remote`로 고정한다. 리뷰 반영: 클라이언트가 고르는 헤더를 세션 열쇠에 넣으면 이름만 바꿔 오염 표시가 빈 세션을 얻는다.
   - 다시 접속해도 같은 세션이 이어지므로 오염 표시(A·B·C)가 남는다.
 - **`create_app(mcp=True)`**: 웹 앱에 `/mcp`를 붙이고, 세션 관리자의 수명 주기를 FastAPI `lifespan`에 묶는다. `scripts/web.py`는 `NOTICEDELTA_MCP_HTTP=1`일 때 켠다(기본은 꺼짐).
 - **HTTP 앞단의 검사**(ASGI 미들웨어): 도구까지 가기 전에 막는다.

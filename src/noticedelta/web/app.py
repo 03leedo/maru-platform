@@ -57,9 +57,11 @@ from noticedelta.grants import SIDO
 from noticedelta.metrics import collect, prometheus_text
 from noticedelta.names import FIELD_NAMES, RESULT_NAMES
 from noticedelta.notify import inbox
+from noticedelta.parsing import parser_from_env
 from noticedelta.sources import CATALOG, file_drop
 from noticedelta.sources.base import SourceError
 from noticedelta.tool_gateway import ToolGateway
+from noticedelta.usage import UsageLog
 from noticedelta.web import brand, consent
 from noticedelta.web import console as calc
 from noticedelta.web.console import changed_paths, kst
@@ -149,7 +151,9 @@ def create_app(
     (web/mcp_http.py).
     """
     cipher = cipher or vault.load_cipher(ROOT / "data" / "vault.key")
-    gate = gateway or build_gateway(session_factory, cipher=cipher)
+    # 원격 MCP(/mcp)도 이 게이트웨이를 쓴다: 파일을 읽을 파서와, 호출·피드백을 남길 사용 기록을 준다
+    gate = gateway or build_gateway(session_factory, cipher=cipher, parser=parser_from_env(),
+                                    usage=UsageLog(session_factory, client="remote"))  # fmt: skip
     run_preview = preview or backtest_preview(CASSETTES, session_factory)
     daily = int(os.environ.get(DAILY_ENV, "200000") or 200000)
     app = FastAPI(title="NoticeDelta", docs_url=None, redoc_url=None, openapi_url=None)

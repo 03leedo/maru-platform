@@ -62,7 +62,9 @@ sudo systemctl enable --now noticedelta-web noticedelta-collect.timer noticedelt
 
 ## 원격 MCP 켜기 (선택)
 
-에이전트가 배포한 마루에 붙게 하려면 `.env`에 아래 값을 넣고 웹을 다시 띄운다(`sudo systemctl restart noticedelta-web`). Caddy와 k3s 설정은 그대로다. `/mcp`도 웹이 받는다.
+에이전트가 배포한 마루에 붙게 하려면 아래 값을 넣고 웹을 다시 띄운다. `/mcp`도 웹이 받으므로 Caddy와 Ingress 설정은 그대로다.
+- VM(systemd): `.env`에 넣고 `sudo systemctl restart noticedelta-web`.
+- k3s: `.env`를 읽지 않는다. `NOTICEDELTA_MCP_HTTP`는 `deploy/k3s/kustomization.yaml`의 configMapGenerator(noticedelta-config)에, `NOTICEDELTA_MCP_ALLOW`는 Secret에 넣고 웹 Deployment를 다시 띄운다([deploy-k3s.md](deploy-k3s.md)).
 
 - `NOTICEDELTA_MCP_HTTP=1`
 - `NOTICEDELTA_MCP_ALLOW=<사람 id>,...`: 앱이 아직 없는데 붙어야 하는 사람(처음 앱을 만드는 사람). 앱 소유자·관리자는 적지 않아도 붙는다.

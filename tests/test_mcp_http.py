@@ -157,7 +157,7 @@ def test_remote_session_is_named_and_reused(env):
         call_tool(c, tokens["owner"], sid, "app_schema")
     with factory() as s:
         rows = s.query(models.AgentSessionRow).filter_by(person_id=ids["owner"]).all()
-        assert [r.agent for r in rows] == ["remote:test-agent"]  # 다시 불러도 같은 세션
+        assert [r.agent for r in rows] == ["remote"]  # 다시 불러도 같은 세션
 
 
 def test_remote_tool_resolves_the_caller_each_call(env):
@@ -183,3 +183,49 @@ def test_mcp_http_rate_limit_is_per_person(env):
         assert rpc(c, tokens["owner"], "tools/list", sid=sid, rid=2).status_code == 200
         assert rpc(c, tokens["owner"], "tools/list", sid=sid, rid=3).status_code == 429
         assert rpc(c, tokens["invited"], "initialize").status_code == 200  # 다른 사람은 따로 센다
+
+
+def test_changing_the_client_header_does_not_reset_the_taint(env):
+    factory, _, client, tokens, ids = env
+    with client() as c:
+        sid = connect(c, tokens["owner"], client="one")
+        call_tool(c, tokens["owner"], sid, "list_apps", client="one")
+        call_tool(c, tokens["owner"], sid, "list_apps", client="two")  # 헤더만 바꿔도 같은 세션
+    with factory() as s:
+        rows = s.query(models.AgentSessionRow).filter_by(person_id=ids["owner"]).all()
+        assert [r.agent for r in rows] == ["remote"]
+
+
+def test_the_tool_checks_the_token_again(env):
+    from noticedelta.web.mcp_http import remote_call
+
+    factory, gate, _, tokens, _ = env
+    fn = remote_call(gate, factory, gate.tools["list_apps"], allow=frozenset(), clock=lambda: T0)
+
+    class Ctx:  # 앞단을 지난 뒤 헤더가 바뀐 경우를 흉내 낸다
+        def __init__(self, token):
+            self.headers = {"Authorization": f"Bearer {token}"}
+
+    assert fn(ctx=Ctx(tokens["nobody"]))["blocked"]["step"] == "auth"
+    assert [a["app_id"] for a in fn(ctx=Ctx(tokens["owner"]))["apps"]] == ["my-watch"]
+
+
+def test_failed_auth_is_rate_limited_too(env):
+    *_, client, _, _ = env
+    with client(mcp_rate=3) as c:
+        codes = [rpc(c, "wrong-token", "initialize").status_code for _ in range(5)]
+        assert codes[:3] == [401, 401, 401] and codes[-1] == 429
+
+
+def test_the_web_gateway_can_parse_files_and_log_usage(tmp_path, monkeypatch):
+    from noticedelta.web import app as web_app
+
+    seen = {}
+    real = web_app.build_gateway
+    monkeypatch.setattr(
+        web_app, "build_gateway", lambda *a, **kw: seen.update(kw) or real(*a, **kw)
+    )
+    engine = make_engine(f"sqlite:///{tmp_path / 'g.db'}")
+    models.Base.metadata.create_all(engine)
+    web_app.create_app(sessionmaker(engine), cipher=vault.Cipher(vault.Cipher.new_key()))
+    assert seen.get("parser") is not None and seen.get("usage") is not None

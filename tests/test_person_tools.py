@@ -158,6 +158,27 @@ def test_gateway_server_shows_argument_descriptions(env):
 def test_source_attribution_reads_the_catalog():
     from noticedelta.agent import source_attribution
 
-    got = source_attribution("bizinfo")
+    got = source_attribution(None, "bizinfo")
     assert got["license"].startswith("공공누리") and got["title"] and "출처" in got["how"]
-    assert "이용 조건" in source_attribution("nope")["license"]
+    assert "이용 조건" in source_attribution(None, "nope")["license"]
+
+
+def test_user_sources_carry_their_own_terms(env):
+    from noticedelta import user_sources
+    from noticedelta.agent import source_attribution
+    from noticedelta.catalog import SourceSheet
+    from noticedelta.sources import CATALOG
+
+    factory, _, _ = env
+    sheet = {"kind": "source", "id": "f_mine", "title": "(가상) 내 공고 목록", "status": "private",
+             "owner": "person:p1", "connector": {"kind": "file_drop", "format": "csv"},
+             "fetch": {"every_hours": 6, "rate_per_second": 1}, "item": {"id": "번호", "title": "사업명"},
+             "keys": {"번호": {"about": "칸 번호"}, "사업명": {"about": "칸 사업명"}},
+             "terms": {"license": "CC BY-NC(가상)", "quote_limit": 300}}  # fmt: skip
+    with factory() as s:
+        user_sources.register(
+            s, SourceSheet.model_validate(sheet), owner="p1", at=T0, operator=CATALOG
+        )
+        s.commit()
+        got = source_attribution(s, "f_mine")
+    assert got["title"] == "(가상) 내 공고 목록" and got["license"] == "CC BY-NC(가상)"
