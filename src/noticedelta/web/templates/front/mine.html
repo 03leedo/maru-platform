@@ -1,0 +1,44 @@
+{% extends "front/base.html" %}
+{% block page_title %}내 {{ app.title }}{% endblock %}
+{% block actions %}<div class="band-actions"><a class="btn ghost" href="#pick-h">더 고르기</a></div>{% endblock %}
+{% block content %}
+<p class="key-note"><strong>이 주소가 내 열쇠입니다.</strong> 북마크해 두세요. 다른 사람에게 보여 주지 말고, 잃으면 되찾을 수 없습니다.</p>
+{% if elsewhere %}<p class="warn">고른 것 가운데 {{ elsewhere }}개는 다른 앱에서 이미 지켜보는 공고라 이 앱에 더하지 않았습니다.</p>{% endif %}
+
+<div class="cols">
+  <section class="panel" aria-labelledby="inbox-h">
+    <div class="ph"><h2 id="inbox-h">알림함</h2></div>
+    {% if alerts %}
+    <ul class="items">
+      {% for a in alerts %}
+      <li class="item info">
+        <span class="what"><span class="kind info">{{ a.sent_at | kst }}</span><span class="text">{{ a.message }}</span>
+          {% if a.status == "corrected" %}<small>뒤에 바로잡은 알림이 있습니다.</small>{% endif %}</span>
+        <span class="go"></span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="pb"><p class="muted">아직 온 알림이 없습니다. 지켜보는 공고의 {{ field_labels | join(", ") if field_labels else "내용" }}이 바뀌면 여기에 옵니다.</p></div>
+    {% endif %}
+  </section>
+
+  <div class="rail">
+    <section class="panel" aria-labelledby="mine-h">
+      <div class="ph"><h2 id="mine-h">지켜보는 공고</h2><span class="pill info">{{ mine | length }}개</span></div>
+      {% if mine %}
+      <ul class="watch-list">
+        {% for m in mine %}
+        <li><span><strong>{{ m.title }}</strong>{% if m.org %}<span class="muted">{{ m.org }}</span>{% endif %}</span>
+          <form method="post" action="/p/{{ token }}/a/{{ app.id }}/unwatch/{{ m.item_id }}"><button class="ghost" type="submit">그만두기</button></form></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="pb"><p class="muted">지켜보는 공고가 없습니다. 아래에서 고릅니다.</p></div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+{% if watchable %}{% include "front/_picker.html" %}{% endif %}
+{% endblock %}

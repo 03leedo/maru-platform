@@ -1,0 +1,18 @@
+{% extends "front/base.html" %}
+{% block content %}
+{% if watchable %}
+<ol class="front-steps" aria-label="쓰는 법">
+  <li><b>1</b>지켜볼 공고를 고릅니다</li>
+  <li><b>2</b>내 링크가 생깁니다. 그 주소가 열쇠입니다</li>
+  <li><b>3</b>고른 공고의 {{ field_labels | join(", ") if field_labels else "내용" }}이 바뀌면 알림함에 옵니다</li>
+</ol>
+{% set token = none %}{% include "front/_picker.html" %}
+{% else %}
+<section class="panel">
+  <div class="pb">
+    <p><strong>이 앱은 아직 이 화면에서 구독할 수 없습니다.</strong></p>
+    <p class="muted">{% if app.subjects.model == "rules" %}자격 조건으로 대상을 판정하는 앱이라 조건 입력 화면이 따로 필요합니다.{% else %}모두에게 알리는 앱이라 구독 방식이 다릅니다.{% endif %} 지금 {{ BRAND.PLATFORM_NAME }}가 만들어 주는 화면은 고른 공고를 지켜보는 앱만 받습니다.</p>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

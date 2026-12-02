@@ -1,0 +1,31 @@
+{% extends "site.html" %}
+{% import "console/_ui.html" as ui with context %}
+{# 앱의 앞문: 마루가 앱 정의에서 만드는 화면의 틀(web/front.py). 공개 쪽이라 옆 메뉴가 없다. #}
+{% block title %}{% block page_title %}{{ app.title }}{% endblock %} · {{ BRAND.PLATFORM_NAME }}{% endblock %}
+{% block body %}
+<div class="front">
+  <div class="front-top"><div class="front-wrap">
+    <a class="wordmark" href="/"><span class="glyph" aria-hidden="true"></span>{{ BRAND.PLATFORM_NAME }}</a>
+    <span class="front-tag">{{ BRAND.PLATFORM_NAME }} 위의 앱</span>
+  </div></div>
+  <header class="band"><div class="front-wrap">
+    <div class="band-head">
+      <div class="title-row">{{ ui.avatar(app.id, app.title) }}
+        <div><h1>{{ app.title }}</h1>
+          <p>{% block lede %}알리는 것: {{ field_labels | join(", ") if field_labels else "바뀐 내용" }}. 읽는 곳: {{ sources | map(attribute="title") | join(", ") }}.{% endblock %}</p></div></div>
+      {% block actions %}{% endblock %}
+    </div>
+  </div></header>
+  <main class="front-sheet"><div class="front-wrap">
+    {% block content %}{% endblock %}
+    <section class="panel credits" aria-labelledby="credits-h">
+      <div class="ph"><h2 id="credits-h">출처와 이용 조건</h2></div>
+      <div class="pb">
+        {% for src in sources %}<p><strong>{{ src.title }}</strong><br><span class="muted">{{ src.license }}</span></p>{% endfor %}
+        <p class="muted">공고 글은 출처의 발췌이고, 원문은 각 공고의 원문 링크에서 확인합니다.</p>
+      </div>
+    </section>
+  </div></main>
+  <footer class="site-foot"><div class="wrap"><a href="/privacy">개인정보 처리 안내</a><span>베타 서비스</span></div></footer>
+</div>
+{% endblock %}

@@ -1,0 +1,171 @@
+"""앱의 앞문: 마루가 앱 정의에서 만드는 화면 (docs/superpowers/specs/2026-12-02-app-front-design.md)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+from sqlalchemy.orm import sessionmaker
+
+from noticedelta import app_registry, people, vault
+from noticedelta.appspec import AppDefinition
+from noticedelta.db import make_engine, models
+from noticedelta.grants import APP
+
+pytest.importorskip("fastapi")
+
+T0 = datetime(2026, 12, 2, 0, tzinfo=UTC)
+
+
+def watch_app(app_id="watch-board", *, model="watchlist"):
+    data = APP.model_dump(mode="json", by_alias=True, exclude_none=True)
+    data.update(
+        id=app_id, version=1, title="(가상) 공고 지켜보기", owner="person:x", sensitivity="public"
+    )
+    data["subjects"] = {"model": model}
+    data["sources"] = [{"id": "kstartup", "read": ["biz_pbanc_nm", "pbanc_rcpt_end_dt"]}]
+    data["engine"]["fields"] = {"deadline": {"type": "datetime", "from": {"meta": "apply_end"}}}
+    data["alerts"] = {"rules": [{"on": "field_changed", "fields": ["deadline"]}], "channels": ["inbox"],
+                      "hold": {"mass_impact": 20, "min_confidence": 0.7}}  # fmt: skip
+    data["labels"] = {"fields": {"deadline": "마감일"}}
+    return AppDefinition.model_validate(data)
+
+
+@pytest.fixture
+def web(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from noticedelta.web.app import create_app
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'f.db'}")
+    models.Base.metadata.create_all(engine)
+    factory = sessionmaker(engine)
+    with factory() as s:
+        for sid in ("kstartup", "demo"):
+            s.add(models.Source(id=sid, name=sid))
+        s.flush()
+        for key, title, source in (("K1", "(가상) 청년 창업 지원", "kstartup"),
+                                   ("K2", "(가상) 수출 바우처", "kstartup"),
+                                   ("K3", "(가상) 지난 공고", "kstartup"),
+                                   ("D1", "(가상) 다른 출처 공고", "demo")):  # fmt: skip
+            s.add(models.Item(id=key, title=title, title_key=key, org="기관", current_version_no=1))
+            s.flush()
+            s.add(models.Notice(id=f"n{key}", source_id=source, external_id=key, title=title,
+                                item_id=key, url=f"https://example.org/{key}",
+                                status="closed" if key == "K3" else "open"))  # fmt: skip
+        owner, owner_token = people.create(s, at=T0)
+        s.add(models.Profile(person_id=owner.id, attributes={}))
+        other, other_token = people.create(s, at=T0)
+        for app in (watch_app(), watch_app("rule-board", model="rules")):
+            app_registry.register(s, app, at=T0)
+            app_registry.enable(s, app.id, 1, at=T0)
+            app_registry.add_member(s, app.id, owner.id, app_registry.OWNER, at=T0)
+        app_registry.register(s, watch_app("draft-board"), at=T0)  # 켜지 않은 앱
+        s.commit()
+        ids = {"owner": owner.id, "other": other.id}
+    app = create_app(factory, now=lambda: T0, cipher=vault.Cipher(vault.Cipher.new_key()))
+    client = TestClient(app)
+    tokens = {"owner": owner_token, "other": other_token}
+    return client, factory, tokens, ids
+
+
+def rows(factory, person_id=None):
+    with factory() as s:
+        q = s.query(models.SubscriptionRow)
+        if person_id:
+            q = q.filter_by(person_id=person_id)
+        return sorted((r.person_id, r.item_id, r.app_id) for r in q.all())
+
+
+def test_public_app_page_shows_what_it_watches(web):
+    client, *_ = web
+    page = client.get("/a/watch-board").text
+    assert "(가상) 공고 지켜보기" in page and "마감일" in page
+    assert "공공누리" in page or "이용" in page  # 출처 표기
+    assert "(가상) 청년 창업 지원" in page and "(가상) 수출 바우처" in page
+    assert (
+        "(가상) 지난 공고" not in page and "(가상) 다른 출처 공고" not in page
+    )  # 닫힌 것, 다른 출처
+    assert "(가상) 수출 바우처" not in client.get("/a/watch-board?q=청년").text
+    assert 'name="item"' in page and 'action="/a/watch-board/watch"' in page
+
+
+def test_first_visit_makes_a_link_and_watches(web):
+    client, factory, *_ = web
+    r = client.post("/a/watch-board/watch", data={"item": ["K1", "K2"]}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/p/")
+    token = r.headers["location"].split("/")[2]
+    with factory() as s:
+        person = people.resolve(s, token)
+    assert rows(factory, person) == [(person, "K1", "watch-board"), (person, "K2", "watch-board")]
+    page = client.get(r.headers["location"]).text
+    assert "(가상) 청년 창업 지원" in page and "열쇠" in page
+
+
+def test_watching_with_my_token_adds_to_me(web):
+    client, factory, tokens, ids = web
+    r = client.post("/a/watch-board/watch", data={"item": ["K1"], "token": tokens["other"]},
+                    follow_redirects=False)  # fmt: skip
+    assert r.headers["location"] == f"/p/{tokens['other']}/a/watch-board"
+    assert rows(factory, ids["other"]) == [(ids["other"], "K1", "watch-board")]
+
+
+def test_watching_twice_keeps_one_row(web):
+    client, factory, tokens, ids = web
+    for _ in range(2):
+        client.post("/a/watch-board/watch", data={"item": ["K1"], "token": tokens["other"]})
+    assert rows(factory, ids["other"]) == [(ids["other"], "K1", "watch-board")]
+
+
+def test_watch_rejects_items_outside_the_app(web):
+    client, factory, tokens, _ = web
+    for item in ("D1", "nope"):
+        r = client.post("/a/watch-board/watch", data={"item": [item], "token": tokens["other"]})
+        assert r.status_code == 400
+    assert rows(factory) == []
+
+
+def test_non_watchlist_apps_cannot_be_watched(web):
+    client, factory, tokens, _ = web
+    page = client.get("/a/rule-board").text
+    assert 'name="item"' not in page and "아직 이 화면에서 구독할 수 없습니다" in page
+    assert client.post("/a/rule-board/watch", data={"item": ["K1"]}).status_code == 400
+    assert client.get("/a/draft-board").status_code == 404  # 켜지 않은 앱
+    assert client.get("/a/nope").status_code == 404
+    assert rows(factory) == []
+
+
+def test_grants_app_redirects_to_its_own_page(web):
+    client, *_ = web
+    r = client.get(f"/a/{APP.id}", follow_redirects=False)
+    assert r.status_code in (302, 303, 307) and r.headers["location"] == "/grants"
+
+
+def test_unwatch_removes_the_row(web):
+    client, factory, tokens, ids = web
+    client.post("/a/watch-board/watch", data={"item": ["K1", "K2"], "token": tokens["other"]})
+    r = client.post(f"/p/{tokens['other']}/a/watch-board/unwatch/K1", follow_redirects=False)
+    assert r.status_code == 303
+    assert rows(factory, ids["other"]) == [(ids["other"], "K2", "watch-board")]
+
+
+def test_my_app_page_needs_my_token(web):
+    client, factory, tokens, ids = web
+    client.post("/a/watch-board/watch", data={"item": ["K1"], "token": tokens["other"]})
+    assert client.get("/p/nope/a/watch-board").status_code == 404
+    assert client.post("/p/nope/a/watch-board/unwatch/K1").status_code == 404
+    assert client.get(f"/p/{tokens['other']}/a/nope").status_code == 404
+    assert rows(factory, ids["other"]) == [(ids["other"], "K1", "watch-board")]
+
+
+def test_my_app_page_shows_only_this_apps_alerts(web):
+    client, factory, tokens, ids = web
+    with factory() as s:
+        for app_id, text in (("watch-board", "마감이 12월 12일로 늦춰졌습니다"),
+                             ("rule-board", "다른 앱의 알림")):  # fmt: skip
+            s.add(models.OutboxAlert(idempotency_key=f"a-{app_id}", person_id=ids["other"],
+                                     item_id="K1", payload={"message": text, "field": "deadline"},
+                                     status="sent", app_id=app_id, app_version=1, sent_at=T0))  # fmt: skip
+        s.commit()
+    page = client.get(f"/p/{tokens['other']}/a/watch-board").text
+    assert "마감이 12월 12일로 늦춰졌습니다" in page and "다른 앱의 알림" not in page

@@ -62,7 +62,7 @@ from noticedelta.sources import CATALOG, file_drop
 from noticedelta.sources.base import SourceError
 from noticedelta.tool_gateway import ToolGateway
 from noticedelta.usage import UsageLog
-from noticedelta.web import brand, consent
+from noticedelta.web import brand, consent, front
 from noticedelta.web import console as calc
 from noticedelta.web.console import changed_paths, kst
 from noticedelta.web.console import full as _full
@@ -403,6 +403,76 @@ def create_app(
             "waiting": sum(c["status"] == "held" and c["tool"] == "enable_app" for c in cards),
             "tokens": [(v, calc.budget_view(v.status)) for v in apps if v.status],
         }
+
+    # --- 앱의 앞문: 마루가 앱 정의에서 만드는 화면 (web/front.py) ---
+
+    def person_of(s: Session, token: str) -> str:
+        """링크 토큰의 사람. 지원사업 프로필이 없어도 된다(지켜보기만 하는 사람)."""
+        person_id = people.resolve(s, token, at=now())
+        if s.dirty:
+            s.commit()
+        if person_id is None:
+            raise HTTPException(404, "없는 링크입니다")
+        return person_id
+
+    def front_card(s: Session, app_id: str) -> dict:
+        card = front.app_card(s, app_id)
+        if card is None:
+            raise HTTPException(404, "없는 앱입니다")
+        return card
+
+    @app.get("/a/{app_id}", response_class=HTMLResponse)
+    def front_page(request: Request, app_id: str, q: str = ""):
+        if app_id == consent.APP.id:  # 지원사업 앱은 자기 화면이 있다
+            return RedirectResponse("/grants", status_code=303)
+        with session_factory() as s:
+            card = front_card(s, app_id)
+            listed = front.items(s, card["app"], q=q) if card["watchable"] else []
+        ctx = {**common, **card, "items": listed, "q": q, "token": None, "watching": set()}
+        return templates.TemplateResponse(request, "front/app.html", ctx)
+
+    @app.post("/a/{app_id}/watch")
+    async def front_watch(request: Request, app_id: str):
+        form = await request.form()
+        token = str(form.get("token") or "").strip()
+        with session_factory() as s:
+            card = front.app_card(s, app_id)
+            if card is None or not card["watchable"]:
+                raise HTTPException(400, "이 앱은 화면에서 지켜볼 수 없습니다")
+            try:  # 고른 항목을 먼저 본다(틀렸으면 사람을 만들지 않는다)
+                front.check_items(s, card["app"], [str(v) for v in form.getlist("item")])
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+            if token:
+                person_id = person_of(s, token)
+            else:  # 처음 온 사람: 개인정보 없이 링크만 만든다(이 주소가 열쇠다)
+                person, token = people.create(s, at=now())
+                person_id = person.id
+            result = front.watch(s, card["app"], person_id, [str(v) for v in form.getlist("item")])
+            s.commit()
+        note = f"?elsewhere={result['elsewhere']}" if result["elsewhere"] else ""
+        return RedirectResponse(f"/p/{token}/a/{app_id}{note}", status_code=303)
+
+    @app.get("/p/{token}/a/{app_id}", response_class=HTMLResponse)
+    def front_mine(request: Request, token: str, app_id: str, q: str = "", elsewhere: int = 0):
+        with session_factory() as s:
+            person_id = person_of(s, token)
+            card = front_card(s, app_id)
+            mine = front.watched(s, app_id, person_id)
+            alerts = front.app_alerts(s, app_id, person_id)
+            listed = front.items(s, card["app"], q=q) if card["watchable"] else []
+        ctx = {**common, **card, "items": listed, "q": q, "token": token, "mine": mine,
+               "watching": {m["item_id"] for m in mine}, "alerts": alerts, "elsewhere": elsewhere}  # fmt: skip
+        return templates.TemplateResponse(request, "front/mine.html", ctx)
+
+    @app.post("/p/{token}/a/{app_id}/unwatch/{item_id}")
+    def front_unwatch(token: str, app_id: str, item_id: str):
+        with session_factory() as s:
+            person_id = person_of(s, token)
+            front_card(s, app_id)
+            front.unwatch(s, app_id, person_id, item_id)
+            s.commit()
+        return RedirectResponse(f"/p/{token}/a/{app_id}", status_code=303)
 
     @app.get("/p/{token}/console", response_class=HTMLResponse)
     def console_home(request: Request, token: str):
