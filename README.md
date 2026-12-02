@@ -12,6 +12,8 @@
 
 앱은 코드가 아니라 **설정 한 장(앱 정의)**이다. 어떤 출처를 읽고, 무엇을 뽑고, 누구에게 언제 알릴지를 적는다. 켜기 전에는 지난 기록으로 미리 돌려 본다.
 
+앞으로의 방향은 **민감한 자료도 안심하고 맡기는 RAG 부품**이다. 공공 문서는 마루가 모아 모든 앱이 같이 쓴다. 앱 전용 문서는 앱 쪽 러너가 맡고, 민감정보는 기관 밖으로 내보내지 않는다. 자세한 내용은 [사용 목적과 자료 배치](docs/superpowers/specs/2026-12-02-platform-direction-design.md)에 있다. 아직 만들지 않은 방향이다.
+
 **NoticeDelta**는 마루 위의 첫 앱이다. 정부 지원사업 공고가 정정되면 "내 자격·마감·금액이 어떻게 바뀌었는지"만 골라 알린다. 바뀐 문단에 걸린 필드만 다시 추출하고, 판정이 실제로 달라진 사람에게만 근거를 붙여 보낸다.
 
 플랫폼 이름은 `src/noticedelta/web/brand.py` 한 곳에만 있다. 저장소와 패키지 이름(`noticedelta`)은 그대로 둔다.
@@ -95,7 +97,7 @@ VM 한 대에 Caddy(HTTPS), PostgreSQL, systemd(웹·수집·워커)로 올린�
 - [플랫폼 구조](docs/ARCHITECTURE.md): 큰 틀, 공통 부품, 도메인 팩, 위협 모델, 단계
 - [공통 부품 상세](docs/platform-services.md): 이벤트 봉투, 비행 기록기, 개인정보 금고, 도구 게이트웨이
 - [앱 정의 규격](docs/app-spec.md), [출처 카탈로그 규격](docs/source-catalog.md)
-- [MCP](docs/mcp.md), [AX 평가](docs/ax-review.md)
+- [MCP](docs/mcp.md), [AX 평가](docs/ax-review.md), [사용 목적과 자료 배치](docs/superpowers/specs/2026-12-02-platform-direction-design.md)
 - [설계 문서(1단계 기준)](docs/DESIGN.md), [서비스 구상 메모](docs/service-notes.md)
 - [배포](docs/deploy.md), [k3s 배포](docs/deploy-k3s.md), [라벨링](docs/labeling.md)
 - 연구: [수집원 약관](docs/research/terms.md), [정정공고 표본](docs/research/corrections.md), [파서 비교](docs/research/parsers.md), [하네스](docs/research/harness.md)
