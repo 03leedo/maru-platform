@@ -330,11 +330,18 @@ class HttpParser:
 
 
 PARSER_URL_ENV = "NOTICEDELTA_PARSER_URL"
+PARSER_MEMORY_ENV = "NOTICEDELTA_PARSER_MEMORY"
 
 
 def parser_from_env() -> DockerParser | HttpParser:
-    """NOTICEDELTA_PARSER_URL이 있으면 파서 서비스(k3s), 없으면 파일마다 docker run(VM 한 대)."""
+    """NOTICEDELTA_PARSER_URL이 있으면 파서 서비스(k3s), 없으면 파일마다 docker run(VM 한 대).
+
+    docker run의 메모리 한도는 NOTICEDELTA_PARSER_MEMORY(예: 512m)로 바꾼다. 메모리 2GB VM용이다.
+    """
     import os
 
     url = os.environ.get(PARSER_URL_ENV)
-    return HttpParser(url) if url else DockerParser()
+    if url:
+        return HttpParser(url)
+    memory = os.environ.get(PARSER_MEMORY_ENV, "").strip()
+    return DockerParser(memory=memory) if memory else DockerParser()

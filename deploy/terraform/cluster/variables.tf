@@ -16,7 +16,7 @@ variable "image_name" {
 }
 
 variable "flavor_name" {
-  description = "VM 크기. 2 vCPU / 4GB 이상(docs/deploy.md와 같다)"
+  description = "VM 크기. k3s 구성은 2 vCPU / 4GB 이상(docs/deploy-k3s.md). VM 한 대 구성(docs/deploy.md)은 2GB로도 돈다"
   type        = string
 }
 

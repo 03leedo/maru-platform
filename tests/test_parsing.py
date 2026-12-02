@@ -352,3 +352,17 @@ def test_parser_from_env_picks_the_service_only_when_configured(monkeypatch):
     monkeypatch.setenv("NOTICEDELTA_PARSER_URL", "http://parser:8080/")
     p = parser_from_env()
     assert isinstance(p, HttpParser) and p.url == "http://parser:8080"
+
+
+def test_parser_memory_limit_comes_from_env(monkeypatch):
+    from noticedelta.parsing import parser_from_env
+
+    monkeypatch.delenv("NOTICEDELTA_PARSER_URL", raising=False)
+    monkeypatch.delenv("NOTICEDELTA_PARSER_MEMORY", raising=False)
+    assert parser_from_env().memory == "1g"
+    monkeypatch.setenv("NOTICEDELTA_PARSER_MEMORY", "512m")
+    p = parser_from_env()
+    assert p.memory == "512m"
+    cmd = p.command("application/pdf")
+    assert cmd[cmd.index("--memory") + 1] == "512m"
+    assert cmd[cmd.index("--memory-swap") + 1] == "512m"
