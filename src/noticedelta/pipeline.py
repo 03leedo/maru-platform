@@ -408,6 +408,13 @@ def handle_diff(ctx: Context) -> Handler:
     return handle
 
 
+def _watch_fields(app: AppDefinition) -> set[str] | None:
+    """지켜보기 앱이면 값이 바뀌면 알리는 규칙의 필드, 아니면 None(구독 행의 필드를 쓴다)."""
+    if app.subjects.model != "watchlist":
+        return None
+    return {f for r in app.alerts.rules if r.on == "field_changed" for f in r.fields}
+
+
 def _for_app(app: AppDefinition, event: ChangeEvent) -> bool:
     """이 앱에게 변경인가 (app-spec 9장, platform-services 8장의 3번).
 
@@ -919,8 +926,10 @@ def _impact_handler(ctx: Context, *, seed: bool = True) -> Handler:
 
         catchup = bool(job.payload.get("catchup"))
         item_id = pv.item_id
+        # 지켜보기 앱(앱의 앞문)은 행에 남은 필드 대신 지금 켠 판이 알리는 필드를 쓴다(판을 바꿔도 따라간다)
+        watch = _watch_fields(ctx.app)
         subs = [
-            Subscription(r.person_id, set(r.fields))
+            Subscription(r.person_id, watch if watch is not None else set(r.fields))
             for r in session.scalars(
                 sa.select(SubscriptionRow).where(
                     SubscriptionRow.item_id == item_id, SubscriptionRow.app_id == ctx.app.id

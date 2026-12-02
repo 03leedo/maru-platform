@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from noticedelta import vault
-from noticedelta.db.models import JudgmentRow, OutboxAlert, Profile, SubscriptionRow
+from noticedelta.db.models import JudgmentRow, OutboxAlert, Person, Profile, SubscriptionRow
 from noticedelta.events import Ref, app_ref, emit
 from noticedelta.grants import APP
 
@@ -112,7 +112,8 @@ def delete_user(session: Session, person_id: str, *, at: datetime | None = None)
 
     링크와 사람은 people.forget이 맡는다(사람 ID는 가명으로 남는다).
     """
-    if session.get(Profile, person_id) is None:
+    # 앱의 앞문(/a/<앱>)으로 온 사람은 지원사업 프로필이 없다. 사람이 있으면 지운다
+    if session.get(Profile, person_id) is None and session.get(Person, person_id) is None:
         return False
     emit(
         session,

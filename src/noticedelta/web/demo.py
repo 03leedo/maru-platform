@@ -210,7 +210,7 @@ def seed_demo(session: Session, today: date) -> int:
 # --- 콘솔 데모 (콘솔 설계 "데모 자료"): 가상 소유자, 앱 둘, 파일 출처, 주의할 일, 수집 기록 ---
 
 DEMO_TOKEN = "demo-console"  # 데모 DB에는 가상 자료만 있어 추측할 수 있는 토큰이어도 된다
-DEMO_APPS = ("deadline-watch", "busan-watch")
+DEMO_APPS = ("deadline-watch", "busan-watch", "watch-board")  # watch-board: 앱의 앞문 데모
 DEMO_SOURCE = "f_busan"
 DEMO_AGENT = "(가상) 앱 만들기 에이전트"
 USAGE = {"deadline-watch": 18_400, "busan-watch": 2_100}  # 오늘 쓴 토큰(한도 2만)
@@ -277,6 +277,68 @@ def _app(app_id: str, version: int, owner: str) -> dict:
     return data
 
 
+WATCH_APP = "watch-board"  # 앱의 앞문 데모: 고른 공고를 지켜보는 앱(/a/watch-board)
+DEMO_WATCHER = "demo-watcher"  # 그 앱을 쓰는 가상 구독자의 링크(데모 전용 고정값)
+WATCH_ITEMS = (  # K-Startup 출처에 넣는 가상 공고
+    ("demo-k1", "(가상) 2026 청년 창업 사관학교", "(가상) 창업진흥원"),
+    ("demo-k2", "(가상) 지역 창업 바우처", "(가상) 지역혁신센터"),
+    ("demo-k3", "(가상) 기술 창업 지원", "(가상) 기술보증센터"),
+)
+WATCH_ALERT = "(가상) 2026 청년 창업 사관학교: 마감일이 12월 10일에서 12월 17일로 바뀌었습니다"
+
+
+def _watch_app(owner: str) -> dict:
+    data = APP.model_dump(mode="json", by_alias=True, exclude_none=True)
+    data.update(
+        id=WATCH_APP, version=1, owner=owner, sensitivity="public", title="(가상) 공고 지켜보기"
+    )
+    data["subjects"] = {"model": "watchlist"}
+    data["sources"] = [{"id": "kstartup", "read": ["biz_pbanc_nm", "pbanc_rcpt_end_dt"]}]
+    data["engine"]["fields"] = {"deadline": {"type": "datetime", "from": {"meta": "apply_end"},
+                                             "guide": "신청 마감 일시"}}  # fmt: skip
+    data["alerts"] = {"rules": [{"on": "field_changed", "fields": ["deadline"]}],
+                      "channels": ["inbox"], "hold": {"mass_impact": 20, "min_confidence": 0.7}}  # fmt: skip
+    data["labels"] = {"fields": {"deadline": "마감일"}}
+    return data
+
+
+def seed_watch_demo(session: Session, *, now: datetime, owner_id: str, sheets: dict) -> None:
+    """앱의 앞문 데모: 지켜보기 앱, K-Startup 가상 공고 셋, 그 가운데 둘을 지켜보는 구독자와 알림 하나."""
+    from noticedelta.web import front
+
+    if session.get(models.Source, "kstartup") is None:
+        session.add(models.Source(id="kstartup", name="K-Startup 사업공고"))
+        session.flush()
+    for key, title, org in WATCH_ITEMS:
+        if session.get(models.Item, key) is None:
+            session.add(
+                models.Item(id=key, title=title, title_key=key, org=org, current_version_no=1)
+            )
+            session.flush()
+            session.add(models.Notice(id=f"n-{key}", source_id="kstartup", external_id=key,
+                                      title=title, item_id=key, status="open"))  # fmt: skip
+    if not app_registry.exists(session, WATCH_APP):
+        at = now - timedelta(days=2)
+        app_registry.register(session, _checked(_watch_app(f"person:{owner_id}"), sheets), at=at)
+        app_registry.enable(session, WATCH_APP, 1, at=at)
+        app_registry.add_member(session, WATCH_APP, owner_id, app_registry.OWNER, at=at)
+    watcher = people.resolve(session, DEMO_WATCHER)
+    if watcher is None:
+        person = models.Person(created_at=now - timedelta(days=1))
+        session.add(person)
+        session.flush()
+        people.add_link(session, person.id, at=now - timedelta(days=1), token=DEMO_WATCHER)
+        watcher = person.id
+    session.flush()
+    front.watch(session, app_registry.current(session, WATCH_APP), watcher, ["demo-k1", "demo-k2"])
+    if session.scalar(sa.select(models.OutboxAlert.id).where(
+            models.OutboxAlert.idempotency_key == "demo-watch-1")) is None:  # fmt: skip
+        session.add(models.OutboxAlert(
+            idempotency_key="demo-watch-1", person_id=watcher, item_id="demo-k1", status="sent",
+            payload={"message": WATCH_ALERT, "kind": "field_changed", "field": "deadline"},
+            app_id=WATCH_APP, app_version=1, sent_at=now - timedelta(hours=3)))  # fmt: skip
+
+
 def _checked(data: dict, sheets: dict) -> AppDefinition:
     app, problems = check_app(
         data,
@@ -325,6 +387,7 @@ def seed_console_demo(factory: Callable[[], Session], *, now: datetime, root: Pa
                 if v <= on:
                     app_registry.enable(s, app_id, v, at=at)
             app_registry.add_member(s, app_id, pid, app_registry.OWNER, at=now - timedelta(days=4))
+        seed_watch_demo(s, now=now, owner_id=pid, sheets=sheets)
         if s.scalar(sa.select(models.SourceDrift.id).where(
                 models.SourceDrift.source == "kstartup", models.SourceDrift.key == "biz_trgt_age",
                 models.SourceDrift.status == "held")) is None:  # fmt: skip
@@ -391,6 +454,10 @@ def refresh_console_demo(factory: Callable[[], Session], *, now: datetime, root:
                                                       "kind": "field_changed"})  # fmt: skip
                     s.add(row)
                 row.sent_at = now - timedelta(hours=7 + 15 * i)
+        watched = s.scalar(sa.select(models.OutboxAlert).where(
+            models.OutboxAlert.idempotency_key == "demo-watch-1"))  # fmt: skip
+        if watched is not None:
+            watched.sent_at = now - timedelta(hours=3)
         s.commit()
     gate = build_gateway(factory)
     with factory() as s:

@@ -9,8 +9,8 @@
     <div><h1>{{ view.latest.title }}</h1>
       <p><span class="id">{{ view.id }}</span>
         {% if view.current %}판 {{ view.current.version }} 켜 있음{% else %}아직 켜지 않음{% endif %}.
-        {{ SENSITIVITY[view.latest.sensitivity] }}, 구독자는 {{ d.subjects.model }}.</p></div></div>
-  <div class="band-actions"><a class="btn ghost" href="#versions">판 비교</a><a class="btn ghost" href="#budget">예산</a></div>
+        {{ SENSITIVITY[view.latest.sensitivity] }}, 구독자는 {{ d.subjects.model }}. 지켜보는 사람 {{ watchers }}명.</p></div></div>
+  <div class="band-actions">{% if view.current %}<a class="btn" href="/a/{{ view.id }}">앱 화면 열기</a>{% endif %}<a class="btn ghost" href="#versions">판 비교</a><a class="btn ghost" href="#budget">예산</a></div>
 </div>
 {% set drafts = versions | selectattr("enabled_at", "none") | list | length %}
 {% set days = by_day.per_app.get(view.id, [0] * 7) %}

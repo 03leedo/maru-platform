@@ -1,0 +1,28 @@
+{# 지켜볼 항목 고르기. items, q, token(있으면 내 화면), watching(이미 지켜보는 항목 id), app #}
+<section class="panel" aria-labelledby="pick-h">
+  <div class="ph"><h2 id="pick-h">{% if token %}더 고르기{% else %}지켜볼 공고 고르기{% endif %}</h2>
+    <form class="pick-search" method="get" action="{% if token %}/p/{{ token }}/a/{{ app.id }}{% else %}/a/{{ app.id }}{% endif %}">
+      <label class="sr" for="q">제목으로 찾기</label>
+      <input id="q" name="q" type="text" value="{{ q }}" placeholder="제목으로 찾기">
+      <button class="ghost" type="submit">찾기</button>
+    </form>
+  </div>
+  {% if items %}
+  <form method="post" action="/a/{{ app.id }}/watch">
+    {% if token %}<input type="hidden" name="token" value="{{ token }}">{% endif %}
+    <ul class="pick-list">
+      {% for it in items %}
+      <li><label>
+        <input type="checkbox" name="item" value="{{ it.item_id }}"{% if it.item_id in watching %} checked disabled{% endif %}>
+        <span><strong>{{ it.title }}</strong>{% if it.org %}<span class="muted">{{ it.org }}</span>{% endif %}</span>
+        {% if it.item_id in watching %}<span class="pill ok">지켜보는 중</span>{% endif %}
+      </label>{% if it.url %}<a class="go-link" href="{{ it.url }}" rel="noopener noreferrer" target="_blank">원문</a>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    <div class="pb pick-submit"><button type="submit">고른 공고 지켜보기</button>
+      <span class="muted">{% if token %}내 링크에 더합니다.{% else %}지켜보면 내 링크가 생깁니다. 이메일 같은 개인정보는 받지 않습니다.{% endif %}</span></div>
+  </form>
+  {% else %}
+  <div class="pb"><p class="muted">{% if q %}「{{ q }}」에 맞는 열린 공고가 없습니다.{% else %}지금 열려 있는 공고가 없습니다.{% endif %}</p></div>
+  {% endif %}
+</section>
