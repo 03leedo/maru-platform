@@ -111,10 +111,12 @@ uv run python scripts/smoke.py --api https://<백엔드 도메인> --front https
 ```
 
    - `api_needs_token`: 토큰 없이 대시보드 API를 부르면 401
+   - `backend_up`: 백엔드가 뜸(`/privacy` 200). 닿지 않으면 까닭(DNS, 연결 거부, 인증서)이 함께 나온다
    - `home_redirects`: 백엔드 `/`가 프론트로 감
-   - `api_cors`: 프론트 출처에서 오는 요청만 CORS 허용
+   - `api_cors`: 프론트 출처에 CORS 허용
+   - `api_cors_only_front`: 다른 출처에는 허용하지 않음
    - `front_home`, `front_dashboard`, `front_demo`: 프론트 화면과 데모 자료
-   - k3s(Traefik) 뒤라면 `FORWARDED_ALLOW_IPS`가 configMap에 있어야 사용자 주소가 제대로 보인다. VM(Caddy·Tunnel이 같은 기계)은 기본값(127.0.0.1)으로 된다.
+   - k3s(Traefik) 뒤라면 [deploy-k3s.md](deploy-k3s.md)의 "사용자 주소"를 따른다. VM(Caddy·Tunnel이 같은 기계)은 uvicorn 기본값(`127.0.0.1,::1`)으로 된다.
 
 백엔드 주소가 아직 없으면 프론트의 대시보드는 데모 자료(`web/public/demo/dashboard.json`)를 보인다. 데모 자료는 배포 전에 `uv run python scripts/export_dashboard_demo.py`로 새로 만든다(날짜가 지나면 마감이 비어 보인다).
 

@@ -159,3 +159,11 @@ VM 때와 같다. 원문(`data/snapshots`)만 옮기고 DB는 새로 만든다(�
 
 - KEDA 0→N→0: 수집 직후 큐가 차고 워커가 뜨기까지, 큐가 비고 0개로 돌아가기까지의 시간.
 - 파서 서비스의 동시 처리 수와 워커 수에 따른 처리량(정정 하나가 알림까지 걸리는 시간).
+
+## 사용자 주소
+
+대시보드 API는 인증에 실패한 요청을 보낸 주소마다 센다(맞는 토큰은 주소 한도에 걸리지 않는다). 그래서 웹이 사용자의 원래 주소를 봐야 한다.
+- Traefik 서비스가 `externalTrafficPolicy: Cluster`(k3s 기본)면 원래 주소가 노드 주소로 바뀐다. `traefik-acme.yaml`에 `Local`을 넣어 두었다. 도메인 없이 IP로 열어 그 파일을 쓰지 않을 때도 그 `service` 부분만 담은 HelmChartConfig를 한 번 적용한다.
+- 웹은 `FORWARDED_ALLOW_IPS`(configMap, 파드 대역 `10.42.0.0/16`)에서 온 `X-Forwarded-For`만 믿는다. `*`로 두지 않는다. 사용자가 보낸 값을 그대로 믿게 되어 한도를 피할 수 있다.
+- Cloudflare Tunnel을 앞에 두면 Traefik이 보는 주소는 cloudflared 하나다. 이때는 Traefik의 `forwardedHeaders.trustedIPs`에 cloudflared 파드 대역을 넣는다.
+- 확인: 배포한 뒤 서로 다른 곳에서 틀린 토큰으로 대시보드 API를 불러 보고, 웹 로그(`kubectl logs deploy/web`)의 주소가 다르게 찍히는지 본다.

@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 Get = Callable[..., tuple[int, dict[str, str], str]]
+OTHER_ORIGIN = "https://smoke.invalid"  # 허용하면 안 되는 출처
 PROBE_APP = "x"  # 없는 앱. 토큰이 없으니 401이어야 한다(앱이 있는지는 드러나지 않는다)
 
 
@@ -40,6 +41,8 @@ def http_get(url: str, headers: dict[str, str] | None = None, method: str = "GET
             return r.status, {k.lower(): v for k, v in r.headers.items()}, body
     except urllib.error.HTTPError as e:
         return e.code, {k.lower(): v for k, v in e.headers.items()}, ""
+    except (urllib.error.URLError, OSError) as e:  # DNS·연결 거부·TLS·시간 초과: 실패 줄로 남긴다
+        return 0, {}, f"닿지 않음: {getattr(e, 'reason', e)}"
 
 
 def run(api: str, front: str | None, *, get: Get = http_get) -> list[Result]:
@@ -54,7 +57,9 @@ def run(api: str, front: str | None, *, get: Get = http_get) -> list[Result]:
     check("api_needs_token", status == 401 and "bearer" in headers.get("www-authenticate", "").lower(),
           f"토큰 없이 {status}")  # fmt: skip
     status, _, body = get(f"{api}/privacy")
-    check("backend_up", status == 200, f"/privacy {status}")
+    check(
+        "backend_up", status == 200, f"/privacy {status} {body[:80] if status == 0 else ''}".strip()
+    )
     if front is None:
         return out
 
@@ -71,6 +76,10 @@ def run(api: str, front: str | None, *, get: Get = http_get) -> list[Result]:
         status == 200 and allowed == front,
         f"preflight {status}, 허용 출처 {allowed or '(없음)'}",
     )
+    status, headers, _ = get(probe, headers=pre | {"Origin": OTHER_ORIGIN}, method="OPTIONS")
+    leaked = headers.get("access-control-allow-origin", "")
+    check("api_cors_only_front", leaked not in (OTHER_ORIGIN, "*"),
+          f"다른 출처에 {leaked or '허용 안 함'}")  # fmt: skip
     for name, path in (("front_home", "/"), ("front_dashboard", "/dashboard"),
                        ("front_demo", "/demo/dashboard.json")):  # fmt: skip
         status, _, body = get(front + path)

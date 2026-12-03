@@ -63,3 +63,22 @@ def test_backend_only_skips_front_checks():
     results = smoke.run(API, None, get=fake(good()))
     names = {r.name for r in results}
     assert "front_home" not in names and "api_cors" not in names and "api_needs_token" in names
+
+
+def test_other_origins_must_be_refused():
+    table = good()
+
+    def get(url, headers=None, method="GET"):
+        if method == "OPTIONS" and (headers or {}).get("Origin") != FRONT:
+            return (200, {"access-control-allow-origin": headers["Origin"]}, "")  # 아무 출처나 허용
+        return table.get((method, url), (404, {}, ""))
+
+    failed = {r.name for r in smoke.run(API, FRONT, get=get) if not r.ok}
+    assert failed == {"api_cors_only_front"}
+
+
+def test_unreachable_server_is_a_failed_line_not_a_crash():
+    status, headers, body = smoke.http_get("http://127.0.0.1:9/")  # 열린 곳이 없는 포트
+    assert status == 0 and headers == {} and body
+    results = smoke.run("http://127.0.0.1:9", None)
+    assert results and not any(r.ok for r in results)

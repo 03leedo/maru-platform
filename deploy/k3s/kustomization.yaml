@@ -31,9 +31,10 @@ configMapGenerator:
       - NOTICEDELTA_PARSER_URL=http://parser:8080
       - PYTHONDONTWRITEBYTECODE=1
       - TZ=Asia/Seoul
-      # 웹은 Traefik에서 오는 요청만 받으므로(networkpolicy.yaml) 프록시가 준 사용자 주소를 믿는다.
-      # 안 믿으면 모든 요청이 Traefik 주소 하나로 보여, 인증 실패 한도가 모두를 함께 막는다.
-      - FORWARDED_ALLOW_IPS=*
+      # 프록시(Traefik)가 준 사용자 주소를 믿을 대역. k3s 파드 대역만 적는다("*"로 두면 사용자가 보낸
+      # X-Forwarded-For를 그대로 믿어 인증 실패 한도를 피할 수 있다). Traefik이 원래 주소를 보게 하는 설정은
+      # traefik-acme.yaml의 externalTrafficPolicy와 docs/deploy-k3s.md "사용자 주소"
+      - FORWARDED_ALLOW_IPS=10.42.0.0/16
       # 떼어 낸 프론트(web/, Vercel)를 쓰면 아래 둘을 넣는다(docs/deploy.md "프론트(Vercel) 떼어 두기")
       # - NOTICEDELTA_FRONT_URL=https://<프론트 주소>
       # - NOTICEDELTA_FRONT_ORIGINS=https://<프론트 주소>
