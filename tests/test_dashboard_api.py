@@ -147,8 +147,10 @@ def test_front_url_moves_home_and_console_links_the_dashboard(db):  # noqa: F811
                                    front_url=FRONT + "/"), follow_redirects=False)  # fmt: skip
     home = client.get("/")
     assert home.status_code == 302 and home.headers["location"] == FRONT + "/"
-    page = client.get(f"/p/{token}/apps/dash-board").text
-    assert f"{FRONT}/dashboard#app=dash-board&amp;v=1&amp;token={token}" in page
+    old = client.get(f"/p/{token}/apps/dash-board")  # 옛 화면은 프론트의 콘솔로 넘긴다
+    assert old.headers["location"] == f"{FRONT}/console/app?app=dash-board#token={token}"
+    got = client.get("/api/console/apps/dash-board", headers={"Authorization": f"Bearer {token}"})
+    assert got.json()["dashboard_version"] == 1  # 프론트가 탭의 토큰으로 대시보드 링크를 만든다
     plain = TestClient(create_app(db, now=lambda: NOW, cipher=vault.Cipher(vault.Cipher.new_key())))
     assert plain.get("/").status_code == 200  # 프론트 주소가 없으면 지금 홈
     assert "/dashboard#" not in plain.get(f"/p/{token}/apps/dash-board").text

@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 from noticedelta.config import load_env, open_db  # noqa: E402
 from noticedelta.web.app import create_app  # noqa: E402
 from noticedelta.web.demo import seed_console_demo, seed_demo  # noqa: E402
+from noticedelta.web.redirects import front_redirect  # noqa: E402
 
 
 def main() -> None:
@@ -33,13 +34,16 @@ def main() -> None:
     load_env()
     _, factory = open_db(f"sqlite:///{ROOT / 'data' / 'demo.db'}" if args.demo else None)
     snapshots = link = None
+    front = os.environ.get("NOTICEDELTA_FRONT_URL") or None
     if args.demo:
         with factory() as s:
             print(f"가상 사업 {seed_demo(s, date.today())}개를 넣었습니다")
             s.commit()
         snapshots = ROOT / "data" / "demo-snapshots"  # 데모의 수집 기록(가상)
         link = seed_console_demo(factory, now=datetime.now(UTC), root=snapshots)
-        print(f"데모 콘솔: http://{args.host}:{args.port}{link}")
+        # 프론트 주소가 있으면 프론트의 콘솔로(토큰은 # 뒤). 옛 주소 넘기기와 같은 규칙
+        moved = front_redirect(link, "", front) if front else None
+        print(f"데모 콘솔: {moved or f'http://{args.host}:{args.port}{link}'}")
     app = create_app(
         factory,
         metrics_token=os.environ.get("NOTICEDELTA_METRICS_TOKEN"),
@@ -52,7 +56,7 @@ def main() -> None:
             p.strip() for p in os.environ.get("NOTICEDELTA_MCP_ALLOW", "").split(",") if p.strip()
         },
         # 떼어 낸 프론트(web/, Vercel): 주소가 있으면 / 는 그리로 가고, 대시보드 API의 CORS를 연다
-        front_url=os.environ.get("NOTICEDELTA_FRONT_URL") or None,
+        front_url=front,
         front_origins=[
             o.strip()
             for o in os.environ.get("NOTICEDELTA_FRONT_ORIGINS", "").split(",")

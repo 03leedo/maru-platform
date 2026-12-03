@@ -2,7 +2,8 @@
 
 // 콘솔 틀(남색 옆 메뉴, 파란 띠, 종이 판)과 API 불러오기. 토큰은 # 에서 꺼내 곧바로 지우고 이 탭에만 둔다.
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { safeDecode, takeHashToken } from "../../lib/console.ts";
+import { safeDecode } from "../../lib/console.ts";
+import { takeToken } from "../grants/Frame.tsx";
 import { tokenFrom } from "../../lib/hash.ts";
 import { API, apiGet, store, stored } from "../../lib/session.ts";
 import { Icon } from "../Icon.tsx";
@@ -31,13 +32,8 @@ export function useConsole<T extends { nav: Nav }>(path: string | null) {
     if (path === null) return;
     const mine = ++latest.current;
     const set = (s: Load<T>) => { if (mine === latest.current) setState(s); };
-    const got = takeHashToken(location.hash);
-    if (got.token) {
-      store(got.token);
-      history.replaceState(null, "", `${location.pathname}${location.search}${got.hash}`);
-    }
+    const token = takeToken(); // 저장소가 막힌 창에서는 주소의 #token=을 남긴다
     if (!API) return set({ kind: "noapi" });
-    const token = stored();
     if (!token) return set({ kind: "token", note: "" });
     set({ kind: "loading" });
     try {

@@ -809,6 +809,19 @@ def create_app(
             data = my_programs(s, attrs, today())
         return Response(calendar(data), media_type="text/calendar; charset=utf-8")
 
+    if front_url:  # 옛 화면 주소는 프론트의 같은 화면으로(경로 토큰은 # 뒤로). web/redirects.py
+        from noticedelta.web.redirects import front_redirect
+
+        @app.middleware("http")
+        async def move_old_screens(request: Request, call_next):
+            if request.method == "GET":
+                raw = request.scope.get("raw_path") or request.url.path.encode()
+                to = front_redirect(raw.decode("latin-1"), request.url.query, front_url)
+                if to:
+                    return RedirectResponse(to, status_code=302, headers={
+                        "referrer-policy": "no-referrer", "cache-control": "no-store"})  # fmt: skip
+            return await call_next(request)
+
     if front_origins:  # /api/ 아래에만 CORS(화면에는 붙이지 않는다)
         app.add_middleware(dashboard_api.ApiCors, origins=front_origins)
     return app
