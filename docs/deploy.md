@@ -28,15 +28,32 @@ k3s(쿠버네티스)·Terraform으로 올리는 구성은 [deploy-k3s.md](deploy
 | 항목 | 권장 | 이유 |
 |---|---|---|
 | OS | Ubuntu 22.04 또는 24.04 | setup.sh가 이것을 기준으로 한다 |
-| CPU / 메모리 | 2 vCPU / 4GB 이상 | PG + 웹 + 파서 컨테이너(1개당 메모리 제한 있음) |
-| 디스크 | 50GB 이상 | 지금 원문 1.8GB, DB 약 1GB. 백업·도커 이미지 포함 여유 |
+| CPU / 메모리 | 1 vCPU / 2GB (피클 "메모리 최적화") | PG + 웹 + 워커 + 파서 컨테이너. 2GB면 아래 "메모리 2GB VM"을 따른다. 여유가 있으면 2 vCPU / 4GB. k3s 구성(deploy-k3s.md)은 2 vCPU / 4GB 이상이 필요하다 |
+| 디스크 | 32GB | 지금 원문 1.8GB, DB 약 1GB. 백업·도커 이미지를 넣어도 발표 데모까지 넉넉하다. 원문이 늘면 S3 호환 저장소로 옮긴다 |
 | 권한 | sudo | Docker 설치와 systemd 등록 |
-| 네트워크 | 밖으로 나가는 HTTPS(공공데이터포털·기업마당), 들어오는 80/443 | 수집과 웹 화면 |
+| 네트워크 | 밖으로 나가는 HTTPS(공공데이터포털·기업마당), 들어오는 80/443 | 수집과 웹 화면. 들어오는 80/443이 막히면 아래 "Cloudflare Tunnel"을 쓴다 |
 
 신청 뒤에 확인할 것:
 1. **공인 IP나 학교 밖에서 접속이 되는지.** 학내망에서만 열리면 베타 사용자가 못 들어온다. 안 되면 Cloudflare Tunnel 같은 방법을 쓴다.
 2. **Docker를 써도 되는지.** 격리 파서가 컨테이너라 꼭 필요하다.
 3. 도메인이 있으면 DNS A 레코드를 VM IP로 맞춘다. 없으면 우선 `http://IP`로 연다.
+
+### 메모리 2GB VM
+
+파서 컨테이너는 파일마다 메모리 1GB까지 쓴다. 2GB VM에서는 PG·웹·워커와 겹치면 메모리가 모자라므로 두 가지를 한다.
+
+1. 스왑 2GB를 켠다(root로 한 번):
+
+   ```bash
+   fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+   echo '/swapfile none swap sw 0 0' >> /etc/fstab
+   ```
+
+2. `.env`에 `NOTICEDELTA_PARSER_MEMORY=512m`을 넣고 워커를 다시 띄운다. 큰 HWP가 512MB를 넘으면 그 파일만 파싱 실패로 남고 나머지는 돈다.
+
+### Cloudflare Tunnel (들어오는 80/443이 막힐 때)
+
+Caddy의 자동 HTTPS는 밖에서 80/443으로 들어와야 인증서를 받는다. 막혀 있으면 Caddy를 쓰지 않고, Tunnel(`cloudflared`)이 `http://127.0.0.1:8000`(웹)을 바로 가리키게 한다. HTTPS는 Cloudflare가 맡는다. 이때는 `.env`의 `SITE_ADDRESS`를 비우고, 도메인을 Cloudflare DNS에 둬야 한다.
 
 ## 처음 띄우기
 
