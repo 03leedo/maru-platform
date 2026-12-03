@@ -83,7 +83,9 @@ def _error(status: int) -> JSONResponse:
     return JSONResponse({"error": REASONS[status]}, status_code=status, headers=headers)
 
 
-def _version(session: Session, app_id: str, version: int | None) -> tuple[AppDefinition | None, int | None]:
+def _version(
+    session: Session, app_id: str, version: int | None
+) -> tuple[AppDefinition | None, int | None]:
     """(그 판, 켠 판 번호). version이 없으면 켠 판, 켠 판도 없으면 가장 새 판."""
     current = app_registry.current(session, app_id)
     enabled = current.version if current else None

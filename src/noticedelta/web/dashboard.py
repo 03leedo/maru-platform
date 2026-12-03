@@ -93,8 +93,12 @@ def _values(session: Session, app: AppDefinition, version_ids: Iterable[str],
     if not ids or not wanted:
         return {}
     rows = session.execute(
-        sa.select(FieldValueRow.item_version_id, FieldValueRow.name, FieldValueRow.value,
-                  FieldValueRow.app_version)  # fmt: skip
+        sa.select(
+            FieldValueRow.item_version_id,
+            FieldValueRow.name,
+            FieldValueRow.value,
+            FieldValueRow.app_version,
+        )  # fmt: skip
         .where(
             FieldValueRow.app_id == app.id,
             FieldValueRow.item_version_id.in_(ids),
@@ -138,7 +142,9 @@ def _changed_events(session: Session, app: AppDefinition, *, now: datetime, days
 
 def _metric(session: Session, app: AppDefinition, b: MetricBlock, *, now: datetime) -> dict:
     if b.what == "open_items":
-        value = session.scalar(sa.select(sa.func.count()).select_from(Item).where(front._open_in(app)))
+        value = session.scalar(
+            sa.select(sa.func.count()).select_from(Item).where(front._open_in(app))
+        )
     elif b.what == "changed_7d":
         value = len({i.id for _, i in _changed_events(session, app, now=now, days=7)})
     elif b.what == "alerts_7d":
@@ -208,21 +214,30 @@ def _trend(session: Session, app: AppDefinition, *, now: datetime) -> dict:
     return {"days": days, "labels": [e.astimezone(calc.KST).strftime("%m/%d") for e in ends]}
 
 
-def _source_state(session: Session, app: AppDefinition, *, now: datetime, root: Path | None) -> dict:
+def _source_state(
+    session: Session, app: AppDefinition, *, now: datetime, root: Path | None
+) -> dict:
     grid = calc.run_grid(root, _sources(app), since=now - calc.WINDOW, now=now)
     if grid is None:
         return {"available": False}
-    names = dict(session.execute(sa.select(Source.id, Source.name).where(Source.id.in_(_sources(app)))).all())
+    names = dict(
+        session.execute(sa.select(Source.id, Source.name).where(Source.id.in_(_sources(app)))).all()
+    )
     return {
         "available": True,
         "ok": grid.ok,
         "total": grid.total,
         "last": grid.last.isoformat() if grid.last else None,
-        "rows": [{"id": sid, "name": names.get(sid, sid), "cells": cells} for sid, cells in grid.rows.items()],
+        "rows": [
+            {"id": sid, "name": names.get(sid, sid), "cells": cells}
+            for sid, cells in grid.rows.items()
+        ],
     }
 
 
-def _block_data(session: Session, app: AppDefinition, b, *, now: datetime, root: Path | None) -> dict:
+def _block_data(
+    session: Session, app: AppDefinition, b, *, now: datetime, root: Path | None
+) -> dict:
     if isinstance(b, MetricBlock):
         return _metric(session, app, b, now=now)
     if isinstance(b, DeadlinesBlock):

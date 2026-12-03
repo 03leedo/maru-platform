@@ -100,7 +100,7 @@ dashboard:
 | 블록 | 데이터 | 이미 있는 것 |
 |---|---|---|
 | metric | open_items: 열린 항목 수. changed_7d: 7일 안의 `ChangeEvent` 수. alerts_7d: 이 앱 알림 수. watchers: 지켜보는 사람 수 | `front.items`의 범위, `alerts_by_day`, `front.watchers` |
-| deadlines | 그 date 필드의 값이 오늘부터 `days`일 안인 항목. 이른 순 | `FieldValueRow`(app_id) |
+| deadlines | 그 datetime 필드의 값이 오늘부터 `days`일 안인 항목. 이른 순 | `FieldValueRow`(app_id) |
 | changes | `days`일 안에 바뀐 항목. 제목, 언제, 바뀐 문단 수(`changed_lineages`), `fields`의 이전 값 → 새 값 | `ChangeEvent`, `FieldValueRow` |
 | items | 열린 항목과 고른 필드 값 | `front.items`, `FieldValueRow` |
 | alerts_trend | 7일 막대 | `alerts_by_day` |
@@ -126,7 +126,7 @@ dashboard:
 - 생김새는 안 5b(남색, 파랑 격자 띠, 종이 판, 타일)다. `half` 블록 둘이 한 줄에 놓이고, 휴대폰 폭에서는 하나씩 놓인다.
 
 **백엔드와 이어지는 곳**
-- `save_app` 결과와 콘솔 앱 상세에 "대시보드 열기" 주소를 넣는다. 주소는 `<프론트 주소>/dashboard#app=..&token=..&v=..`이다. 프론트 주소는 `NOTICEDELTA_FRONT_URL`에서 읽는다. 값이 없으면 연결을 숨긴다.
+- `save_app` 결과와 콘솔 앱 상세(`/p/<토큰>/apps/<앱>`)에 "대시보드 열기" 주소를 넣는다. 콘솔 주소는 `<프론트 주소>/dashboard#app=..&v=..&token=..`이다. `save_app`이 주는 주소에는 토큰을 넣지 않는다(에이전트 대화 기록에 토큰이 남지 않게). 프론트 주소는 `NOTICEDELTA_FRONT_URL`에서 읽는다. 값이 없으면 연결을 숨긴다.
 - `NOTICEDELTA_FRONT_URL`이 있으면 백엔드 `/`는 프론트 홈으로 보낸다(302). 값이 없으면 지금 홈을 그대로 보인다. 그래서 로컬 데모가 깨지지 않는다.
 - 데모 자료는 데모 DB의 `watch-board` 대시보드를 API와 같은 코드로 뽑아 만든다(`scripts/export_dashboard_demo.py`). 시험이 데모 자료의 모양이 API 결과와 같은지 본다.
 

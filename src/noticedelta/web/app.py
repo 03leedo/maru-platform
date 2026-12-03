@@ -33,7 +33,7 @@ from collections.abc import Callable, Collection
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import sqlalchemy as sa
 from fastapi import FastAPI, HTTPException, Request
@@ -185,6 +185,13 @@ def create_app(
 
     from noticedelta.web import dashboard_api
 
+    def _dashboard_url(app_id: str, version: int, token: str) -> str | None:
+        """떼어 낸 프론트의 대시보드. 토큰은 # 뒤에 둔다(프론트 서버로 가지 않는다)."""
+        if not front_url:
+            return None
+        query = urlencode({"app": app_id, "v": version, "token": token})
+        return f"{front_url.rstrip('/')}/dashboard#{query}"
+
     dashboard_api.attach(app, session_factory, clock=now, root=snapshot_runs, rate=api_rate,
                          origins=front_origins)  # fmt: skip
 
@@ -227,7 +234,9 @@ def create_app(
 
     @app.get("/", response_class=HTMLResponse)
     def intro(request: Request):
-        """플랫폼 소개 홈. 앱(지원사업 알림)의 조건 입력은 /grants에 있다."""
+        """플랫폼 소개 홈. 앱(지원사업 알림)의 조건 입력은 /grants에 있다. 프론트를 떼었으면 그리로."""
+        if front_url:
+            return RedirectResponse(front_url, status_code=302)
         ctx = {**common, "demo_link": demo_link}
         return templates.TemplateResponse(request, "home.html", ctx)
 
@@ -787,6 +796,7 @@ def create_app(
             "cap": cap,
             "raw": json.dumps(raw, ensure_ascii=False, indent=2),
             "app_id": app_id, "versions": vs, "a": a, "b": b,
+            "dashboard_url": _dashboard_url(app_id, b if (asked and b in bodies) else (enabled.version if enabled else view.latest.version), token),
             "result": result, "changes": changes, "note": note,
         }  # fmt: skip
         return templates.TemplateResponse(request, "console/app.html", ctx)

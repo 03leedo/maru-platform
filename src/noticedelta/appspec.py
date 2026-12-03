@@ -206,7 +206,12 @@ class SearchBlock(_Block):
 
 
 Block = Annotated[
-    MetricBlock | DeadlinesBlock | ChangesBlock | ItemsBlock | AlertsTrendBlock | SourcesBlock
+    MetricBlock
+    | DeadlinesBlock
+    | ChangesBlock
+    | ItemsBlock
+    | AlertsTrendBlock
+    | SourcesBlock
     | SearchBlock,
     Field(discriminator="type"),
 ]
@@ -568,12 +573,18 @@ def _dashboard_problems(app: AppDefinition) -> list[Problem]:
         names = [b.field] if isinstance(b, DeadlinesBlock) else getattr(b, "fields", [])
         if unknown := [n for n in names if n not in fields]:
             where = f"{at}.field" if isinstance(b, DeadlinesBlock) else f"{at}.fields"
-            p.append(Problem(where, f"없는 필드: {_names(unknown)}", f"정의된 필드: {_names(fields)}"))
+            p.append(
+                Problem(where, f"없는 필드: {_names(unknown)}", f"정의된 필드: {_names(fields)}")
+            )
         elif isinstance(b, DeadlinesBlock) and fields[b.field].type != "datetime":
             dates = [n for n, f in fields.items() if f.type == "datetime"]
             p.append(Problem(f"{at}.field", f"{b.field}는 날짜 필드가 아니다",
                              f"type이 datetime인 필드: {_names(dates)}"))  # fmt: skip
-        if isinstance(b, MetricBlock) and b.what == "watchers" and app.subjects.model != "watchlist":
+        if (
+            isinstance(b, MetricBlock)
+            and b.what == "watchers"
+            and app.subjects.model != "watchlist"
+        ):
             p.append(Problem(f"{at}.what", "지켜보는 사람 수는 지켜보기 앱에서만 센다",
                              "subjects.model이 watchlist가 아니면 다른 지표를 고른다"))  # fmt: skip
     return p

@@ -304,3 +304,20 @@ def test_get_action_explains_every_status():
                    "blocked", "failed", "undone"):  # fmt: skip
         assert ACTION_MEANING.get(status), status
     assert "기한" in ACTION_MEANING["expired"] and "기한" not in ACTION_MEANING["discarded"]
+
+
+def test_save_app_gives_a_dashboard_link_without_the_token(tmp_path, monkeypatch):
+    monkeypatch.setenv("NOTICEDELTA_FRONT_URL", "https://maru-front.example/")
+    engine = make_engine(f"sqlite:///{tmp_path / 'f.db'}")
+    models.Base.metadata.create_all(engine)
+    factory = sessionmaker(engine)
+    gate = build_gateway(factory, preview=lambda draft, on: {})
+    with factory() as s:
+        app_registry.seed(s, APP, at=T0)
+        s.commit()
+    sid = session(factory, gate, "p1")
+    plain = call(factory, gate, sid, "save_app", definition=definition())
+    assert "dashboard_url" not in plain  # 대시보드가 없는 판
+    data = definition(version=2) | {"dashboard": {"blocks": [{"type": "sources"}]}}
+    saved = call(factory, gate, sid, "save_app", definition=data)
+    assert saved["dashboard_url"] == "https://maru-front.example/dashboard#app=my-deadlines&v=2"

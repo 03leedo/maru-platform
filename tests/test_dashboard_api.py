@@ -6,13 +6,12 @@ from datetime import timedelta
 
 import pytest
 import sqlalchemy as sa
+from test_dashboard import NOW, dash_app
+from test_dashboard import db as db  # noqa: F401  (픽스처)
 
 from noticedelta import app_registry, people, vault
 from noticedelta.appspec import AppDefinition
 from noticedelta.db import models
-
-from test_dashboard import NOW, dash_app
-from test_dashboard import db as db  # noqa: F401  (픽스처)
 
 pytest.importorskip("fastapi")
 FRONT = "https://maru-front.example"
@@ -28,9 +27,13 @@ def api(db):  # noqa: F811
         owner, owner_token = people.create(s, at=NOW)
         _, other_token = people.create(s, at=NOW)
         gone, gone_token = people.create(s, at=NOW)
-        app_registry.register(s, dash_app(dashboard={"blocks": [{"type": "metric", "what": "open_items"}]}), at=NOW)
+        app_registry.register(
+            s, dash_app(dashboard={"blocks": [{"type": "metric", "what": "open_items"}]}), at=NOW
+        )
         app_registry.enable(s, "dash-board", 1, at=NOW)
-        v2 = dash_app(dashboard={"title": "초안", "blocks": [{"type": "sources"}]}).model_dump(mode="json", by_alias=True)
+        v2 = dash_app(dashboard={"title": "초안", "blocks": [{"type": "sources"}]}).model_dump(
+            mode="json", by_alias=True
+        )
         app_registry.register(s, AppDefinition.model_validate(v2 | {"version": 2}), at=NOW)
         app_registry.add_member(s, "dash-board", owner.id, app_registry.OWNER, at=NOW)
         app_registry.add_member(s, "dash-board", gone.id, app_registry.OWNER, at=NOW)
@@ -88,7 +91,10 @@ def test_token_never_echoed(api):
 
 def test_failed_auth_is_rate_limited(api):
     client, _ = api
-    codes = [client.get("/api/apps/dash-board/dashboard", headers=auth("bad")).status_code for _ in range(5)]
+    codes = [
+        client.get("/api/apps/dash-board/dashboard", headers=auth("bad")).status_code
+        for _ in range(5)
+    ]
     assert codes[:3] == [401, 401, 401] and codes[-1] == 429
 
 
@@ -98,7 +104,10 @@ def test_search_needs_words_and_returns_hits(api):
     assert r.status_code == 400
     r = client.get("/api/apps/dash-board/search?q=창업", headers=auth(t["owner"]))
     assert r.status_code == 200 and r.json()["hits"] == []
-    assert client.get("/api/apps/dash-board/search?q=창업", headers=auth(t["other"])).status_code == 403
+    assert (
+        client.get("/api/apps/dash-board/search?q=창업", headers=auth(t["other"])).status_code
+        == 403
+    )
 
 
 def test_cors_only_for_allowed_front_on_api(api):
@@ -109,9 +118,37 @@ def test_cors_only_for_allowed_front_on_api(api):
     assert pre.status_code == 200
     assert pre.headers["access-control-allow-origin"] == FRONT
     assert "authorization" in pre.headers["access-control-allow-headers"].lower()
-    got = client.get("/api/apps/dash-board/dashboard", headers={**auth(t["owner"]), "Origin": FRONT})
+    got = client.get(
+        "/api/apps/dash-board/dashboard", headers={**auth(t["owner"]), "Origin": FRONT}
+    )
     assert got.headers["access-control-allow-origin"] == FRONT
-    evil = client.get("/api/apps/dash-board/dashboard", headers={**auth(t["owner"]), "Origin": "https://evil.example"})
+    evil = client.get(
+        "/api/apps/dash-board/dashboard",
+        headers={**auth(t["owner"]), "Origin": "https://evil.example"},
+    )
     assert "access-control-allow-origin" not in evil.headers
     page = client.get("/", headers={"Origin": FRONT})
     assert "access-control-allow-origin" not in page.headers
+
+
+def test_front_url_moves_home_and_console_links_the_dashboard(db):  # noqa: F811
+    from fastapi.testclient import TestClient
+
+    from noticedelta.web.app import create_app
+
+    with db() as s:
+        owner, token = people.create(s, at=NOW)
+        s.add(models.Profile(person_id=owner.id, attributes={}))
+        app_registry.register(s, dash_app(), at=NOW)
+        app_registry.enable(s, "dash-board", 1, at=NOW)
+        app_registry.add_member(s, "dash-board", owner.id, app_registry.OWNER, at=NOW)
+        s.commit()
+    client = TestClient(create_app(db, now=lambda: NOW, cipher=vault.Cipher(vault.Cipher.new_key()),
+                                   front_url=FRONT + "/"), follow_redirects=False)  # fmt: skip
+    home = client.get("/")
+    assert home.status_code == 302 and home.headers["location"] == FRONT + "/"
+    page = client.get(f"/p/{token}/apps/dash-board").text
+    assert f"{FRONT}/dashboard#app=dash-board&amp;v=1&amp;token={token}" in page
+    plain = TestClient(create_app(db, now=lambda: NOW, cipher=vault.Cipher(vault.Cipher.new_key())))
+    assert plain.get("/").status_code == 200  # 프론트 주소가 없으면 지금 홈
+    assert "/dashboard#" not in plain.get(f"/p/{token}/apps/dash-board").text

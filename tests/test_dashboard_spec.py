@@ -6,7 +6,9 @@ from noticedelta.grants import APP
 
 def _app(dashboard=None, model="watchlist") -> dict:
     data = APP.model_dump(mode="json", by_alias=True, exclude_none=True)
-    data.update(id="dash-app", version=1, owner="person:p1", sensitivity="public", title="대시보드 시험")
+    data.update(
+        id="dash-app", version=1, owner="person:p1", sensitivity="public", title="대시보드 시험"
+    )
     data["subjects"] = {"model": model} if model != "rules" else data["subjects"]
     data["sources"] = [{"id": "kstartup", "read": ["biz_pbanc_nm"]}]
     data["engine"]["fields"] = {
@@ -48,13 +50,24 @@ def test_every_block_kind_passes():
 
 
 def test_defaults_fill_in():
-    app, _ = check_app(_app({"blocks": [{"type": "deadlines", "field": "deadline"}, {"type": "items", "fields": ["amount"]}]}))
+    app, _ = check_app(
+        _app(
+            {
+                "blocks": [
+                    {"type": "deadlines", "field": "deadline"},
+                    {"type": "items", "fields": ["amount"]},
+                ]
+            }
+        )
+    )
     assert app.dashboard.blocks[0].days == 14 and app.dashboard.blocks[0].width == "full"
     assert app.dashboard.blocks[1].limit == 10
 
 
 def test_unknown_key_and_kind_are_refused():
-    _, p = check_app(_app({"blocks": [{"type": "metric", "what": "open_items", "sql": "select 1"}]}))
+    _, p = check_app(
+        _app({"blocks": [{"type": "metric", "what": "open_items", "sql": "select 1"}]})
+    )
     assert any("sql" in w for w in _where(p))
     _, p = check_app(_app({"blocks": [{"type": "chart"}]}))
     assert p and any(w.startswith("dashboard") for w in _where(p))

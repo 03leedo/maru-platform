@@ -1,0 +1,200 @@
+{
+  "app": {
+    "id": "watch-board",
+    "title": "(가상) 공고 지켜보기",
+    "version": 2
+  },
+  "dashboard": {
+    "title": "(가상) 이번 주 볼 공고"
+  },
+  "generated_at": "2026-12-03T04:24:36.370413+00:00",
+  "blocks": [
+    {
+      "type": "metric",
+      "title": "7일 안에 바뀐 항목",
+      "width": "half",
+      "data": {
+        "value": 1,
+        "label": "7일 안에 바뀐 항목"
+      }
+    },
+    {
+      "type": "metric",
+      "title": "지켜보는 사람",
+      "width": "half",
+      "data": {
+        "value": 1,
+        "label": "지켜보는 사람"
+      }
+    },
+    {
+      "type": "deadlines",
+      "title": "다가오는 마감",
+      "width": "full",
+      "data": {
+        "field": "deadline",
+        "label": "마감일",
+        "rows": [
+          {
+            "item_id": "demo-k2",
+            "title": "(가상) 지역 창업 바우처",
+            "value": "2026-12-08 18:00",
+            "days_left": 5,
+            "url": null
+          },
+          {
+            "item_id": "demo-k1",
+            "title": "(가상) 2026 청년 창업 사관학교",
+            "value": "2026-12-17 18:00",
+            "days_left": 14,
+            "url": null
+          }
+        ]
+      }
+    },
+    {
+      "type": "changes",
+      "title": "최근 바뀐 항목",
+      "width": "full",
+      "data": {
+        "rows": [
+          {
+            "item_id": "demo-k1",
+            "title": "(가상) 2026 청년 창업 사관학교",
+            "url": null,
+            "at": "2026-12-01T04:24:36.370413+00:00",
+            "paragraphs": 1,
+            "fields": [
+              {
+                "name": "deadline",
+                "label": "마감일",
+                "before": "2026-12-10 18:00",
+                "after": "2026-12-17 18:00"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "items",
+      "title": "열린 항목",
+      "width": "half",
+      "data": {
+        "columns": [
+          {
+            "name": "deadline",
+            "label": "마감일"
+          }
+        ],
+        "rows": [
+          {
+            "item_id": "demo-k3",
+            "title": "(가상) 기술 창업 지원",
+            "url": null,
+            "values": [
+              "2027-01-12 18:00"
+            ]
+          },
+          {
+            "item_id": "demo-k2",
+            "title": "(가상) 지역 창업 바우처",
+            "url": null,
+            "values": [
+              "2026-12-08 18:00"
+            ]
+          },
+          {
+            "item_id": "demo-k1",
+            "title": "(가상) 2026 청년 창업 사관학교",
+            "url": null,
+            "values": [
+              "2026-12-17 18:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "alerts_trend",
+      "title": "알림 추이",
+      "width": "half",
+      "data": {
+        "days": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "labels": [
+          "11/27",
+          "11/28",
+          "11/29",
+          "11/30",
+          "12/01",
+          "12/02",
+          "12/03"
+        ]
+      }
+    },
+    {
+      "type": "sources",
+      "title": "출처 수집 상태",
+      "width": "full",
+      "data": {
+        "available": true,
+        "ok": 28,
+        "total": 28,
+        "last": "2026-12-03T13:24:36+09:00",
+        "rows": [
+          {
+            "id": "kstartup",
+            "name": "K-Startup 사업공고",
+            "cells": [
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok",
+              "ok"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "search",
+      "title": "문서 조각 검색",
+      "width": "full",
+      "data": {}
+    }
+  ],
+  "enabled_version": 2,
+  "preview": false,
+  "demo": true
+}

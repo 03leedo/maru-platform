@@ -51,6 +51,13 @@ def main() -> None:
         mcp_allow={
             p.strip() for p in os.environ.get("NOTICEDELTA_MCP_ALLOW", "").split(",") if p.strip()
         },
+        # 떼어 낸 프론트(web/, Vercel): 주소가 있으면 / 는 그리로 가고, 대시보드 API의 CORS를 연다
+        front_url=os.environ.get("NOTICEDELTA_FRONT_URL") or None,
+        front_origins=[
+            o.strip()
+            for o in os.environ.get("NOTICEDELTA_FRONT_ORIGINS", "").split(",")
+            if o.strip()
+        ],
     )
     uvicorn.run(app, host=args.host, port=args.port)
 

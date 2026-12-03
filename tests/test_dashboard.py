@@ -16,7 +16,9 @@ NOW = datetime(2026, 12, 3, 3, tzinfo=UTC)  # 한국 시각 12시
 
 def dash_app(app_id="dash-board", dashboard=None, sources=("kstartup",)):
     data = APP.model_dump(mode="json", by_alias=True, exclude_none=True)
-    data.update(id=app_id, version=1, title="(가상) 대시보드", owner="person:x", sensitivity="public")
+    data.update(
+        id=app_id, version=1, title="(가상) 대시보드", owner="person:x", sensitivity="public"
+    )
     data["subjects"] = {"model": "watchlist"}
     data["sources"] = [{"id": s, "read": ["biz_pbanc_nm"]} for s in sources]
     data["engine"]["fields"] = {
@@ -85,7 +87,9 @@ def db(tmp_path):
         for pid in ("p1", "p2", "p3"):
             s.add(models.Person(id=pid, created_at=NOW))
         s.flush()
-        for i, (app_id, person) in enumerate((("dash-board", "p1"), ("dash-board", "p2"), ("other-app", "p3"))):
+        for i, (app_id, person) in enumerate(
+            (("dash-board", "p1"), ("dash-board", "p2"), ("other-app", "p3"))
+        ):
             s.add(models.OutboxAlert(idempotency_key=f"k{i}", person_id=person, item_id="A",
                                      status="sent", payload={"message": "개인 알림 내용"},
                                      app_id=app_id, app_version=1, sent_at=NOW - timedelta(hours=5)))  # fmt: skip
@@ -104,7 +108,13 @@ def build(factory, blocks, **kw):
 
 
 def test_metrics_count_only_this_app(db):
-    out = build(db, [{"type": "metric", "what": w} for w in ("open_items", "changed_7d", "alerts_7d", "watchers")])
+    out = build(
+        db,
+        [
+            {"type": "metric", "what": w}
+            for w in ("open_items", "changed_7d", "alerts_7d", "watchers")
+        ],
+    )
     values = [b["data"]["value"] for b in out["blocks"]]
     # 열린 항목 A·B·C·Z(닫힌 OLD, 다른 출처 X는 뺀다), 7일 안에 바뀐 것은 A뿐, 알림 2, 지켜보는 사람 2
     assert values == [4, 1, 2, 2]
@@ -114,7 +124,10 @@ def test_metrics_count_only_this_app(db):
 def test_deadlines_are_in_range_sorted_and_scoped(db):
     out = build(db, [{"type": "deadlines", "field": "deadline", "days": 14}])
     rows = out["blocks"][0]["data"]["rows"]
-    assert [r["item_id"] for r in rows] == ["C", "A"]  # 이른 순. B는 기간 밖, OLD는 닫힘, X는 다른 출처
+    assert [r["item_id"] for r in rows] == [
+        "C",
+        "A",
+    ]  # 이른 순. B는 기간 밖, OLD는 닫힘, X는 다른 출처
     assert rows[0]["value"].startswith("2026-12-04")  # 다른 앱의 값(12/05)이 아니다
     assert rows[0]["days_left"] == 1 and rows[0]["url"] == "https://example.org/C"
 
@@ -132,9 +145,18 @@ def test_changes_show_before_and_after(db):
 def test_items_table_has_chosen_columns(db):
     out = build(db, [{"type": "items", "fields": ["deadline", "amount"], "limit": 2}])
     data = out["blocks"][0]["data"]
-    assert data["columns"] == [{"name": "deadline", "label": "마감일"}, {"name": "amount", "label": "금액"}]
+    assert data["columns"] == [
+        {"name": "deadline", "label": "마감일"},
+        {"name": "amount", "label": "금액"},
+    ]
     assert len(data["rows"]) == 2
-    a = next((r for r in build(db, [{"type": "items", "fields": ["deadline", "amount"], "limit": 50}])["blocks"][0]["data"]["rows"] if r["item_id"] == "A"))
+    a = next(
+        r
+        for r in build(db, [{"type": "items", "fields": ["deadline", "amount"], "limit": 50}])[
+            "blocks"
+        ][0]["data"]["rows"]
+        if r["item_id"] == "A"
+    )
     assert a["values"] == ["2026-12-17 18:00", "5000000"]  # 지금 판의 값
 
 
@@ -148,7 +170,9 @@ def test_alerts_trend_is_counts_only(db):
 
 
 def test_titles_widths_and_header(db):
-    out = build(db, [{"type": "metric", "what": "open_items", "width": "half", "title": "열린 공고"}])
+    out = build(
+        db, [{"type": "metric", "what": "open_items", "width": "half", "title": "열린 공고"}]
+    )
     b = out["blocks"][0]
     assert (b["title"], b["width"]) == ("열린 공고", "half")
     assert out["app"] == {"id": "dash-board", "title": "(가상) 대시보드", "version": 1}
@@ -161,8 +185,9 @@ def test_app_without_dashboard_gives_no_blocks(db):
     from noticedelta.web.dashboard import build as run
 
     app = dash_app()
-    plain = AppDefinition.model_validate(app.model_dump(mode="json", by_alias=True) | {"dashboard": None})
+    plain = AppDefinition.model_validate(
+        app.model_dump(mode="json", by_alias=True) | {"dashboard": None}
+    )
     with db() as s:
         out = run(s, plain, now=NOW, root=None)
     assert out["blocks"] == [] and out["dashboard"] is None
-
