@@ -356,4 +356,19 @@ def test_api_my_app_shows_only_this_apps_alerts_and_unwatches(web):
     assert client.delete("/api/me/apps/watch-board/watch/K1", headers=me).status_code == 200
     assert rows(factory, ids["other"]) == [(ids["other"], "K2", "watch-board")]
     assert client.delete("/api/me/apps/watch-board/watch/K1").status_code == 401
-    assert client.delete("/api/me/apps/rule-board/watch/K2", headers=me).status_code == 400
+
+
+def test_api_unwatch_works_even_when_the_app_is_no_longer_watchable(web):
+    client, factory, tokens, ids = web
+    me = bearer(tokens["other"])
+    with factory() as s:
+        for app_id, item in (
+            ("rule-board", "K2"),
+            ("draft-board", "K1"),
+        ):  # 지켜보기 앱이 아닌 판, 꺼진 앱
+            s.add(models.SubscriptionRow(person_id=ids["other"], item_id=item, app_id=app_id,
+                                         app_version=1, fields=["deadline"]))  # fmt: skip
+        s.commit()
+    assert client.delete("/api/me/apps/rule-board/watch/K2", headers=me).status_code == 200
+    assert client.delete("/api/me/apps/draft-board/watch/K1", headers=me).status_code == 200
+    assert rows(factory, ids["other"]) == []

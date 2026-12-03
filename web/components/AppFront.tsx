@@ -62,14 +62,16 @@ function Frame({ head, actions, children }: { head: Head | null; actions?: React
           </section>
         )}
       </div></main>
-      <footer className="site-foot"><div className="wrap"><a href="/privacy">개인정보 처리 안내</a><span>베타 서비스</span></div></footer>
+      <footer className="site-foot"><div className="wrap"><a href={apiUrl("/privacy")}>개인정보 처리 안내</a><span>베타 서비스</span></div></footer>
     </div>
   );
 }
 
-function Picker({ head, mine, watching, onSearch, onDone }: {
+// 탭에 내 링크가 있으면(콘솔에서 왔어도) 그 사람에게 더한다. 없을 때만 새 링크를 만든다.
+// 내 화면에서 링크가 사라졌으면 새 사람을 만들지 않고 onLost로 링크 칸을 보인다.
+function Picker({ head, mine, watching, onSearch, onDone, onLost }: {
   head: Head; mine: boolean; watching: Set<string>; onSearch: (q: string) => void;
-  onDone: (token: string | null, elsewhere: number) => void;
+  onDone: (token: string | null, elsewhere: number) => void; onLost: () => void;
 }) {
   const [q, setQ] = useState(head.q);
   const [busy, setBusy] = useState(false);
@@ -78,13 +80,16 @@ function Picker({ head, mine, watching, onSearch, onDone }: {
     e.preventDefault();
     const items = new FormData(e.currentTarget).getAll("item").map(String);
     if (!items.length) { setNote("지켜볼 공고를 하나 이상 고릅니다."); return; }
+    const token = stored();
+    if (mine && !token) { onLost(); return; }
     setBusy(true);
     setNote("");
-    const token = stored();
     const path = `/api/apps/${encodeURIComponent(head.app.id)}/watch`;
     let out;
-    if (mine && token) out = await apiSend(path, token, { items });
-    else {
+    if (token) {
+      out = await apiSend(path, token, { items });
+      if (!out.ok && out.status === 401) { store(null); setBusy(false); return mine ? onLost() : setNote("탭에 있던 링크가 맞지 않아 지웠습니다. 다시 누르면 새 링크를 만듭니다."); }
+    } else {
       try {
         const r = await fetch(apiUrl(path), { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ items }), cache: "no-store", referrerPolicy: "no-referrer" });
@@ -132,9 +137,9 @@ function Picker({ head, mine, watching, onSearch, onDone }: {
   );
 }
 
-function setQuery(app: string, q: string, extra: Record<string, string> = {}) {
+function setQuery(app: string, q: string, extra: Record<string, string> = {}, hash = "") {
   const p = new URLSearchParams({ app, ...(q ? { q } : {}), ...extra });
-  history.replaceState(null, "", `${location.pathname}?${p}`);
+  history.replaceState(null, "", `${location.pathname}?${p}${hash}`);
 }
 
 function NotWatchable({ head }: { head: Head }) {
@@ -161,7 +166,7 @@ export function PublicFront() {
         { cache: "no-store", referrerPolicy: "no-referrer" });
       const got = await readJson<Head>(r);
       if (mine !== latest.current) return;
-      if ("grants" in got) { location.replace("/grants"); return; }
+      if ("grants" in got) { location.replace(apiUrl("/grants")); return; } // D 전까지 백엔드 화면
       setState(got);
     } catch {
       if (mine === latest.current) setState({ kind: "error", note: "백엔드에 닿지 않습니다. 잠시 뒤에 새로 고쳐 보세요." });
@@ -170,9 +175,11 @@ export function PublicFront() {
   useEffect(() => { void load(); }, [load]);
   const head = state.kind === "ready" ? state.data : null;
   const done = (token: string | null, elsewhere: number) => {
-    if (token) store(token);
-    const p = new URLSearchParams({ app: head!.app.id, ...(elsewhere ? { elsewhere: String(elsewhere) } : {}) });
-    location.assign(`/me/a?${p}`);
+    const mine = token ?? stored();
+    const extra: Record<string, string> = elsewhere ? { elsewhere: String(elsewhere) } : {};
+    // 토큰을 # 뒤에 실어 옮긴다. 탭 저장소가 막혀도 방금 만든 링크를 잃지 않는다.
+    if (mine) location.assign(myAppLink("", head!.app.id, mine, extra));
+    else location.assign(`/me/a?${new URLSearchParams({ app: head!.app.id, ...extra })}`);
   };
   return (
     <Frame head={head}>
@@ -185,7 +192,7 @@ export function PublicFront() {
             <li><b>2</b>내 링크가 생깁니다. 그 링크가 열쇠입니다</li>
             <li><b>3</b>고른 공고의 {head.field_labels.length ? head.field_labels.join(", ") : "내용"}이 바뀌면 알림함에 옵니다</li>
           </ol>
-          <Picker head={head} mine={false} watching={new Set()} onSearch={(q) => void load(q)} onDone={done} />
+          <Picker head={head} mine={false} watching={new Set()} onSearch={(q) => void load(q)} onDone={done} onLost={() => undefined} />
         </>
       ) : <NotWatchable head={head} />)}
     </Frame>
@@ -197,9 +204,9 @@ export function MyFront() {
   const [link, setLink] = useState("");
   const [note, setNote] = useState("");
   const [elsewhere, setElsewhere] = useState(0);
+  const [round, setRound] = useState(0);
   const latest = useRef(0);
   const load = useCallback(async (q?: string) => {
-    setElsewhere(query().elsewhere);
     const got = takeHashToken(location.hash);
     if (got.token) { store(got.token); history.replaceState(null, "", `${location.pathname}${location.search}${got.hash}`); }
     const at = query();
@@ -216,14 +223,25 @@ export function MyFront() {
       if (r.status === 401) { store(null); if (mine === latest.current) setState({ kind: "token" }); return; }
       const out = await readJson<Mine>(r);
       if (mine !== latest.current) return;
-      if ("grants" in out) { location.replace("/grants"); return; }
+      if ("grants" in out) { location.replace(apiUrl("/grants")); return; } // D 전까지 백엔드 화면
       setState(out);
     } catch {
       if (mine === latest.current) setState({ kind: "error", note: "백엔드에 닿지 않습니다. 잠시 뒤에 새로 고쳐 보세요." });
     }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    // 첫 지켜보기에서 건너뛴 수는 한 번만 알리고 주소에서 지운다(새로 고쳐도 다시 뜨지 않게)
+    const at = query();
+    setElsewhere(at.elsewhere);
+    if (at.app && at.elsewhere) setQuery(at.app, at.q, {}, location.hash);
+    void load();
+  }, [load]);
   const d = state.kind === "ready" ? state.data : null;
+  const copy = () => {
+    const done = (ok: boolean) => setNote(ok ? "" : "복사하지 못했습니다. 칸을 눌러 직접 복사합니다.");
+    if (!navigator.clipboard) return done(false);
+    navigator.clipboard.writeText(link).then(() => done(true), () => done(false));
+  };
   const unwatch = async (item: string) => {
     const token = stored();
     if (!token || !d) return;
@@ -263,7 +281,7 @@ export function MyFront() {
             <div className="my-link">
               <label className="sr" htmlFor="my-link">내 링크</label>
               <input id="my-link" type="text" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
-              <button type="button" className="ghost" onClick={() => void navigator.clipboard?.writeText(link)}>복사</button>
+              <button type="button" className="ghost" onClick={copy}>복사</button>
             </div>
           </div>
           {elsewhere > 0 && <p className="warn">고른 것 가운데 {elsewhere}개는 다른 앱에서 이미 지켜보는 공고라 이 앱에 더하지 않았습니다.</p>}
@@ -293,7 +311,9 @@ export function MyFront() {
               </section>
             </div>
           </div>
-          {d.watchable ? <Picker head={d} mine watching={new Set(d.mine.map((m) => m.item_id))} onSearch={(q) => void load(q)} onDone={() => void load()} />
+          {d.watchable ? <Picker key={round} head={d} mine watching={new Set(d.mine.map((m) => m.item_id))} onSearch={(q) => void load(q)}
+            onDone={(_, skipped) => { setElsewhere(skipped); setRound((n) => n + 1); void load(); }}
+            onLost={() => { store(null); setState({ kind: "token" }); }} />
             : <NotWatchable head={d} />}
           <p className="muted">이 링크로 남긴 것(지켜보기, 알림)을 모두 지우려면 <a href="/me/delete">내 정보 지우기</a>.</p>
         </>

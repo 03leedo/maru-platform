@@ -137,12 +137,8 @@ def attach(app: FastAPI, factory: Callable[[], Session], *, guard: Guard,
         fail, person = mine_of(request, write=True)
         if fail:
             return fail
+        # 앱이 꺼졌거나 지켜보기 앱이 아니게 바뀌어도 내 구독 행은 지울 수 있어야 한다
         with factory() as s:
-            card = card_of(s, app_id)
-            if isinstance(card, JSONResponse):
-                return card
-            if not card["watchable"]:
-                return error(400, NOT_WATCHABLE)
             front.unwatch(s, app_id, person, item_id)
             s.commit()
         return _ok({"ok": True})

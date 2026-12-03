@@ -67,6 +67,6 @@ export function inviteCode(hash: string): string | null {
 }
 
 // 앱의 앞문에서 만든 내 링크. 북마크할 주소로 보이고, 토큰은 # 뒤에만 둔다.
-export function myAppLink(origin: string, app: string, token: string): string {
-  return `${origin.replace(/\/+$/, "")}/me/a?${new URLSearchParams({ app })}#${new URLSearchParams({ token })}`;
+export function myAppLink(origin: string, app: string, token: string, extra: Record<string, string> = {}): string {
+  return `${origin.replace(/\/+$/, "")}/me/a?${new URLSearchParams({ app, ...extra })}#${new URLSearchParams({ token })}`;
 }

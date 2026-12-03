@@ -55,4 +55,7 @@ test("invite links keep the code after # so the front server never sees it", () 
 test("my app link carries the token after # only", () => {
   assert.equal(myAppLink("https://maru.example/", "watch-board", "t/1"),
     "https://maru.example/me/a?app=watch-board#token=t%2F1");
+  // 첫 지켜보기 뒤에 옮길 주소: 탭 저장소가 막혀도 토큰이 주소에 실려 간다
+  assert.equal(myAppLink("", "watch-board", "t", { elsewhere: "2" }),
+    "/me/a?app=watch-board&elsewhere=2#token=t");
 });
