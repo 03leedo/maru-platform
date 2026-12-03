@@ -195,3 +195,54 @@ def test_outbox_keeps_every_mail_and_odd_arguments_are_reasons(env, tmp_path):
     for bad in ({"kind": ["x"]}, {"body": 5}, {"to": None}):
         args = {"item_id": ITEM, "to": AGENCY, "kind": "other", **bad}
         assert "error" in call(factory, gate, sid, "send_inquiry", **args)
+
+
+# --- 콘솔 쓰기 API (front-split 설계 PR B): 같은 일을 Bearer + JSON으로 ---
+
+
+def bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_api_approvals_show_cards_and_decide_with_json(web):
+    client, (factory, gate, pid, token, _, _) = web
+    _, aid = held_request(factory, gate, pid)
+    got = client.get("/api/console/approvals", headers=bearer(token))
+    assert got.status_code == 200 and token not in got.text
+    body = got.json()
+    [card] = body["cards"]
+    assert card["id"] == aid and "me@x.kr" in card["to"].values() and card["left"] is not None
+    assert card["marks"] and body["sessions"][0]["agent"] == "claude"
+    url = f"/api/console/approvals/{aid}"
+    assert client.post(url, data={"do": "approve"}, headers=bearer(token)).status_code == 415
+    assert client.post(url, json={"do": "nope"}, headers=bearer(token)).status_code == 400
+    assert (
+        client.post(url, json={"do": "edit", "body": "고친 글"}, headers=bearer(token)).status_code
+        == 200
+    )
+    assert client.post(url, json={"do": "approve"}, headers=bearer(token)).status_code == 200
+    with factory() as s:
+        a = s.get(models.ToolActionRow, aid)
+        assert a.status == "approved" and a.arguments["body"] == "고친 글"
+    assert client.post(url, json={"do": "cancel"}, headers=bearer(token)).json()["ok"] is True
+    late = client.post(url, json={"do": "approve"}, headers=bearer(token))
+    assert late.status_code == 409 and late.json()["error"]
+    done = client.get("/api/console/approvals", headers=bearer(token)).json()["done"]
+    assert done[0]["status_name"] == "거절·취소함"
+
+
+def test_api_others_cannot_decide_and_closing_a_session_drops_its_requests(web):
+    client, (factory, gate, pid, token, _, _) = web
+    sid, aid = held_request(factory, gate, pid)
+    with factory() as s:
+        _, other_token = people.create(s, at=T0)
+        s.commit()
+    assert client.post(f"/api/console/approvals/{aid}", json={"do": "approve"},
+                       headers=bearer(other_token)).status_code == 404  # fmt: skip
+    close = f"/api/console/sessions/{sid}/close"
+    assert client.post(close, json={}, headers=bearer(other_token)).status_code == 404
+    assert client.post(close, json={}).status_code == 401
+    assert client.post(close, json={}, headers=bearer(token)).status_code == 200
+    with factory() as s:
+        assert s.get(models.ToolActionRow, aid).status == "discarded"
+        assert s.get(models.AgentSessionRow, sid).status == "closed"
