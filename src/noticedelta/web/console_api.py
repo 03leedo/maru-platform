@@ -195,7 +195,7 @@ def _done(message: str = "") -> JSONResponse:
     return _ok({"ok": True, **({"say": message} if message else {})})
 
 
-async def _body(request: Request) -> dict | JSONResponse:
+async def json_body(request: Request) -> dict | JSONResponse:
     """쓰기 본문. JSON만 받는다(폼으로 오는 요청은 다른 사이트가 꾸며 보낼 수 있는 모양이라 거절한다)."""
     kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if kind != "application/json":
@@ -395,7 +395,7 @@ def attach(app: FastAPI, d: Deps) -> None:
         fail, person = me(request, write=True)  # 본문을 읽기 전에 신원과 한도를 본다
         if fail:
             return fail
-        got = await _body(request)
+        got = await json_body(request)
         if isinstance(got, JSONResponse):
             return got
         do = got.get("do")
@@ -427,7 +427,7 @@ def attach(app: FastAPI, d: Deps) -> None:
         fail, person = me(request, write=True)  # 본문을 읽기 전에 신원과 한도를 본다
         if fail:
             return fail
-        got = await _body(request)
+        got = await json_body(request)
         if isinstance(got, JSONResponse):
             return got
         with d.factory() as s:
@@ -469,7 +469,7 @@ def attach(app: FastAPI, d: Deps) -> None:
         fail, person = me(request, write=True)  # 본문을 읽기 전에 신원과 한도를 본다
         if fail:
             return fail
-        got = await _body(request)
+        got = await json_body(request)
         if isinstance(got, JSONResponse):
             return got
         with d.factory() as s:
@@ -487,7 +487,7 @@ def attach(app: FastAPI, d: Deps) -> None:
         fail, person = me(request, write=True)  # 본문을 읽기 전에 신원과 한도를 본다
         if fail:
             return fail
-        got = await _body(request)
+        got = await json_body(request)
         if isinstance(got, JSONResponse):
             return got
         with d.factory() as s:
@@ -509,7 +509,7 @@ def attach(app: FastAPI, d: Deps) -> None:
     async def invite_peek(request: Request):
         if invites.hit(d.guard.address(request)):  # 초대 토큰을 맞혀 보지 못하게 주소마다 센다
             return error(429)
-        got = await _body(request)
+        got = await json_body(request)
         if isinstance(got, JSONResponse):
             return got
         with d.factory() as s:
@@ -523,7 +523,7 @@ def attach(app: FastAPI, d: Deps) -> None:
         fail, person = me(request, write=True)
         if fail:
             return fail
-        got = await _body(request)
+        got = await json_body(request)
         if isinstance(got, JSONResponse):
             return got
         with d.factory() as s:
@@ -540,7 +540,7 @@ def attach(app: FastAPI, d: Deps) -> None:
         fail, person = me(request, write=True)  # 본문을 읽기 전에 신원과 한도를 본다
         if fail:
             return fail
-        got = await _body(request)
+        got = await json_body(request)
         if isinstance(got, JSONResponse):
             return got
         with d.factory() as s:

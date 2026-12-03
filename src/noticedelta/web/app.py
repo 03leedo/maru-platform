@@ -425,6 +425,9 @@ def create_app(
         factory=session_factory, guard=guard, context=lambda s, pid: console_ctx(s, "", pid),
         clock=now, root=snapshot_runs, preview=run_preview, cipher=cipher, today=today,
         daily=daily, gate=gate))  # fmt: skip
+    from noticedelta.web import front_api
+
+    front_api.attach(app, session_factory, guard=guard, clock=now)
 
     # --- 앱의 앞문: 마루가 앱 정의에서 만드는 화면 (web/front.py) ---
 

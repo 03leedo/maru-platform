@@ -273,3 +273,102 @@ def test_title_search_treats_wildcards_literally(web):
     client, *_ = web
     assert "(가상) 청년 창업 지원" not in client.get("/a/watch-board?q=%25").text
     assert "(가상) 청년 창업 지원" not in client.get("/a/watch-board?q=_").text
+
+
+# --- 앱의 앞문 API (front-split 설계 PR C) ---
+
+
+def bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_api_front_is_public_and_lists_open_items(web):
+    client, *_ = web
+    r = client.get("/api/apps/watch-board/front")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    body = r.json()
+    assert body["app"]["title"] == "(가상) 공고 지켜보기" and body["field_labels"] == ["마감일"]
+    assert body["watchable"] is True and body["grants"] is False
+    assert {i["item_id"] for i in body["items"]} == {"K1", "K2"}  # 닫힌 것, 다른 출처는 없다
+    assert body["sources"][0]["license"]
+    assert [
+        i["item_id"] for i in client.get("/api/apps/watch-board/front?q=청년").json()["items"]
+    ] == ["K1"]
+    assert client.get("/api/apps/draft-board/front").status_code == 404  # 켜지 않은 앱
+    assert client.get("/api/apps/rule-board/front").json()["watchable"] is False
+    assert client.get(f"/api/apps/{APP.id}/front").json()["grants"] is True
+
+
+def test_api_first_watch_makes_a_link_once(web):
+    client, factory, *_ = web
+    r = client.post("/api/apps/watch-board/watch", json={"items": ["K1", "K2"]})
+    assert r.status_code == 200
+    token = r.json()["token"]
+    with factory() as s:
+        person = people.resolve(s, token)
+    assert rows(factory, person) == [(person, "K1", "watch-board"), (person, "K2", "watch-board")]
+    mine = client.get("/api/me/apps/watch-board", headers=bearer(token))
+    assert mine.status_code == 200 and token not in mine.text
+    assert {m["item_id"] for m in mine.json()["mine"]} == {"K1", "K2"}
+
+
+def test_api_watch_with_my_token_adds_to_me_and_checks_items(web):
+    client, factory, tokens, ids = web
+    me = bearer(tokens["other"])
+    r = client.post("/api/apps/watch-board/watch", json={"items": ["K1"]}, headers=me)
+    assert r.status_code == 200 and "token" not in r.json()
+    assert rows(factory, ids["other"]) == [(ids["other"], "K1", "watch-board")]
+    assert (
+        client.post("/api/apps/watch-board/watch", json={"items": ["D1"]}, headers=me).status_code
+        == 400
+    )
+    assert (
+        client.post("/api/apps/rule-board/watch", json={"items": ["K1"]}, headers=me).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/apps/watch-board/watch", json={"items": ["K1"]}, headers=bearer("nope")
+        ).status_code
+        == 401
+    )  # 틀린 토큰으로 새 사람을 만들지 않는다
+    assert client.post("/api/apps/watch-board/watch", data={"item": "K1"}).status_code == 415
+    assert client.post("/api/apps/watch-board/watch", json={"items": "K1"}).status_code == 400
+
+
+def test_api_my_app_shows_only_this_apps_alerts_and_unwatches(web):
+    client, factory, tokens, ids = web
+    me = bearer(tokens["other"])
+    client.post("/api/apps/watch-board/watch", json={"items": ["K1", "K2"]}, headers=me)
+    with factory() as s:
+        for app_id, text in (
+            ("watch-board", "마감이 늦춰졌습니다"),
+            ("rule-board", "다른 앱 알림"),
+        ):
+            s.add(models.OutboxAlert(idempotency_key=f"api-{app_id}", person_id=ids["other"],
+                                     item_id="K1", payload={"message": text}, status="sent",
+                                     app_id=app_id, app_version=1, sent_at=T0))  # fmt: skip
+        s.commit()
+    body = client.get("/api/me/apps/watch-board", headers=me).json()
+    assert [a["message"] for a in body["alerts"]] == ["마감이 늦춰졌습니다"]
+    assert body["alerts"][0]["sent_at"].endswith("+00:00")
+    assert client.get("/api/me/apps/watch-board").status_code == 401
+    assert client.delete("/api/me/apps/watch-board/watch/K1", headers=me).status_code == 200
+    assert rows(factory, ids["other"]) == [(ids["other"], "K2", "watch-board")]
+    assert client.delete("/api/me/apps/watch-board/watch/K1").status_code == 401
+
+
+def test_api_unwatch_works_even_when_the_app_is_no_longer_watchable(web):
+    client, factory, tokens, ids = web
+    me = bearer(tokens["other"])
+    with factory() as s:
+        for app_id, item in (
+            ("rule-board", "K2"),
+            ("draft-board", "K1"),
+        ):  # 지켜보기 앱이 아닌 판, 꺼진 앱
+            s.add(models.SubscriptionRow(person_id=ids["other"], item_id=item, app_id=app_id,
+                                         app_version=1, fields=["deadline"]))  # fmt: skip
+        s.commit()
+    assert client.delete("/api/me/apps/rule-board/watch/K2", headers=me).status_code == 200
+    assert client.delete("/api/me/apps/draft-board/watch/K1", headers=me).status_code == 200
+    assert rows(factory, ids["other"]) == []
