@@ -1,7 +1,7 @@
 "use client";
 
 // 대시보드 블록 7종. 백엔드가 준 값은 모두 글로만 그린다(HTML로 넣지 않는다).
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { safeUrl } from "../lib/hash.ts";
 import type { Block, Hit } from "../lib/types.ts";
 import { Icon } from "./Icon.tsx";
@@ -44,11 +44,19 @@ function Search({ run }: { run: SearchFn | null }) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [error, setError] = useState("");
+  const asked = useRef(0);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!run || !q.trim()) return;
+    const mine = ++asked.current; // 연달아 찾으면 마지막 낱말의 응답만 쓴다
     setError("");
-    try { setHits(await run(q.trim())); } catch { setError("검색하지 못했습니다. 잠시 뒤에 다시 해 보세요."); }
+    setHits(null);
+    try {
+      const got = await run(q.trim());
+      if (mine === asked.current) setHits(got);
+    } catch {
+      if (mine === asked.current) setError("검색하지 못했습니다. 잠시 뒤에 다시 해 보세요.");
+    }
   };
   return (
     <div className="pb">

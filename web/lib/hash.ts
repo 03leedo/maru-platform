@@ -35,3 +35,23 @@ export function safeUrl(url: string | null | undefined): string | null {
   const u = (url ?? "").trim();
   return /^https?:\/\//i.test(u) ? u : null;
 }
+
+// 토큰을 뺀 # 부분(앱과 판만). URLSearchParams.size는 Safari 16에 없어 toString()으로 본다.
+export function hashWithoutToken(h: Hash): string {
+  const q = new URLSearchParams();
+  if (h.app) q.set("app", h.app);
+  if (h.version) q.set("v", String(h.version));
+  const s = q.toString();
+  return s ? `#${s}` : "";
+}
+
+// 붙여 넣은 것에서 토큰만: 내 링크(/p/<토큰>/...), 대시보드 주소(#...token=), 아니면 그대로.
+export function tokenFrom(pasted: string): string | null {
+  const value = pasted.trim();
+  if (!value) return null;
+  const link = value.match(/\/p\/([^/?#\s]+)/)?.[1];
+  if (link) return link;
+  const at = value.indexOf("#");
+  if (at >= 0) return parseHash(value.slice(at)).token;
+  return value;
+}

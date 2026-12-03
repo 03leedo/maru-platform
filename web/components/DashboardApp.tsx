@@ -2,8 +2,8 @@
 
 // /dashboard: 주소의 # 뒤에서 앱·판·토큰을 읽어 백엔드 API로 그린다.
 // 토큰은 읽자마자 주소에서 지우고 이 탭의 sessionStorage에만 둔다. API가 없거나 닿지 않으면 데모 자료를 그린다.
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { parseHash, plan, type Hash } from "../lib/hash.ts";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { hashWithoutToken, parseHash, plan, tokenFrom } from "../lib/hash.ts";
 import type { Dashboard, Hit } from "../lib/types.ts";
 import { BlockView, type SearchFn } from "./Blocks.tsx";
 
@@ -11,7 +11,7 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 const KEY = "maru:token";
 const REASONS: Record<number, string> = {
   401: "링크 토큰이 맞지 않습니다. 콘솔의 '대시보드 열기'로 다시 들어오거나 토큰을 붙여 넣으세요.",
-  403: "이 앱의 소유자·관리자만 대시보드를 봅니다.",
+  403: "이 토큰으로는 이 앱을 볼 수 없습니다. 이 앱의 소유자·관리자 토큰을 붙여 넣으세요.",
   404: "없는 판입니다. 콘솔에서 판 번호를 확인하세요.",
   429: "잠시 동안 너무 많이 불렀습니다. 1분 뒤에 다시 열어 보세요.",
 };
@@ -30,51 +30,58 @@ function store(token: string | null) {
   try { if (token) sessionStorage.setItem(KEY, token); else sessionStorage.removeItem(KEY); } catch { /* 사생활 보호 창 */ }
 }
 
-/** 토큰을 주소에서 지운다(앱과 판은 남긴다). 뒤로 가기 기록에도 남지 않게 replaceState. */
-function stripToken(h: Hash) {
-  const q = new URLSearchParams();
-  if (h.app) q.set("app", h.app);
-  if (h.version) q.set("v", String(h.version));
-  history.replaceState(null, "", `${location.pathname}${q.size ? `#${q}` : ""}`);
-}
-
 async function demo(note: string): Promise<State> {
   const r = await fetch("/demo/dashboard.json", { cache: "no-store" });
+  if (!r.ok) throw new Error(String(r.status));
   return { kind: "ready", data: (await r.json()) as Dashboard, demo: true, note, search: null };
+}
+
+async function fetchState(): Promise<State> {
+  const h = parseHash(location.hash);
+  if (h.token) {
+    store(h.token);
+    // 토큰을 주소에서 지운다(앱과 판은 남긴다). 뒤로 가기 기록에도 남지 않게 replaceState.
+    history.replaceState(null, "", `${location.pathname}${hashWithoutToken(h)}`);
+  }
+  const p = plan(h, API, stored());
+  if (p.kind === "demo") return demo(API ? "" : "백엔드 주소가 아직 없어 데모 자료를 보입니다.");
+  if (p.kind === "token") return { kind: "token", app: p.app, note: "" };
+  const headers = { Authorization: `Bearer ${p.token}` };
+  let r: Response;
+  try {
+    r = await fetch(p.url, { headers, cache: "no-store", referrerPolicy: "no-referrer" });
+  } catch {
+    return demo("백엔드에 닿지 않아 데모 자료를 보입니다.");
+  }
+  if (r.status === 401) { store(null); return { kind: "token", app: p.app, note: REASONS[401] }; }
+  if (r.status === 403) return { kind: "token", app: p.app, note: REASONS[403] };
+  if (!r.ok) return { kind: "error", note: REASONS[r.status] ?? `불러오지 못했습니다(${r.status}).` };
+  const data = (await r.json()) as Dashboard;
+  const base = API.replace(/\/+$/, "");
+  const search: SearchFn = async (q) => {
+    const qs = new URLSearchParams({ q, version: String(data.app.version) });
+    const s = await fetch(`${base}/api/apps/${encodeURIComponent(p.app)}/search?${qs}`,
+      { headers, cache: "no-store", referrerPolicy: "no-referrer" });
+    if (!s.ok) throw new Error(String(s.status));
+    return ((await s.json()) as { hits: Hit[] }).hits;
+  };
+  return { kind: "ready", data, demo: false, note: "", search };
 }
 
 export function DashboardApp() {
   const [state, setState] = useState<State>({ kind: "loading" });
+  const latest = useRef(0);
 
   const load = useCallback(async () => {
-    const h = parseHash(location.hash);
-    if (h.token) { store(h.token); stripToken(h); }
-    const p = plan(h, API, stored());
-    if (p.kind === "demo") {
-      setState(await demo(API ? "" : "백엔드 주소가 아직 없어 데모 자료를 보입니다."));
-      return;
-    }
-    if (p.kind === "token") { setState({ kind: "token", app: p.app, note: "" }); return; }
-    const headers = { Authorization: `Bearer ${p.token}` };
-    let r: Response;
+    const mine = ++latest.current; // # 이 또 바뀌면 늦게 끝난 이 호출은 버린다
+    setState({ kind: "loading" });
+    let next: State;
     try {
-      r = await fetch(p.url, { headers, cache: "no-store", referrerPolicy: "no-referrer" });
+      next = await fetchState();
     } catch {
-      setState(await demo("백엔드에 닿지 않아 데모 자료를 보입니다."));
-      return;
+      next = { kind: "error", note: "대시보드를 불러오지 못했습니다. 잠시 뒤에 새로 고쳐 보세요." };
     }
-    if (r.status === 401) { store(null); setState({ kind: "token", app: p.app, note: REASONS[401] }); return; }
-    if (!r.ok) { setState({ kind: "error", note: REASONS[r.status] ?? `불러오지 못했습니다(${r.status}).` }); return; }
-    const data = (await r.json()) as Dashboard;
-    const base = API.replace(/\/+$/, "");
-    const search: SearchFn = async (q) => {
-      const qs = new URLSearchParams({ q, version: String(data.app.version) });
-      const s = await fetch(`${base}/api/apps/${encodeURIComponent(p.app)}/search?${qs}`,
-        { headers, cache: "no-store", referrerPolicy: "no-referrer" });
-      if (!s.ok) throw new Error(String(s.status));
-      return ((await s.json()) as { hits: Hit[] }).hits;
-    };
-    setState({ kind: "ready", data, demo: false, note: "", search });
+    if (mine === latest.current) setState(next);
   }, []);
 
   useEffect(() => {
@@ -86,9 +93,8 @@ export function DashboardApp() {
 
   const submitToken = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const value = String(new FormData(e.currentTarget).get("token") ?? "").trim();
-    // 내 링크(/p/<토큰>/...)를 통째로 붙여도 토큰만 꺼낸다
-    const token = value.match(/\/p\/([^/?#\s]+)/)?.[1] ?? value;
+    // 내 링크(/p/<토큰>/...)나 대시보드 주소(#...token=)를 통째로 붙여도 토큰만 꺼낸다
+    const token = tokenFrom(String(new FormData(e.currentTarget).get("token") ?? ""));
     if (!token) return;
     store(token);
     void load();

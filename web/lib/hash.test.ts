@@ -48,3 +48,18 @@ test("safeUrl keeps only http(s) links", async () => {
   assert.equal(safeUrl(" JAVASCRIPT:alert(1)"), null);
   assert.equal(safeUrl(null), null);
 });
+
+test("tokenFrom takes the token out of whatever is pasted", async () => {
+  const { tokenFrom } = await import("./hash.ts");
+  assert.equal(tokenFrom("https://maru.example/p/abc123/console"), "abc123");
+  assert.equal(tokenFrom("https://front.example/dashboard#app=a&v=2&token=tok%2F9"), "tok/9");
+  assert.equal(tokenFrom("  rawtoken  "), "rawtoken");
+  assert.equal(tokenFrom("https://front.example/dashboard#app=a"), null);
+  assert.equal(tokenFrom(""), null);
+});
+
+test("hashWithoutToken keeps app and version without URLSearchParams.size", async () => {
+  const { hashWithoutToken } = await import("./hash.ts");
+  assert.equal(hashWithoutToken({ app: "a b", version: 2, token: "t", demo: false }), "#app=a+b&v=2");
+  assert.equal(hashWithoutToken({ app: null, version: null, token: "t", demo: false }), "");
+});
