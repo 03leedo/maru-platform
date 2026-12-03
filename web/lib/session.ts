@@ -2,12 +2,23 @@
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 const KEY = "maru:token";
 
+// 저장소가 막힌 창(사생활 보호 등)에서는 이 페이지의 메모리에만 둔다. 새로 고치면 사라지므로,
+// 그때는 주소의 #token=을 지우지 않는다(takeToken).
+let memory: string | null = null;
+
 export function stored(): string | null {
-  try { return sessionStorage.getItem(KEY); } catch { return null; }
+  try { return sessionStorage.getItem(KEY) ?? memory; } catch { return memory; }
 }
 
-export function store(token: string | null) {
-  try { if (token) sessionStorage.setItem(KEY, token); else sessionStorage.removeItem(KEY); } catch { /* 사생활 보호 창 */ }
+// 탭 저장소에 남았으면 참.
+export function store(token: string | null): boolean {
+  memory = token;
+  try {
+    if (token) sessionStorage.setItem(KEY, token); else sessionStorage.removeItem(KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function apiUrl(path: string): string {

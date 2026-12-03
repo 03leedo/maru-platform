@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { initial, kst, myAppLink, takeHashToken } from "../lib/console.ts";
 import { safeUrl } from "../lib/hash.ts";
+import { takeToken } from "./grants/Frame.tsx";
 import { API, apiGet, apiSend, apiUrl, store, stored } from "../lib/session.ts";
 
 type Item = { item_id: string; title: string; org: string | null; url: string | null };
@@ -207,12 +208,10 @@ export function MyFront() {
   const [round, setRound] = useState(0);
   const latest = useRef(0);
   const load = useCallback(async (q?: string) => {
-    const got = takeHashToken(location.hash);
-    if (got.token) { store(got.token); history.replaceState(null, "", `${location.pathname}${location.search}${got.hash}`); }
+    const token = takeToken(); // 저장소가 막힌 창에서는 주소의 #token=을 남긴다
     const at = query();
     if (!at.app) return setState({ kind: "error", note: "주소에 앱이 없습니다." });
     if (!API) return setState({ kind: "error", note: "백엔드 주소가 아직 없어 앱 화면을 열 수 없습니다." });
-    const token = stored();
     if (!token) return setState({ kind: "token" });
     setLink(myAppLink(location.origin, at.app, token));
     if (q !== undefined) setQuery(at.app, q);

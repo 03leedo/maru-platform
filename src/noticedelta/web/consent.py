@@ -1,6 +1,7 @@
 """베타 개인정보 수집·이용 동의 (작업 목록 19번).
 
-문구(templates/form.html, privacy.html)를 바꾸면 VERSION을 올린다. 프로필에 동의한 판이 남는다.
+문구(프론트 web/components/grants/Profile.tsx의 동의 표·선택 동의, Public.tsx의 안내. D2 전까지는
+옛 templates/form.html, privacy.html도)를 바꾸면 VERSION을 올린다. 프로필에 동의한 판이 남는다.
 법률 검토를 받은 문구가 아니다. 공개 운영 전에 다시 본다.
 """
 
@@ -16,7 +17,9 @@ from noticedelta.db.models import JudgmentRow, OutboxAlert, Person, Profile, Sub
 from noticedelta.events import Ref, app_ref, emit
 from noticedelta.grants import APP
 
-VERSION = "beta-2026-11c"  # 11b: 에이전트 도우미(assist), 11c: 관리자(manage) 조항
+VERSION = (
+    "beta-2026-12a"  # 11b: 에이전트 도우미(assist), 11c: 관리자(manage), 12a: 프론트로 옮긴 문구
+)
 KEEP_UNTIL = "2027-03-31"  # 베타가 끝나면 모두 지운다. 일정이 바뀌면 여기만 고친다
 ITEMS = (
     "창업일, 대표자 생년월일, 사업장 소재지(시·도), 사업자 형태, 작년 매출, 상시 근로자 수, "

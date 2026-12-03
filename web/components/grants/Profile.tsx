@@ -106,10 +106,10 @@ const profilePath = () => "/api/me/profile";
 
 export function EditProfile() {
   const { state, load } = useMine<Mine>(profilePath);
-  const [site, setSite] = useState<Site | null>(null);
+  const [site, setSite] = useState<Load<Site>>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  useEffect(() => { void loadSite().then((s) => s.kind === "ready" && setSite(s.data)); }, []);
+  useEffect(() => { void loadSite().then(setSite); }, []);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const token = stored();
@@ -127,11 +127,12 @@ export function EditProfile() {
   return (
     <Page title="내 조건 고치기" actions={<div className="band-actions"><a className="btn ghost" href="/me">내 지원사업으로</a></div>}>
       <States state={state} reload={() => void load()} />
-      {d && site && (
+      {d && site.kind !== "ready" && <States state={site} reload={() => void loadSite().then(setSite)} />}
+      {d && site.kind === "ready" && (
         <form className="panel g-form" onSubmit={submit}>
           <div className="ph"><h2>내 조건</h2><span className="muted">비운 칸은 지웁니다.</span></div>
           <div className="pb">
-            <Fields site={site} attrs={d.attributes} />
+            <Fields site={site.data} attrs={d.attributes} />
             <label className="check"><input type="checkbox" name="research_ok" defaultChecked={d.research_ok} /> (선택) 서비스 개선과 연구에 쓰는 데 동의합니다</label>
             <p className="muted">개인을 알아볼 수 없는 통계로만 씁니다. 언제든 끄거나, <a href="/me/delete">내 정보를 모두 지울</a> 수 있습니다.</p>
             <label className="check"><input type="checkbox" name="assist_ok" defaultChecked={d.assist_ok} /> (선택) 내가 쓰는 AI 에이전트가 내 링크로 연결되면, 위 정보를 읽어 자격 확인을 돕는 데 동의합니다</label>

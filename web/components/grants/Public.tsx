@@ -33,7 +33,7 @@ export function ProgramPage() {
       {d && (
         <>
           <p className="note">참고용 정보입니다. 신청 전 최종 확인은 반드시 공고 원문에서 합니다.{" "}
-            {links.map((u, i) => <a key={u} href={u} rel="noopener noreferrer" target="_blank">원문{links.length > 1 ? ` ${i + 1}` : ""} </a>)}</p>
+            {links.map((u, i) => <a key={i} href={u} rel="noopener noreferrer" target="_blank">원문{links.length > 1 ? ` ${i + 1}` : ""} </a>)}</p>
           {d.fields.length > 0 && (
             <section className="panel"><div className="ph"><h2>지금 값</h2></div>
               <div className="table-wrap"><table className="facts"><tbody>

@@ -2,7 +2,7 @@
 
 // 지원사업 화면의 틀과 내 링크로 불러오기. 앱의 앞문과 같은 모양(.front)을 쓴다.
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { takeHashToken } from "../../lib/console.ts";
+import { safeDecode, takeHashToken } from "../../lib/console.ts";
 import { API, apiGet, apiUrl, store, stored } from "../../lib/session.ts";
 
 export type Site = {
@@ -34,10 +34,11 @@ export function Page({ title, lede, actions, children }: { title: string; lede?:
 }
 
 // # 뒤에 온 토큰은 탭에 두고 주소에서 지운다. 토큰은 경로·쿼리에 싣지 않는다.
+// 탭 저장소가 막혔으면 주소에서 지우지 않는다(새로 고쳐도 잃지 않게. 한 번만 주는 새 링크일 수 있다).
 export function takeToken(): string | null {
   const got = takeHashToken(location.hash);
-  if (got.token) { store(got.token); history.replaceState(null, "", `${location.pathname}${location.search}${got.hash}`); }
-  return stored();
+  if (got.token && store(got.token)) history.replaceState(null, "", `${location.pathname}${location.search}${got.hash}`);
+  return got.token ?? stored();
 }
 
 export async function publicGet<T>(path: string): Promise<Load<T>> {
@@ -82,13 +83,17 @@ export function useMine<T>(path: () => string | null) {
 }
 
 export function TokenAsk({ onToken }: { onToken: () => void }) {
+  const [note, setNote] = useState("");
   const paste = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const raw = String(new FormData(e.currentTarget).get("link") ?? "").trim();
     const at = raw.indexOf("#");
     const legacy = raw.match(/\/p\/([^/?#]+)/); // 옛 링크(/p/<토큰>)도 받는다
-    const t = at >= 0 ? takeHashToken(raw.slice(at)).token : legacy ? decodeURIComponent(legacy[1]) : raw;
-    if (t) { store(t); onToken(); }
+    const t = at >= 0 ? takeHashToken(raw.slice(at)).token : legacy ? safeDecode(legacy[1]) : raw;
+    if (!t) { setNote("주소에서 내 링크를 찾지 못했습니다. 받은 주소를 통째로 붙여 넣습니다."); return; }
+    setNote("");
+    store(t);
+    onToken();
   };
   return (
     <section className="panel token-card"><div className="pb">
@@ -98,6 +103,7 @@ export function TokenAsk({ onToken }: { onToken: () => void }) {
         <input id="link" name="link" type="password" autoComplete="off" required placeholder="내 링크" />
         <button type="submit">열기</button>
       </form>
+      {note && <p className="warn" role="alert">{note}</p>}
       <p className="muted">링크가 없으면 <a href="/grants">조건을 넣어 새로 만듭니다</a>.</p>
     </div></section>
   );

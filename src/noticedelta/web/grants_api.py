@@ -23,6 +23,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from noticedelta import managers, people, user_sources, vault
@@ -37,6 +38,7 @@ from noticedelta.web.history_views import alert_evidence, program_detail
 from noticedelta.web.views import GROUP_NAMES, GROUPS, OUTCOME_NAMES, humanize, my_programs
 
 NO_PROFILE = "이 링크에는 지원사업 조건이 없다. 조건 입력 화면에서 새로 만든다"
+HAS_PROFILE = "이 링크에는 이미 조건이 있다. 고치기 화면에서 바꾼다"
 NEED_AGREE = "개인정보 수집·이용에 동의해야 내 링크를 만들 수 있다"
 FLAGS = ("is_pre_founder", "is_women_owned", "is_restart")
 
@@ -173,13 +175,17 @@ def attach(app: FastAPI, deps: Deps) -> None:
                 row, token = people.create(s, at=d.clock())
                 person = row.id
             elif s.get(Profile, person) is not None:
-                return error(409, "이 링크에는 이미 조건이 있다. 고치기 화면에서 바꾼다")
+                return error(409, HAS_PROFILE)
             profile = Profile(person_id=person, attributes={})  # 값은 금고에, 프로필엔 동의만
             vault.put(s, d.cipher, person, attrs, source="input", now=d.clock())
             consent.record(s, profile, research_ok=got.get("research_ok") is True, at=d.clock(),
                            keys=list(attrs))  # fmt: skip
             s.add(profile)
-            s.commit()
+            try:
+                s.commit()
+            except IntegrityError:  # 같은 링크로 거의 동시에 두 번 왔다. 먼저 온 쪽이 넣었다
+                s.rollback()
+                return error(409, HAS_PROFILE)
         return _ok({"ok": True, "token": token} if token else {"ok": True})
 
     @app.get(PREFIX + "me/programs")
@@ -218,7 +224,9 @@ def attach(app: FastAPI, deps: Deps) -> None:
         got = await json_body(request)
         if isinstance(got, JSONResponse):
             return got
-        new = attributes_from_json(got.get("attributes"))
+        if not isinstance(got.get("attributes"), dict):  # 빠뜨린 것을 '모두 비움'으로 읽지 않는다
+            return error(400, "attributes에 조건을 준다. 모두 비우려면 빈 {}를 준다")
+        new = attributes_from_json(got["attributes"])
         at = d.clock()
         with d.factory() as s:
             row = s.get(Profile, person)

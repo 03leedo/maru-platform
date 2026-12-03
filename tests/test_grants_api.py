@@ -207,3 +207,32 @@ def test_program_page_is_public_with_fields_and_corrections(env):
     assert all(f["name"] != "eligibility_rules" for f in body["fields"])
     assert all(set(f) == {"name", "label", "value", "verified"} for f in body["fields"])
     assert client.get("/api/programs/nope").status_code == 404
+
+
+def test_saving_without_attributes_is_refused_instead_of_wiping_everything(env):
+    client, _ = env
+    token = make(client)
+    r = client.post("/api/me/profile", headers=bearer(token), json={"assist_ok": True})
+    assert r.status_code == 400
+    assert client.get("/api/me/profile", headers=bearer(token)).json()["attributes"]["founded_on"]
+
+
+def test_two_profiles_at_once_on_my_link_give_409_not_500(env, monkeypatch):
+    from noticedelta.web import grants_api
+
+    client, factory = env
+    with factory() as s:
+        row, watcher = people.create(s, at=datetime.now(UTC))
+        s.commit()
+        pid = row.id
+    real = grants_api.consent.record
+
+    def racing(s, profile, **kw):  # 다른 요청이 먼저 같은 사람의 조건을 넣었다(같은 기본 키)
+        s.add(models.Profile(person_id=pid, attributes={}))
+        s.flush()
+        return real(s, profile, **kw)
+
+    monkeypatch.setattr(grants_api.consent, "record", racing)
+    r = client.post("/api/profiles", json={"agree": True, "attributes": BUSAN},
+                    headers=bearer(watcher))  # fmt: skip
+    assert r.status_code == 409
