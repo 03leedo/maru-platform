@@ -81,3 +81,18 @@ export type Manage = {
 export type Managers = {
   nav: Nav; links: { app_id: string; manager_id: string; label: string; since: string | null }[];
 };
+
+export type ApprovalCard = {
+  id: string; tool: string; status: string; status_name: string; what: string; agent: string; session: string;
+  reason: string; marks: { mark: string; arg: string }[]; dropped: string[];
+  decide_by: string | null; commit_after: string | null; left: number | null;
+  arguments: Record<string, unknown>; to: Record<string, unknown>;
+  evidence: { at: string | null; tool: string; args?: Record<string, unknown> }[];
+};
+
+export type Approvals = {
+  nav: Nav; cards: ApprovalCard[];
+  deadline: { id: string; what: string; at: string; hours: number } | null;
+  sessions: { id: string; agent: string; last_seen_at: string | null; flags: string[] }[];
+  done: { id: string; tool: string; requested_at: string | null; status_name: string }[];
+};

@@ -1,8 +1,10 @@
 "use client";
 
-// 출처(/console/sources). 올리기·거두기 단추는 다음 PR(콘솔 쓰기)에서 붙는다. 지금은 옛 콘솔에서 한다.
+// 출처(/console/sources): 내 앱이 읽는 곳, 내 파일 출처에 새 판 올리기·거두기.
+import { useRef, type FormEvent } from "react";
 import { kst } from "../../lib/console.ts";
 import type { Sources } from "../../lib/console-types.ts";
+import { Act, useSend } from "./Act.tsx";
 import { GridTile, Strip, Tile, stripLabel } from "./Parts.tsx";
 import { BandHead, ConsolePage } from "./Shell.tsx";
 
@@ -24,7 +26,29 @@ function band(d: Sources) {
   );
 }
 
-function body(d: Sources) {
+function Upload({ id, maxMb, reload }: { id: string; maxMb: number; reload: () => void }) {
+  const { busy, note, send } = useSend();
+  const file = useRef<HTMLInputElement>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const f = file.current?.files?.[0];
+    if (!f) return;
+    const form = new FormData();
+    form.set("file", f);
+    const out = await send(`/api/console/sources/${encodeURIComponent(id)}/drop`, form);
+    if (out.ok) reload();
+  };
+  return (
+    <form className="upload" onSubmit={submit}>
+      <input ref={file} type="file" name="file" accept=".csv,.json,.txt" required aria-label="올릴 파일" />
+      <button type="submit" disabled={busy}>{busy ? "올리는 중" : "새 판 올리기"}</button>
+      <span className="muted">CSV·JSON, {maxMb}MB까지</span>
+      {note && <p className="warn" role="alert">{note}</p>}
+    </form>
+  );
+}
+
+function body(d: Sources, reload: () => void) {
   return (
     <>
       <h2>내 앱이 읽는 플랫폼 출처</h2>
@@ -60,11 +84,13 @@ function body(d: Sources) {
               <>
                 <p>「{s.item.id}」 칸으로 줄을 가리키고 「{s.item.title}」 칸을 제목으로 씁니다. 새 판을 올리면 다음 수집에서 바뀐 줄, 새 줄, 빠진 줄을 찾습니다.</p>
                 <p className="warn">공고 목록용입니다. 개인정보가 든 파일은 올리지 마세요. 올린 줄은 수집한 공고처럼 보관되어, 내 정보를 지워도 파일만 지워지고 이미 받은 줄은 남습니다.</p>
+                <Upload id={s.id} maxMb={d.max_mb} reload={reload} />
                 {s.drops.length ? (
                   <div className="table-wrap"><table>
                     <thead><tr><th>판</th><th>파일</th><th>줄</th><th>올린 때</th><th /></tr></thead>
                     <tbody>{s.drops.map((x) => <tr key={x.id}><td>판 {x.seq}</td><td>{x.filename}</td><td>{x.rows}</td><td>{kst(x.uploaded_at)}</td>
-                      <td>{x.withdrawn && <span className="muted">거둠</span>}</td></tr>)}</tbody>
+                      <td>{x.withdrawn ? <span className="muted">거둠</span>
+                        : <Act path={`/api/console/sources/drops/${encodeURIComponent(x.id)}/withdraw`} label="거두기" ghost done={reload} />}</td></tr>)}</tbody>
                   </table></div>
                 ) : <p className="muted">아직 올린 판이 없습니다.</p>}
               </>
@@ -78,5 +104,5 @@ function body(d: Sources) {
 
 export function ConsoleSources() {
   return <ConsolePage<Sources> where="sources" title="출처" path="/api/console/sources"
-    ready={(d) => ({ band: band(d), body: body(d) })} />;
+    ready={(d, reload) => ({ band: band(d), body: body(d, reload) })} />;
 }
