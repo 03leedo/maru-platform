@@ -1,0 +1,39 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { barHeights, consoleHref, initial, kst, pct, takeHashToken } from "./console.ts";
+
+test("item links go to the front's console screens", () => {
+  assert.equal(consoleHref("approvals"), "/console/approvals");
+  assert.equal(consoleHref("sources"), "/console/sources");
+  assert.equal(consoleHref("apps/my-watch#status"), "/console/app?app=my-watch#status");
+  assert.equal(consoleHref("apps/a b"), "/console/app?app=a%20b");
+  assert.equal(consoleHref(""), null);
+  assert.equal(consoleHref("https://evil.example"), null);
+  assert.equal(consoleHref("../p/x"), null);
+});
+
+test("the badge letter skips the (가상) mark", () => {
+  assert.equal(initial("(가상) 학원 공지 지킴이"), "학");
+  assert.equal(initial("지원사업 알림"), "지");
+  assert.equal(initial(""), "");
+});
+
+test("times read in Korean time like the old console", () => {
+  assert.equal(kst("2026-12-01T09:00:00+00:00"), "12월 1일 18:00");
+  assert.equal(kst("2026-12-01T00:05:00Z"), "12월 1일 09:05");
+  assert.equal(kst(null), "");
+  assert.equal(kst("nope"), "");
+});
+
+test("bars are relative to the tallest day and ratios become widths", () => {
+  assert.deepEqual(barHeights([0, 2, 4]), [0, 50, 100]);
+  assert.deepEqual(barHeights([0, 0]), [0, 0]);
+  assert.equal(pct(0.1234), "12.3%");
+  assert.equal(pct(2), "100%");
+});
+
+test("a token in the hash is taken out, other hash parts stay", () => {
+  assert.deepEqual(takeHashToken("#token=abc"), { token: "abc", hash: "" });
+  assert.deepEqual(takeHashToken("#versions"), { token: null, hash: "#versions" });
+  assert.deepEqual(takeHashToken(""), { token: null, hash: "" });
+});

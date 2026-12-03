@@ -5,10 +5,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { hashWithoutToken, parseHash, plan, tokenFrom } from "../lib/hash.ts";
 import type { Dashboard, Hit } from "../lib/types.ts";
+import { API, store, stored } from "../lib/session.ts";
 import { BlockView, type SearchFn } from "./Blocks.tsx";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "";
-const KEY = "maru:token";
 const REASONS: Record<number, string> = {
   401: "링크 토큰이 맞지 않습니다. 콘솔의 '대시보드 열기'로 다시 들어오거나 토큰을 붙여 넣으세요.",
   403: "이 토큰으로는 이 앱을 볼 수 없습니다. 이 앱의 소유자·관리자 토큰을 붙여 넣으세요.",
@@ -21,14 +20,6 @@ type State =
   | { kind: "token"; app: string; note: string }
   | { kind: "error"; note: string }
   | { kind: "ready"; data: Dashboard; demo: boolean; note: string; search: SearchFn | null };
-
-function stored(): string | null {
-  try { return sessionStorage.getItem(KEY); } catch { return null; }
-}
-
-function store(token: string | null) {
-  try { if (token) sessionStorage.setItem(KEY, token); else sessionStorage.removeItem(KEY); } catch { /* 사생활 보호 창 */ }
-}
 
 async function demo(note: string): Promise<State> {
   const r = await fetch("/demo/dashboard.json", { cache: "no-store" });
