@@ -44,7 +44,9 @@ def export(now: datetime) -> dict:
 def main() -> None:
     body = export(datetime.now(UTC))
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    OUT.write_text(
+        json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
     print(f"{OUT.relative_to(ROOT)}: 블록 {len(body['blocks'])}개")
 
 
