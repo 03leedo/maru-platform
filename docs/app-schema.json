@@ -104,6 +104,45 @@
       "title": "Alerts",
       "type": "object"
     },
+    "AlertsTrendBlock": {
+      "additionalProperties": false,
+      "description": "이 앱의 최근 7일 알림 수(하루 단위 막대).",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "width": {
+          "default": "full",
+          "enum": [
+            "full",
+            "half"
+          ],
+          "title": "Width",
+          "type": "string"
+        },
+        "type": {
+          "const": "alerts_trend",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "AlertsTrendBlock",
+      "type": "object"
+    },
     "AttributeSpec": {
       "additionalProperties": false,
       "properties": {
@@ -194,6 +233,182 @@
         "on_exceed"
       ],
       "title": "Budget",
+      "type": "object"
+    },
+    "ChangesBlock": {
+      "additionalProperties": false,
+      "description": "days일 안에 바뀐 항목. fields의 이전 값과 새 값을 함께 보인다.",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "width": {
+          "default": "full",
+          "enum": [
+            "full",
+            "half"
+          ],
+          "title": "Width",
+          "type": "string"
+        },
+        "type": {
+          "const": "changes",
+          "title": "Type",
+          "type": "string"
+        },
+        "days": {
+          "default": 7,
+          "maximum": 90,
+          "minimum": 1,
+          "title": "Days",
+          "type": "integer"
+        },
+        "fields": {
+          "default": [],
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 6,
+          "title": "Fields",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ChangesBlock",
+      "type": "object"
+    },
+    "DashboardSpec": {
+      "additionalProperties": false,
+      "description": "앱 주인이 보는 대시보드. 고치면 앱의 새 판이 된다.",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "blocks": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "alerts_trend": "#/$defs/AlertsTrendBlock",
+                "changes": "#/$defs/ChangesBlock",
+                "deadlines": "#/$defs/DeadlinesBlock",
+                "items": "#/$defs/ItemsBlock",
+                "metric": "#/$defs/MetricBlock",
+                "search": "#/$defs/SearchBlock",
+                "sources": "#/$defs/SourcesBlock"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/MetricBlock"
+              },
+              {
+                "$ref": "#/$defs/DeadlinesBlock"
+              },
+              {
+                "$ref": "#/$defs/ChangesBlock"
+              },
+              {
+                "$ref": "#/$defs/ItemsBlock"
+              },
+              {
+                "$ref": "#/$defs/AlertsTrendBlock"
+              },
+              {
+                "$ref": "#/$defs/SourcesBlock"
+              },
+              {
+                "$ref": "#/$defs/SearchBlock"
+              }
+            ]
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Blocks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "blocks"
+      ],
+      "title": "DashboardSpec",
+      "type": "object"
+    },
+    "DeadlinesBlock": {
+      "additionalProperties": false,
+      "description": "datetime 필드의 값이 오늘부터 days일 안인 항목, 이른 순.",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "width": {
+          "default": "full",
+          "enum": [
+            "full",
+            "half"
+          ],
+          "title": "Width",
+          "type": "string"
+        },
+        "type": {
+          "const": "deadlines",
+          "title": "Type",
+          "type": "string"
+        },
+        "field": {
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "title": "Field",
+          "type": "string"
+        },
+        "days": {
+          "default": 14,
+          "maximum": 90,
+          "minimum": 1,
+          "title": "Days",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "field"
+      ],
+      "title": "DeadlinesBlock",
       "type": "object"
     },
     "Engine": {
@@ -335,6 +550,63 @@
       "title": "Hold",
       "type": "object"
     },
+    "ItemsBlock": {
+      "additionalProperties": false,
+      "description": "열린 항목 표. fields를 열로 보인다.",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "width": {
+          "default": "full",
+          "enum": [
+            "full",
+            "half"
+          ],
+          "title": "Width",
+          "type": "string"
+        },
+        "type": {
+          "const": "items",
+          "title": "Type",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Fields",
+          "type": "array"
+        },
+        "limit": {
+          "default": 10,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "fields"
+      ],
+      "title": "ItemsBlock",
+      "type": "object"
+    },
     "Labels": {
       "additionalProperties": false,
       "properties": {
@@ -372,6 +644,56 @@
       "title": "MetaRef",
       "type": "object"
     },
+    "MetricBlock": {
+      "additionalProperties": false,
+      "description": "숫자 하나. open_items 열린 항목, changed_7d 7일 안에 바뀐 항목, alerts_7d 7일 알림, watchers 지켜보는 사람.",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "width": {
+          "default": "full",
+          "enum": [
+            "full",
+            "half"
+          ],
+          "title": "Width",
+          "type": "string"
+        },
+        "type": {
+          "const": "metric",
+          "title": "Type",
+          "type": "string"
+        },
+        "what": {
+          "enum": [
+            "open_items",
+            "changed_7d",
+            "alerts_7d",
+            "watchers"
+          ],
+          "title": "What",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "what"
+      ],
+      "title": "MetricBlock",
+      "type": "object"
+    },
     "PromptSpec": {
       "additionalProperties": false,
       "description": "추출 프롬프트의 앱별 부분(extraction.spec_for_app). 없으면 앱 제목을 분야로 쓴다.",
@@ -401,6 +723,45 @@
       "title": "PromptSpec",
       "type": "object"
     },
+    "SearchBlock": {
+      "additionalProperties": false,
+      "description": "이 앱 출처 안의 조각 검색창(인용 위치와 원문 링크).",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "width": {
+          "default": "full",
+          "enum": [
+            "full",
+            "half"
+          ],
+          "title": "Width",
+          "type": "string"
+        },
+        "type": {
+          "const": "search",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "SearchBlock",
+      "type": "object"
+    },
     "SourceUse": {
       "additionalProperties": false,
       "properties": {
@@ -428,6 +789,45 @@
         "read"
       ],
       "title": "SourceUse",
+      "type": "object"
+    },
+    "SourcesBlock": {
+      "additionalProperties": false,
+      "description": "이 앱이 읽는 출처의 최근 수집 상태.",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "width": {
+          "default": "full",
+          "enum": [
+            "full",
+            "half"
+          ],
+          "title": "Width",
+          "type": "string"
+        },
+        "type": {
+          "const": "sources",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "SourcesBlock",
       "type": "object"
     },
     "Subjects": {
@@ -540,6 +940,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/AgentUse"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "dashboard": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DashboardSpec"
         },
         {
           "type": "null"

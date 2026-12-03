@@ -22,7 +22,7 @@ from noticedelta.catalog import SourceSheet
 from noticedelta.db import models
 from noticedelta.grants import APP
 from noticedelta.sources import CATALOG
-from noticedelta.web.console import kst_today
+from noticedelta.web.console import KST, kst_today
 
 DEMO = [
     {
@@ -302,6 +302,53 @@ def _watch_app(owner: str) -> dict:
     return data
 
 
+WATCH_DASHBOARD = {  # 데모 대시보드(watch-board 2판). 앱 주인이 Claude에게 말해 만든 모양
+    "title": "(가상) 이번 주 볼 공고",
+    "blocks": [
+        {"type": "metric", "what": "changed_7d", "width": "half"},
+        {"type": "metric", "what": "watchers", "width": "half"},
+        {"type": "deadlines", "field": "deadline", "days": 30},
+        {"type": "changes", "days": 7, "fields": ["deadline"]},
+        {"type": "items", "fields": ["deadline"], "limit": 10, "width": "half"},
+        {"type": "alerts_trend", "width": "half"},
+        {"type": "sources"},
+        {"type": "search"},
+    ],
+}
+# (항목, 판, 오늘부터 며칠 뒤 마감). demo-k1은 정정으로 마감이 7일 뒤 → 14일 뒤로 밀렸다
+WATCH_DEADLINES = (("demo-k1", 1, 7), ("demo-k1", 2, 14), ("demo-k2", 1, 5), ("demo-k3", 1, 40))
+
+
+def _watch_versions(session: Session, *, now: datetime) -> None:
+    """대시보드 데모의 판·필드 값·정정 기록. 날짜를 따라가므로 띄울 때마다 다시 맞춘다."""
+    for key, no, days in WATCH_DEADLINES:
+        nv, iv = f"nv-{key}-{no}", f"iv-{key}-{no}"
+        if session.get(models.NoticeVersion, nv) is None:
+            session.add(models.NoticeVersion(id=nv, notice_id=f"n-{key}", version_no=no,
+                                             kind="original" if no == 1 else "correction",
+                                             content_hash=nv))  # fmt: skip
+            session.flush()
+            session.add(models.ItemVersion(id=iv, item_id=key, version_no=no,
+                                           notice_version_id=nv, content_hash=iv))  # fmt: skip
+            session.flush()
+        item = session.get(models.Item, key)
+        item.current_version_no = max(item.current_version_no or 0, no)
+        due = (now + timedelta(days=days)).astimezone(KST).strftime("%Y-%m-%d 18:00")
+        row = session.get(models.FieldValueRow, f"fv-{key}-{no}")
+        if row is None:
+            session.add(models.FieldValueRow(id=f"fv-{key}-{no}", item_id=key, item_version_id=iv,
+                                             name="deadline", value=due, value_type="datetime",
+                                             app_id=WATCH_APP, app_version=2))  # fmt: skip
+        else:
+            row.value = due
+    event = session.get(models.ChangeEvent, "ce-demo-k1")
+    if event is None:
+        event = models.ChangeEvent(id="ce-demo-k1", item_id="demo-k1", from_version_id="iv-demo-k1-1",
+                                   to_version_id="iv-demo-k1-2", changed_lineages={"p4": "modified"})  # fmt: skip
+        session.add(event)
+    event.created_at = now - timedelta(days=2)
+
+
 def seed_watch_demo(session: Session, *, now: datetime, owner_id: str, sheets: dict) -> None:
     """앱의 앞문 데모: 지켜보기 앱, K-Startup 가상 공고 셋, 그 가운데 둘을 지켜보는 구독자와 알림 하나."""
     from noticedelta.web import front
@@ -322,6 +369,11 @@ def seed_watch_demo(session: Session, *, now: datetime, owner_id: str, sheets: d
         app_registry.register(session, _checked(_watch_app(f"person:{owner_id}"), sheets), at=at)
         app_registry.enable(session, WATCH_APP, 1, at=at)
         app_registry.add_member(session, WATCH_APP, owner_id, app_registry.OWNER, at=at)
+    if session.get(models.AppDefinitionRow, (WATCH_APP, 2)) is None:  # 대시보드를 넣은 판
+        at = now - timedelta(days=1)
+        data = _watch_app(f"person:{owner_id}") | {"version": 2, "dashboard": WATCH_DASHBOARD}
+        app_registry.register(session, _checked(data, sheets), at=at)
+        app_registry.enable(session, WATCH_APP, 2, at=at)
     watcher = people.resolve(session, DEMO_WATCHER)
     if watcher is None:
         person = models.Person(created_at=now - timedelta(days=1))
@@ -454,6 +506,8 @@ def refresh_console_demo(factory: Callable[[], Session], *, now: datetime, root:
                                                       "kind": "field_changed"})  # fmt: skip
                     s.add(row)
                 row.sent_at = now - timedelta(hours=7 + 15 * i)
+        if s.get(models.Item, "demo-k1") is not None:
+            _watch_versions(s, now=now)
         watched = s.scalar(sa.select(models.OutboxAlert).where(
             models.OutboxAlert.idempotency_key == "demo-watch-1"))  # fmt: skip
         if watched is not None:

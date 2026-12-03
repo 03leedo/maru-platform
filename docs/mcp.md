@@ -56,7 +56,7 @@ HWP·PDF를 읽으려면 Docker와 파서 이미지(`docker build -t noticedelta
 
 | 도구 | 하는 일 |
 |---|---|
-| `app_schema`, `check_app`, `save_app`, `preview_app`, `enable_app`, `set_app_budget`, `app_status` | 정의 → 검사 → 초안 저장 → 지난 기록으로 비교 → 켜기 요청(소유자 승인) → 상태. `preview_app`은 다시 흘린 정정이 0건이면 그렇다고 알린다. `app_status`는 켜지 않은 앱이면 가장 새 판과 초안 수를 준다 |
+| `app_schema`, `check_app`, `save_app`, `preview_app`, `enable_app`, `set_app_budget`, `app_status` | 정의 → 검사 → 초안 저장 → 지난 기록으로 비교 → 켜기 요청(소유자 승인) → 상태. `preview_app`은 다시 흘린 정정이 0건이면 그렇다고 알린다. `app_status`는 켜지 않은 앱이면 가장 새 판과 초안 수를 준다. `save_app`은 대시보드가 있는 앱이고 `NOTICEDELTA_FRONT_URL`이 있으면 `dashboard_url`(토큰 없음)을 준다 |
 | `list_apps` | 내가 소유자·관리자인 앱: 켠 판, 가장 새 판, 초안 수, 지난 7일 나간 알림 |
 | `get_app(app_id, version)` | 판 목록과 한 판의 정의(0이면 켠 판, 없으면 가장 새 판). 남의 앱은 "없는 앱"으로 답한다 |
 | `get_action(action_id)` | 내가 요청한 효과의 상태(held·approved·committing·committed·discarded·expired·blocked·failed·undone)와 뜻, decide_by, commit_after. 남의 요청은 "없는 요청". 내 링크 없이 접속한 세션은 볼 수 없다고 답한다 |

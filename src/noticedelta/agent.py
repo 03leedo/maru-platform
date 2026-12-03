@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from noticedelta import user_sources
-from noticedelta.app_tools import Preview, app_tools, backtest_preview
+from noticedelta.app_tools import FRONT_URL_ENV, Preview, app_tools, backtest_preview
 from noticedelta.appspec import AppDefinition
 from noticedelta.config import snapshots_root
 from noticedelta.db.models import Notice, NoticeVersion
@@ -136,6 +136,7 @@ def agent_tools(
             snapshots=snapshots_root(),
             daily=int(os.environ.get(DAILY_ENV, "200000")),
             known=known,
+            front_url=os.environ.get(FRONT_URL_ENV) or None,
         ),
     ]
     if usage is not None:

@@ -94,6 +94,18 @@ sudo -u noticedelta .venv/bin/python -c "from noticedelta.config import load_env
 
 붙는 방법과 자격은 [mcp.md](mcp.md)의 "원격으로 붙기"에 있다.
 
+## 프론트(Vercel) 떼어 두기 (선택)
+
+소개 홈과 대시보드는 `web/`(Next.js 정적 내보내기)에 있다. 백엔드는 VM에 그대로 두고 화면만 Vercel에 올린다.
+
+1. Vercel 계정을 만들고 이 저장소를 연결한다(계정과 연결은 사람이 한다). Root Directory는 `web`.
+2. Vercel 환경 변수 `NEXT_PUBLIC_API_URL=https://<백엔드 도메인>`을 넣고 배포한다.
+3. 백엔드 `.env`에 아래를 넣고 웹을 다시 띄운다.
+   - `NOTICEDELTA_FRONT_URL=https://<프론트 주소>`: `/`가 프론트로 가고, 콘솔 앱 상세와 `save_app`이 대시보드 주소를 준다.
+   - `NOTICEDELTA_FRONT_ORIGINS=https://<프론트 주소>`: 대시보드 API(`/api/`)의 CORS를 이 출처에만 연다(쉼표로 여러 개).
+
+백엔드 주소가 아직 없으면 프론트의 대시보드는 데모 자료(`web/public/demo/dashboard.json`)를 보인다. 데모 자료는 배포 전에 `uv run python scripts/export_dashboard_demo.py`로 새로 만든다(날짜가 지나면 마감이 비어 보인다).
+
 ## 집 PC의 데이터 옮기기
 
 원문 기록(`data/snapshots`)만 옮기고, DB는 서버에서 새로 만든다. 같은 원문을 다시 처리하면 같은 결과가 나온다.

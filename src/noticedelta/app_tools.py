@@ -22,6 +22,7 @@ from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 import sqlalchemy as sa
 from pydantic import Field
@@ -54,6 +55,9 @@ ACTION_MEANING = {  # get_action이 상태와 함께 주는 뜻(에이전트가 
     "failed": "실행하다 실패했다. reason을 보고 send_feedback으로 알리거나 다시 요청한다",
     "undone": "실행한 것을 사람이 되돌렸다",
 }
+
+
+FRONT_URL_ENV = "NOTICEDELTA_FRONT_URL"  # 떼어 낸 프론트(Vercel) 주소
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -168,8 +172,12 @@ def app_tools(
     snapshots: Path | None = None,
     daily: int = 200_000,
     known: Callable[[], Collection[str]] | None = None,
+    front_url: str | None = None,
 ) -> list[Tool]:
-    """known: 플랫폼이 내놓는 도구 이름(앱 정의의 agent.tools를 검사한다)."""
+    """known: 플랫폼이 내놓는 도구 이름(앱 정의의 agent.tools를 검사한다).
+
+    front_url: 떼어 낸 프론트 주소. 있으면 save_app이 대시보드 주소를 준다(토큰은 넣지 않는다:
+    도구 결과는 대화 기록에 남는다. 프론트가 처음 열 때 내 링크를 묻는다)."""
 
     def app_schema() -> dict:
         """앱 정의의 JSON 스키마. 이것을 보고 정의를 쓴 뒤 check_app으로 검사한다."""
@@ -268,6 +276,10 @@ def app_tools(
             "content_hash": app.content_hash(),
             "next": "preview_app으로 켠 판과 비교한 뒤 enable_app으로 켠다(소유자의 확인을 받는다)",
         }
+        if front_url and app.dashboard is not None:
+            out["dashboard_url"] = (
+                f"{front_url.rstrip('/')}/dashboard#{urlencode({'app': app.id, 'v': app.version})}"
+            )
         if created:  # 이번에 넣은 판만 되돌린다(같은 내용을 다시 저장한 것은 되돌릴 것이 없다)
             out["undo"] = {
                 "app_id": app.id,

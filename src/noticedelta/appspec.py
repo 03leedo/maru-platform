@@ -145,6 +145,85 @@ class AgentUse(_Strict):
     tools: list[str] = []
 
 
+# --- 대시보드 (docs/superpowers/specs/2026-12-03-home-dashboard-design.md) ---
+# 앱 주인이 앱마다 하나 둔다. 블록은 정해진 읽기만 한다(SQL이나 임의 질의는 없다).
+MAX_BLOCKS = 12
+Width = Literal["full", "half"]
+
+
+class _Block(_Strict):
+    title: str | None = Field(default=None, min_length=1, max_length=40)
+    width: Width = "full"
+
+
+class MetricBlock(_Block):
+    """숫자 하나. open_items 열린 항목, changed_7d 7일 안에 바뀐 항목, alerts_7d 7일 알림, watchers 지켜보는 사람."""
+
+    type: Literal["metric"]
+    what: Literal["open_items", "changed_7d", "alerts_7d", "watchers"]
+
+
+class DeadlinesBlock(_Block):
+    """datetime 필드의 값이 오늘부터 days일 안인 항목, 이른 순."""
+
+    type: Literal["deadlines"]
+    field: Name
+    days: int = Field(default=14, ge=1, le=90)
+
+
+class ChangesBlock(_Block):
+    """days일 안에 바뀐 항목. fields의 이전 값과 새 값을 함께 보인다."""
+
+    type: Literal["changes"]
+    days: int = Field(default=7, ge=1, le=90)
+    fields: list[Name] = Field(default=[], max_length=6)
+
+
+class ItemsBlock(_Block):
+    """열린 항목 표. fields를 열로 보인다."""
+
+    type: Literal["items"]
+    fields: list[Name] = Field(min_length=1, max_length=6)
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+class AlertsTrendBlock(_Block):
+    """이 앱의 최근 7일 알림 수(하루 단위 막대)."""
+
+    type: Literal["alerts_trend"]
+
+
+class SourcesBlock(_Block):
+    """이 앱이 읽는 출처의 최근 수집 상태."""
+
+    type: Literal["sources"]
+
+
+class SearchBlock(_Block):
+    """이 앱 출처 안의 조각 검색창(인용 위치와 원문 링크)."""
+
+    type: Literal["search"]
+
+
+Block = Annotated[
+    MetricBlock
+    | DeadlinesBlock
+    | ChangesBlock
+    | ItemsBlock
+    | AlertsTrendBlock
+    | SourcesBlock
+    | SearchBlock,
+    Field(discriminator="type"),
+]
+
+
+class DashboardSpec(_Strict):
+    """앱 주인이 보는 대시보드. 고치면 앱의 새 판이 된다."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=60)
+    blocks: list[Block] = Field(min_length=1, max_length=MAX_BLOCKS)
+
+
 class AppDefinition(_Strict):
     kind: Literal["app"]
     id: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{1,62}$")]
@@ -159,6 +238,7 @@ class AppDefinition(_Strict):
     budget: Budget
     labels: Labels = Labels()
     agent: AgentUse | None = None  # 기본값이라 내용 해시에 들어가지 않는다(기존 앱의 해시는 그대로)
+    dashboard: DashboardSpec | None = None  # 위와 같다: 비어 있으면 해시가 그대로
 
     # --- 엔진이 쓰는 모양 ---
 
@@ -479,6 +559,34 @@ def _meaning_problems(
                 f"정의된 필드: {_names(fields)}",
             )
         )
+    p.extend(_dashboard_problems(app))
+    return p
+
+
+def _dashboard_problems(app: AppDefinition) -> list[Problem]:
+    if app.dashboard is None:
+        return []
+    p: list[Problem] = []
+    fields = app.engine.fields
+    for i, b in enumerate(app.dashboard.blocks):
+        at = f"dashboard.blocks.{i}"
+        names = [b.field] if isinstance(b, DeadlinesBlock) else getattr(b, "fields", [])
+        if unknown := [n for n in names if n not in fields]:
+            where = f"{at}.field" if isinstance(b, DeadlinesBlock) else f"{at}.fields"
+            p.append(
+                Problem(where, f"없는 필드: {_names(unknown)}", f"정의된 필드: {_names(fields)}")
+            )
+        elif isinstance(b, DeadlinesBlock) and fields[b.field].type != "datetime":
+            dates = [n for n, f in fields.items() if f.type == "datetime"]
+            p.append(Problem(f"{at}.field", f"{b.field}는 날짜 필드가 아니다",
+                             f"type이 datetime인 필드: {_names(dates)}"))  # fmt: skip
+        if (
+            isinstance(b, MetricBlock)
+            and b.what == "watchers"
+            and app.subjects.model != "watchlist"
+        ):
+            p.append(Problem(f"{at}.what", "지켜보는 사람 수는 지켜보기 앱에서만 센다",
+                             "subjects.model이 watchlist가 아니면 다른 지표를 고른다"))  # fmt: skip
     return p
 
 
