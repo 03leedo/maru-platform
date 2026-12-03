@@ -6,7 +6,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { inviteCode, inviteLink } from "../../lib/console.ts";
 import type { Manage, Managers } from "../../lib/console-types.ts";
 import { tokenFrom } from "../../lib/hash.ts";
-import { API, apiUrl, store, stored } from "../../lib/session.ts";
+import { API, apiUrl, store } from "../../lib/session.ts";
+import { takeToken } from "../grants/Frame.tsx";
 import { Act, useSend } from "./Act.tsx";
 import { BandHead, ConsolePage, Shell } from "./Shell.tsx";
 
@@ -73,7 +74,7 @@ export function InvitePage() {
   const [token, setToken] = useState<string | null>(null);
   const { busy, note, send } = useSend();
   useEffect(() => {
-    setToken(stored());
+    setToken(takeToken()); // 옛 주소(/p/<토큰>/invite/<코드>)에서 넘어오면 # 뒤에 토큰도 있다
     const code = inviteCode(location.hash);
     if (!API || !code) { setSeen({ kind: "gone", note: API ? "주소에 초대가 없습니다. 받은 초대 링크를 통째로 엽니다." : "백엔드 주소가 아직 없어 초대를 열 수 없습니다." }); return; }
     // 초대 토큰은 경로가 아니라 본문으로 보낸다(백엔드 접근 기록에 남지 않게)
