@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from urllib.parse import parse_qsl, unquote, urlencode
+from urllib.parse import parse_qsl, quote, unquote, urlencode
 
 # /p/<토큰>/<이것> → 프론트 화면
 MINE = {
@@ -26,6 +26,19 @@ def _url(front: str, page: str, query: dict[str, str], hash_: dict[str, str]) ->
     q = f"?{urlencode(query)}" if query else ""
     h = f"#{urlencode(hash_)}" if hash_ else ""
     return f"{front.rstrip('/')}{page}{q}{h}"
+
+
+def _first(name: str, value: str, old: dict[str, str]) -> dict[str, str]:
+    """경로에서 꺼낸 값을 앞에 두고, 쿼리에 같은 이름이 있으면 뺀다(경로의 값이 이긴다)."""
+    return {name: value, **{k: v for k, v in old.items() if k != name}}
+
+
+def raw_path(raw: bytes | None, path: str) -> str:
+    """요청의 날 경로(퍼센트 인코딩 그대로). %2F가 든 토큰을 나누지 않으려고 풀린 경로 대신 쓴다.
+    인코딩하지 않은 UTF-8 바이트가 와도 글자로 읽는다. 날 경로가 없으면 풀린 경로를 다시 인코딩한다."""
+    if raw:
+        return raw.decode("utf-8", "surrogateescape")
+    return quote(path, safe="/")
 
 
 def front_redirect(path: str, query: str, front: str) -> str | None:
@@ -46,7 +59,7 @@ def front_redirect(path: str, query: str, front: str) -> str | None:
             return _url(front, "/invite", {}, {"code": sub[1], **mark})
         if len(sub) == 2 and sub[0] in WITH_VALUE:
             page, name = WITH_VALUE[sub[0]]
-            return _url(front, page, {name: sub[1], **old}, mark)
+            return _url(front, page, _first(name, sub[1], old), mark)
         page = MINE.get(sub[0] if len(sub) == 1 else "", "/me") if len(sub) <= 1 else "/me"
         return _url(front, page, old, mark)
     if head in ("grants", "privacy") and not rest:
@@ -54,7 +67,7 @@ def front_redirect(path: str, query: str, front: str) -> str | None:
     if head == "programs" and len(rest) == 1:
         return _url(front, "/programs", {"id": rest[0]}, {})
     if head == "a" and len(rest) == 1:
-        return _url(front, "/a", {"app": rest[0], **old}, {})
+        return _url(front, "/a", _first("app", rest[0], old), {})
     if head == "invite" and len(rest) == 1:
         return _url(front, "/invite", {}, {"code": rest[0]})
     return None

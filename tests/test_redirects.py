@@ -2,7 +2,7 @@
 
 import pytest
 
-from noticedelta.web.redirects import front_redirect
+from noticedelta.web.redirects import front_redirect, raw_path
 
 F = "https://maru.example"
 
@@ -34,6 +34,13 @@ F = "https://maru.example"
         ("/programs/demo-youth", "", "/programs?id=demo-youth"),
         ("/a/watch-board", "q=청년", "/a?app=watch-board&q=%EC%B2%AD%EB%85%84"),
         ("/invite/C9", "", "/invite#code=C9"),
+        (
+            "/p/T/apps/my-watch",
+            "app=other&a=1",
+            "/console/app?app=my-watch&a=1#token=T",
+        ),  # 경로가 이긴다
+        ("/a/watch-board", "app=other", "/a?app=watch-board"),
+        ("/a/청년앱", "", "/a?app=%EC%B2%AD%EB%85%84%EC%95%B1"),
     ],
 )
 def test_old_paths_go_to_the_front_with_the_token_after_hash(path, query, want):
@@ -71,9 +78,16 @@ def test_a_front_url_turns_old_screens_into_redirects(tmp_path):
     assert r.status_code == 302 and r.headers["location"] == F + "/me/alerts#token=secret-token"
     assert r.headers["referrer-policy"] == "no-referrer"
     assert r.headers["cache-control"] == "no-store"
-    assert client.post("/p/secret-token/delete").status_code != 302  # 넘기는 것은 GET만
+    assert client.head("/p/secret-token").status_code == 302  # 미리보기 봇의 HEAD도 넘긴다
+    assert client.post("/p/secret-token/delete").status_code != 302  # 쓰기는 넘기지 않는다
     assert (
         client.get("/p/secret-token/calendar.ics").status_code == 404
     )  # 달력은 백엔드에(없는 링크)
     plain = TestClient(create_app(sessionmaker(engine)), follow_redirects=False)
     assert plain.get("/grants").status_code == 200  # 프론트 주소가 없으면 옛 화면 그대로
+
+
+def test_raw_paths_are_read_as_utf8_and_keep_encoded_slashes():
+    assert raw_path("/a/청년앱".encode(), "/ignored") == "/a/청년앱"
+    assert raw_path(b"/p/a%2Fb/edit", "/p/a/b/edit") == "/p/a%2Fb/edit"
+    assert raw_path(None, "/p/a b/edit") == "/p/a%20b/edit"  # 날 경로가 없으면 다시 인코딩한다

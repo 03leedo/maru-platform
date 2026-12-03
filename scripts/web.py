@@ -41,9 +41,13 @@ def main() -> None:
             s.commit()
         snapshots = ROOT / "data" / "demo-snapshots"  # 데모의 수집 기록(가상)
         link = seed_console_demo(factory, now=datetime.now(UTC), root=snapshots)
-        # 프론트 주소가 있으면 프론트의 콘솔로(토큰은 # 뒤). 옛 주소 넘기기와 같은 규칙
-        moved = front_redirect(link, "", front) if front else None
-        print(f"데모 콘솔: {moved or f'http://{args.host}:{args.port}{link}'}")
+        if front:  # 프론트의 콘솔(토큰은 # 뒤). 그 프론트가 이 데모 백엔드를 부를 때만 열린다
+            print(f"데모 콘솔: {front_redirect(link, '', front)}")
+            print(
+                f"  (그 프론트의 NEXT_PUBLIC_API_URL이 http://{args.host}:{args.port} 이어야 합니다)"
+            )
+        else:
+            print(f"데모 콘솔: http://{args.host}:{args.port}{link}")
     app = create_app(
         factory,
         metrics_token=os.environ.get("NOTICEDELTA_METRICS_TOKEN"),

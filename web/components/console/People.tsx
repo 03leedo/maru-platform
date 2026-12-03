@@ -6,7 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { inviteCode, inviteLink } from "../../lib/console.ts";
 import type { Manage, Managers } from "../../lib/console-types.ts";
 import { tokenFrom } from "../../lib/hash.ts";
-import { API, apiUrl, store, stored } from "../../lib/session.ts";
+import { API, apiUrl, store } from "../../lib/session.ts";
 import { takeToken } from "../grants/Frame.tsx";
 import { Act, useSend } from "./Act.tsx";
 import { BandHead, ConsolePage, Shell } from "./Shell.tsx";

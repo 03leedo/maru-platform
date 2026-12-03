@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { safeDecode } from "../../lib/console.ts";
 import { takeToken } from "../grants/Frame.tsx";
 import { tokenFrom } from "../../lib/hash.ts";
-import { API, apiGet, store, stored } from "../../lib/session.ts";
+import { API, apiGet, store } from "../../lib/session.ts";
 import { Icon } from "../Icon.tsx";
 
 export type Nav = { attention: number; approvals: number };

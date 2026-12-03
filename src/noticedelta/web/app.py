@@ -810,13 +810,13 @@ def create_app(
         return Response(calendar(data), media_type="text/calendar; charset=utf-8")
 
     if front_url:  # 옛 화면 주소는 프론트의 같은 화면으로(경로 토큰은 # 뒤로). web/redirects.py
-        from noticedelta.web.redirects import front_redirect
+        from noticedelta.web.redirects import front_redirect, raw_path
 
         @app.middleware("http")
         async def move_old_screens(request: Request, call_next):
-            if request.method == "GET":
-                raw = request.scope.get("raw_path") or request.url.path.encode()
-                to = front_redirect(raw.decode("latin-1"), request.url.query, front_url)
+            if request.method in ("GET", "HEAD"):  # 쓰기는 넘기지 않는다
+                path = raw_path(request.scope.get("raw_path"), request.url.path)
+                to = front_redirect(path, request.url.query, front_url)
                 if to:
                     return RedirectResponse(to, status_code=302, headers={
                         "referrer-policy": "no-referrer", "cache-control": "no-store"})  # fmt: skip
