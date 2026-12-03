@@ -142,6 +142,9 @@ def create_app(
     mcp: bool = False,
     mcp_allow: Collection[str] = (),
     mcp_rate: int = 120,
+    front_url: str | None = None,
+    front_origins: Collection[str] = (),
+    api_rate: int = 120,
 ) -> FastAPI:
     """cipher: 개인정보 금고의 열쇠. 없으면 NOTICEDELTA_VAULT_KEY, 그것도 없으면 개발용 열쇠 파일.
 
@@ -150,6 +153,8 @@ def create_app(
     demo_link: 데모로 띄웠을 때 소개 홈의 "콘솔 열기"가 바로 갈 주소.
     mcp: 원격 MCP(/mcp)를 연다. mcp_allow는 앱이 없어도 붙을 수 있는 사람 id, mcp_rate는 사람마다 1분 한도
     (web/mcp_http.py).
+    front_url: 떼어 낸 프론트(Vercel)의 주소. 있으면 / 는 그리로 보내고, 콘솔과 save_app이 대시보드 주소를 준다.
+    front_origins: 대시보드 API(/api/)를 부를 수 있는 프론트 출처, api_rate는 1분 한도(web/dashboard_api.py).
     """
     cipher = cipher or vault.load_cipher(ROOT / "data" / "vault.key")
     # 원격 MCP(/mcp)도 이 게이트웨이를 쓴다: 파일을 읽을 파서와, 호출·피드백을 남길 사용 기록을 준다
@@ -177,6 +182,11 @@ def create_app(
         수집이 한 번도 돌지 않은 것으로 센다."""
         root = snapshots or snapshots_root()
         return root if root.is_dir() else None
+
+    from noticedelta.web import dashboard_api
+
+    dashboard_api.attach(app, session_factory, clock=now, root=snapshot_runs, rate=api_rate,
+                         origins=front_origins)  # fmt: skip
 
     common = {
         "GROUPS": GROUPS,
@@ -807,4 +817,6 @@ def create_app(
             data = my_programs(s, attrs, today())
         return Response(calendar(data), media_type="text/calendar; charset=utf-8")
 
+    if front_origins:  # /api/ 아래에만 CORS(화면에는 붙이지 않는다)
+        app.add_middleware(dashboard_api.ApiCors, origins=front_origins)
     return app
