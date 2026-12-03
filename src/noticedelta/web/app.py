@@ -71,19 +71,8 @@ from noticedelta.web.history_views import alert_evidence, program_detail
 from noticedelta.web.ics import calendar
 from noticedelta.web.views import GROUP_NAMES, GROUPS, OUTCOME_NAMES, humanize, my_programs
 
-FLAG_NAMES = {"A": "외부 글을 읽음", "B": "내 정보를 읽음", "C": "밖으로 보낸 적 있음"}
-ACTION_STATUS_NAMES = {
-    "held": "승인 기다림",
-    "approved": "보류 중(취소 가능)",
-    "committing": "보내는 중",
-    "committed": "보냄",
-    "discarded": "거절·취소함",
-    "expired": "기한 지남",
-    "blocked": "막힘",
-    "failed": "실패",
-    "undoing": "되돌리는 중",
-    "undone": "되돌림",
-}
+FLAG_NAMES = calc.FLAG_NAMES
+ACTION_STATUS_NAMES = calc.ACTION_STATUS_NAMES
 
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -145,6 +134,7 @@ def create_app(
     front_url: str | None = None,
     front_origins: Collection[str] = (),
     api_rate: int = 120,
+    api_write_rate: int = 30,
 ) -> FastAPI:
     """cipher: 개인정보 금고의 열쇠. 없으면 NOTICEDELTA_VAULT_KEY, 그것도 없으면 개발용 열쇠 파일.
 
@@ -154,7 +144,8 @@ def create_app(
     mcp: 원격 MCP(/mcp)를 연다. mcp_allow는 앱이 없어도 붙을 수 있는 사람 id, mcp_rate는 사람마다 1분 한도
     (web/mcp_http.py).
     front_url: 떼어 낸 프론트(Vercel)의 주소. 있으면 / 는 그리로 보내고, 콘솔과 save_app이 대시보드 주소를 준다.
-    front_origins: 대시보드 API(/api/)를 부를 수 있는 프론트 출처, api_rate는 1분 한도(web/dashboard_api.py).
+    front_origins: /api/를 부를 수 있는 프론트 출처, api_rate는 1분 한도, api_write_rate는 쓰기의 1분 한도
+    (web/dashboard_api.py, web/console_api.py).
     """
     cipher = cipher or vault.load_cipher(ROOT / "data" / "vault.key")
     # 원격 MCP(/mcp)도 이 게이트웨이를 쓴다: 파일을 읽을 파서와, 호출·피드백을 남길 사용 기록을 준다
@@ -192,7 +183,9 @@ def create_app(
         query = urlencode({"app": app_id, "v": version, "token": token})
         return f"{front_url.rstrip('/')}/dashboard#{query}"
 
-    guard = dashboard_api.Guard(session_factory, clock=now, rate=api_rate)  # /api/ 전체가 한 한도
+    guard = dashboard_api.Guard(
+        session_factory, clock=now, rate=api_rate, write_rate=api_write_rate
+    )  # /api/ 전체가 한 한도(쓰기는 더 낮게)
     dashboard_api.attach(app, session_factory, clock=now, root=snapshot_runs,
                          origins=front_origins, guard=guard)  # fmt: skip
 
@@ -431,7 +424,7 @@ def create_app(
     console_api.attach(app, console_api.Deps(
         factory=session_factory, guard=guard, context=lambda s, pid: console_ctx(s, "", pid),
         clock=now, root=snapshot_runs, preview=run_preview, cipher=cipher, today=today,
-        daily=daily))  # fmt: skip
+        daily=daily, gate=gate))  # fmt: skip
 
     # --- 앱의 앞문: 마루가 앱 정의에서 만드는 화면 (web/front.py) ---
 

@@ -56,3 +56,12 @@ export function takeHashToken(hash: string): { token: string | null; hash: strin
   const rest = q.toString();
   return { token, hash: rest ? `#${rest}` : "" };
 }
+
+// 초대 링크. 초대 토큰은 # 뒤에 두어 프론트 서버(Vercel) 기록에 남지 않게 한다.
+export function inviteLink(origin: string, code: string): string {
+  return `${origin.replace(/\/+$/, "")}/invite#${new URLSearchParams({ code })}`;
+}
+
+export function inviteCode(hash: string): string | null {
+  return new URLSearchParams(hash.replace(/^#/, "")).get("code")?.trim() || null;
+}

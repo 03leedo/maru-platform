@@ -86,6 +86,22 @@ DRIFT_VERBS = {
     "emptied": "한꺼번에 비어",
     "filled": "한꺼번에 새로 채워져",
 }
+# 승인함(web/app.py, web/console_api.py)
+FLAG_NAMES = {"A": "외부 글을 읽음", "B": "내 정보를 읽음", "C": "밖으로 보낸 적 있음"}
+ACTION_STATUS_NAMES = {
+    "held": "승인 기다림",
+    "approved": "보류 중(취소 가능)",
+    "committing": "보내는 중",
+    "committed": "보냄",
+    "discarded": "거절·취소함",
+    "expired": "기한 지남",
+    "blocked": "막힘",
+    "failed": "실패",
+    "undoing": "되돌리는 중",
+    "undone": "되돌림",
+}
+
+
 DRIFT_KINDS = {"changed": "바뀜", "emptied": "비었음", "filled": "새로 채워짐"}
 
 

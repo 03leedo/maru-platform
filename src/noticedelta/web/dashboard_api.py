@@ -36,8 +36,11 @@ from noticedelta.web.mcp_http import bearer
 
 PREFIX = "/api/"
 RATE = 120  # 1분에
+WRITE_RATE = 30  # 쓰기는 사람마다 1분에
 SEARCH_LIMIT = 10
 REASONS = {
+    413: "본문이 너무 크다",
+    415: "쓰기는 JSON 본문(Content-Type: application/json)이나 파일 올리기로 보낸다",
     400: "찾을 낱말을 q에 적는다",
     401: "내 링크 토큰을 Authorization: Bearer <토큰>으로 준다",
     403: "이 앱의 소유자·관리자만 본다",
@@ -108,14 +111,20 @@ class Guard:
     """/api/의 신원과 한도. 인증에 실패한 요청은 보낸 주소마다, 맞는 토큰은 사람마다 센다."""
 
     def __init__(self, factory: Callable[[], Session], *, clock: Callable[[], datetime],
-                 rate: int = RATE) -> None:  # fmt: skip
+                 rate: int = RATE, write_rate: int = WRITE_RATE) -> None:  # fmt: skip
         self.factory = factory
         self.clock = clock
         self.limits = Limiter(rate)
+        self.writes = Limiter(write_rate)
 
-    def check(self, request: Request, app_id: str | None = None) -> tuple[int, str | None]:
-        """(상태, 사람). app_id를 주면 그 앱의 멤버여야 한다(아니면 403, 주소 한도로 센다)."""
-        address = f"from:{request.client.host if request.client else '?'}"
+    def address(self, request: Request) -> str:
+        return f"from:{request.client.host if request.client else '?'}"
+
+    def check(self, request: Request, app_id: str | None = None, *,
+              write: bool = False) -> tuple[int, str | None]:  # fmt: skip
+        """(상태, 사람). app_id를 주면 그 앱의 멤버여야 한다(아니면 403, 주소 한도로 센다).
+        write면 사람마다 쓰기 한도도 센다(읽기 한도와 따로)."""
+        address = self.address(request)
         token = bearer(request.headers)
         if not token and self.limits.full(address):
             return 429, None
@@ -127,7 +136,9 @@ class Guard:
             if app_id is not None and not app_registry.roles_of(s, app_id, person):
                 self.limits.hit(address)
                 return 403, person
-        return (429, person) if self.limits.hit(person) else (200, person)
+        if self.limits.hit(person) or (write and self.writes.hit(person)):
+            return 429, person
+        return 200, person
 
 
 def merge_hits(results: Iterable[dict], terms: list[str], *, limit: int) -> dict:

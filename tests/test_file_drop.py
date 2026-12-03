@@ -201,6 +201,22 @@ def test_upload_and_withdraw_on_the_web(env):
     assert client.post(f"/p/{token}/sources/drops/{d.id}/withdraw").status_code == 303
     assert "거둠" in client.get(f"/p/{token}/sources").text
 
+    # 콘솔 쓰기 API(front-split PR B): 같은 일을 Bearer로
+    auth = {"Authorization": f"Bearer {token}"}
+    up = client.post("/api/console/sources/f_web/drop", files=files, headers=auth)
+    assert up.status_code == 200 and up.json()["edition"] == 2
+    bad_up = client.post("/api/console/sources/f_web/drop", files=bad, headers=auth)
+    assert bad_up.status_code == 400 and bad_up.json()["error"]
+    theirs = {"Authorization": f"Bearer {other_token}"}
+    assert client.post("/api/console/sources/f_web/drop", files=files,
+                       headers=theirs).status_code == 404  # fmt: skip
+    assert client.post("/api/console/sources/f_web/drop", headers=auth).status_code == 400
+    with factory() as s:
+        newest = user_sources.drops(s, "f_web")[0]
+    withdraw = f"/api/console/sources/drops/{newest.id}/withdraw"
+    assert client.post(withdraw, json={}, headers=theirs).status_code == 404
+    assert client.post(withdraw, json={}, headers=auth).status_code == 200
+
 
 def test_review_fixes_detection_ignore_columns_and_odd_json(env, monkeypatch):
     # 이름 없이 넘긴 JSON은 내용으로 가른다

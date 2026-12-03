@@ -148,3 +148,33 @@ def test_a_manager_deleting_their_data_withdraws_the_consents_left_behind(env):
         managers.forget(s, ids["org"], at=T0)  # 관리자가 자기 정보를 지웠다
         assert vault.active_consent(s, ids["kim"], APP.id, "manage") is None
         assert "consent.withdrawn" in [e.type for e in s.scalars(sa.select(models.EventRow))]
+
+
+def bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_api_invite_accept_and_revoke(web):
+    client, (factory, _, ids, tokens) = web
+    org, kim = tokens["org"], tokens["kim"]
+    made = client.post("/api/console/manage/invite", json={}, headers=bearer(org))
+    assert made.status_code == 200 and made.headers["cache-control"] == "no-store"
+    code = made.json()["code"]
+    assert client.post("/api/console/manage/invite", json={},
+                       headers=bearer(tokens["lee"])).status_code == 403  # fmt: skip
+    # 초대 토큰은 본문으로만 보낸다(경로에 두면 접근 기록에 남는다)
+    seen = client.post("/api/invites/peek", json={"code": code})  # 토큰 없이 누가 초대했는지만
+    assert seen.status_code == 200 and seen.json()["label"] == "org 기관"
+    assert client.post("/api/invites/peek", json={"code": "nope"}).status_code == 404
+    assert client.post("/api/invites/peek", data={"code": code}).status_code == 415
+    assert client.post("/api/invites/accept", json={"code": code}).status_code == 401
+    assert client.post("/api/invites/accept", json={"code": code},
+                       headers=bearer(kim)).status_code == 200  # fmt: skip
+    rows = client.get("/api/console/manage", headers=bearer(org)).json()["rows"]
+    assert [r["person"] for r in rows] == [ids["kim"][:8]]
+    [link] = client.get("/api/console/managers", headers=bearer(kim)).json()["links"]
+    assert link["label"] == "org 기관"
+    revoke = f"/api/console/managers/{APP.id}/{ids['org']}/revoke"
+    assert client.post(revoke, json={}, headers=bearer(kim)).status_code == 200
+    assert client.post(revoke, json={}, headers=bearer(kim)).status_code == 404
+    assert client.get("/api/console/manage", headers=bearer(org)).json()["rows"] == []

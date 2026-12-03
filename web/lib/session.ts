@@ -19,3 +19,24 @@ export async function apiGet(path: string, token: string): Promise<Response> {
     headers: { Authorization: `Bearer ${token}` }, cache: "no-store", referrerPolicy: "no-referrer",
   });
 }
+
+export type Sent = { ok: true; body: Record<string, unknown> } | { ok: false; status: number; note: string };
+
+// 쓰기: JSON 본문(또는 파일)과 Bearer. 실패하면 백엔드가 준 이유를 그대로 돌려준다.
+export async function apiSend(path: string, token: string, body: Record<string, unknown> | FormData = {}): Promise<Sent> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (!(body instanceof FormData)) headers["Content-Type"] = "application/json";
+  let r: Response;
+  try {
+    r = await fetch(apiUrl(path), {
+      method: "POST", headers, body: body instanceof FormData ? body : JSON.stringify(body),
+      cache: "no-store", referrerPolicy: "no-referrer",
+    });
+  } catch {
+    return { ok: false, status: 0, note: "백엔드에 닿지 않습니다. 잠시 뒤에 다시 해 보세요." };
+  }
+  const got = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+  if (r.ok) return { ok: true, body: got };
+  const why = typeof got.error === "string" ? got.error : `하지 못했습니다(${r.status}).`;
+  return { ok: false, status: r.status, note: r.status === 429 ? "잠시 동안 너무 많이 보냈습니다. 1분 뒤에 다시 해 보세요." : why };
+}

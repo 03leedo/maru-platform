@@ -566,3 +566,8 @@ ul.app-tiles li.new-app { background: transparent; border-style: dashed; border-
 }
 button:disabled, button:disabled:hover { background: #C3CBDB; color: #fff; cursor: not-allowed; }
 input:disabled { background: var(--tint); color: var(--soft); }
+
+/* 쓰기 단추와 그 옆의 이유 */
+.act { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.act .warn { margin: 0; }
+.decide .act + .act { margin-left: 0; }

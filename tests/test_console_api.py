@@ -46,10 +46,10 @@ def env(tmp_path):
                 "against_missing": 0, "diff": {"new": 3, "gone": 1, "changed": 0,
                                                "broken_tests": 1, "fake_new": 1, "right_new": 2}}  # fmt: skip
 
-    def build(rate=120):
+    def build(rate=120, write_rate=30):
         app = create_app(factory, today=lambda: date(2026, 11, 27), now=lambda: T0,
                          cipher=vault.Cipher(vault.Cipher.new_key()), preview=preview,
-                         front_origins=[FRONT], api_rate=rate)  # fmt: skip
+                         front_origins=[FRONT], api_rate=rate, api_write_rate=write_rate)  # fmt: skip
         return TestClient(app)
 
     return build, token, other_token, runs
@@ -172,3 +172,23 @@ def test_dashboard_attach_refuses_a_rate_it_would_ignore(env):
     with pytest.raises(ValueError):
         dashboard_api.attach(FastAPI(), lambda: None, clock=lambda: T0, root=lambda: None,
                              origins=(), rate=10, guard=guard)  # fmt: skip
+
+
+def test_writes_have_their_own_lower_limit_per_person(env):
+    build, token, _, _ = env
+    url = "/api/console/sessions/nope/close"
+    limited = build(write_rate=2)
+    assert [limited.post(url, json={}, headers=auth(token)).status_code for _ in range(3)] == [
+        404, 404, 429]  # fmt: skip
+    assert limited.get("/api/console", headers=auth(token)).status_code == 200  # 읽기는 따로
+
+
+def test_invite_lookups_have_their_own_address_limit(env):
+    build, _, _, _ = env
+    client = build(rate=2)
+    for _ in range(2):  # 틀린 토큰으로 주소 한도를 채워도
+        client.get("/api/console", headers=auth("wrong"))
+    assert client.get("/api/console", headers=auth("wrong")).status_code == 429
+    assert (
+        client.post("/api/invites/peek", json={"code": "nope"}).status_code == 404
+    )  # 초대 조회는 따로

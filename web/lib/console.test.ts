@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barHeights, consoleHref, initial, kst, pct, safeDecode, takeHashToken } from "./console.ts";
+import { barHeights, consoleHref, initial, inviteCode, inviteLink, kst, pct, safeDecode, takeHashToken } from "./console.ts";
 
 test("item links go to the front's console screens", () => {
   assert.equal(consoleHref("approvals"), "/console/approvals");
@@ -43,4 +43,11 @@ test("a token in the hash is taken out, other hash parts stay", () => {
   assert.deepEqual(takeHashToken("#token=abc"), { token: "abc", hash: "" });
   assert.deepEqual(takeHashToken("#versions"), { token: null, hash: "#versions" });
   assert.deepEqual(takeHashToken(""), { token: null, hash: "" });
+});
+
+test("invite links keep the code after # so the front server never sees it", () => {
+  assert.equal(inviteLink("https://maru.example/", "a/b c"), "https://maru.example/invite#code=a%2Fb+c");
+  assert.equal(inviteCode("#code=a%2Fb+c"), "a/b c");
+  assert.equal(inviteCode("#code="), null);
+  assert.equal(inviteCode(""), null);
 });
