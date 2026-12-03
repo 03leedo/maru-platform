@@ -193,7 +193,7 @@ def create_app(
         return f"{front_url.rstrip('/')}/dashboard#{query}"
 
     guard = dashboard_api.Guard(session_factory, clock=now, rate=api_rate)  # /api/ 전체가 한 한도
-    dashboard_api.attach(app, session_factory, clock=now, root=snapshot_runs, rate=api_rate,
+    dashboard_api.attach(app, session_factory, clock=now, root=snapshot_runs,
                          origins=front_origins, guard=guard)  # fmt: skip
 
     common = {

@@ -153,3 +153,22 @@ def test_one_limit_covers_dashboard_and_console(env):
     for path in ("/api/console", "/api/apps/my-watch/dashboard", "/api/console/sources"):
         assert client.get(path, headers=auth(token)).status_code != 429
     assert client.get("/api/console", headers=auth(token)).status_code == 429
+
+
+def test_deadline_time_is_sent_with_its_zone():
+    from noticedelta.web.console_api import deadline_json
+
+    naive = {"id": "a1", "what": "켜기", "at": "2026-12-04T09:00:00", "hours": 3}
+    assert deadline_json(naive)["at"] == "2026-12-04T09:00:00+00:00"  # DB 시각은 UTC
+    assert deadline_json(None) is None
+
+
+def test_dashboard_attach_refuses_a_rate_it_would_ignore(env):
+    from fastapi import FastAPI
+
+    from noticedelta.web import dashboard_api
+
+    guard = dashboard_api.Guard(lambda: None, clock=lambda: T0, rate=5)
+    with pytest.raises(ValueError):
+        dashboard_api.attach(FastAPI(), lambda: None, clock=lambda: T0, root=lambda: None,
+                             origins=(), rate=10, guard=guard)  # fmt: skip

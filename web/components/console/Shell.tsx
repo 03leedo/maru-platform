@@ -2,13 +2,13 @@
 
 // 콘솔 틀(남색 옆 메뉴, 파란 띠, 종이 판)과 API 불러오기. 토큰은 # 에서 꺼내 곧바로 지우고 이 탭에만 둔다.
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { takeHashToken } from "../../lib/console.ts";
+import { safeDecode, takeHashToken } from "../../lib/console.ts";
 import { tokenFrom } from "../../lib/hash.ts";
 import { API, apiGet, store, stored } from "../../lib/session.ts";
 import { Icon } from "../Icon.tsx";
 
 export type Nav = { attention: number; approvals: number };
-export type Where = "home" | "apps" | "sources" | "approvals" | "manage" | "managers";
+export type Where = "home" | "apps" | "sources" | "approvals" | "manage" | "managers" | "me";
 
 type Load<T> =
   | { kind: "loading" }
@@ -76,7 +76,7 @@ function SideNav({ where, nav }: { where: Where; nav: Nav | null }) {
       {item("apps", "/console/apps", "apps", "내 앱")}
       {item("sources", "/console/sources", "source", "출처")}
       {item("approvals", "/console/approvals", "inbox", "승인함", nav?.approvals)}
-      <a className="item app-link" href="/me"><Icon name="home" /><span>내 지원사업(지원사업 알림)</span></a>
+      <a className="item app-link" href="/me" aria-current={where === "me" ? "page" : undefined}><Icon name="home" /><span>내 지원사업(지원사업 알림)</span></a>
     </nav>
   );
 }
@@ -111,7 +111,7 @@ export function ConsolePage<T extends { nav: Nav }>({ where, title, path, ready 
   const { state, reload } = useConsole<T>(path);
   useEffect(() => { // 자료가 늦게 오므로 # 자리(#versions 등)로는 다 그린 뒤에 간다
     if (state.kind !== "ready" || !location.hash || location.hash.includes("=")) return;
-    document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    document.getElementById(safeDecode(location.hash.slice(1)))?.scrollIntoView();
   }, [state.kind]);
   if (state.kind === "ready") {
     const { band, body } = ready(state.data, () => void reload());

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barHeights, consoleHref, initial, kst, pct, takeHashToken } from "./console.ts";
+import { barHeights, consoleHref, initial, kst, pct, safeDecode, takeHashToken } from "./console.ts";
 
 test("item links go to the front's console screens", () => {
   assert.equal(consoleHref("approvals"), "/console/approvals");
@@ -10,6 +10,13 @@ test("item links go to the front's console screens", () => {
   assert.equal(consoleHref(""), null);
   assert.equal(consoleHref("https://evil.example"), null);
   assert.equal(consoleHref("../p/x"), null);
+  assert.equal(consoleHref("apps/%E0"), "/console/app?app=%25E0"); // 깨진 % 부호도 던지지 않는다
+});
+
+test("safeDecode keeps text it cannot decode", () => {
+  assert.equal(safeDecode("versions"), "versions");
+  assert.equal(safeDecode("%ED%8C%90"), "판");
+  assert.equal(safeDecode("%E0"), "%E0");
 });
 
 test("the badge letter skips the (가상) mark", () => {

@@ -165,9 +165,12 @@ def _version(
 
 
 def attach(app: FastAPI, factory: Callable[[], Session], *, clock: Callable[[], datetime],
-           root: Callable[[], Path | None], origins: Collection[str], rate: int = RATE,
+           root: Callable[[], Path | None], origins: Collection[str], rate: int | None = None,
            guard: Guard | None = None) -> None:  # fmt: skip
-    guard = guard or Guard(factory, clock=clock, rate=rate)
+    """guard를 주면 한도는 그 Guard의 것이다(rate를 함께 주면 무시될 것이므로 받지 않는다)."""
+    if guard is not None and rate is not None:
+        raise ValueError("guard를 주면 rate는 Guard를 만들 때 준다")
+    guard = guard or Guard(factory, clock=clock, rate=RATE if rate is None else rate)
     search = next(t for t in item_tools(factory, attribution=source_attribution)
                   if t.name == "search_chunks").handler  # fmt: skip
 

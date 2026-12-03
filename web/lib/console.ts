@@ -7,8 +7,13 @@ export function consoleHref(href: string): string | null {
   const tail = frag ? `#${encodeURIComponent(frag)}` : "";
   if (path === "approvals" || path === "sources") return `/console/${path}${tail}`;
   const app = path.match(/^apps\/([^/]+)$/)?.[1];
-  if (app) return `/console/app?app=${encodeURIComponent(decodeURIComponent(app))}${tail}`;
+  if (app) return `/console/app?app=${encodeURIComponent(safeDecode(app))}${tail}`;
   return null;
+}
+
+// 깨진 % 부호가 있어도 던지지 않는다(주소는 누구나 손으로 고칠 수 있다).
+export function safeDecode(text: string): string {
+  try { return decodeURIComponent(text); } catch { return text; }
 }
 
 // 앱 배지 글자: 이름 첫 글자, 가상 앱 표시는 건너뛴다.

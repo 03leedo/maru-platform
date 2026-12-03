@@ -45,6 +45,11 @@ def iso(t: datetime | str | None) -> str | None:
     return (t.replace(tzinfo=UTC) if t.tzinfo is None else t).isoformat()
 
 
+def deadline_json(d: Mapping[str, Any] | None) -> dict | None:
+    """승인 마감. decide_by는 게이트웨이가 시간대 없이 줄 수 있어 UTC를 붙인다."""
+    return None if d is None else {**d, "at": iso(d["at"])}
+
+
 def item_json(i: calc.Item) -> dict:
     return {"kind": i.kind, "name": calc.KIND_NAMES[i.kind], "severity": calc.SEVERITY[i.kind],
             "go": calc.GO_NAMES.get(i.kind, ""), "text": i.text, "detail": i.detail,
@@ -107,7 +112,7 @@ def overview(ctx: Mapping[str, Any], at: datetime) -> dict:
         "tokens": [{"app_id": v.id, "title": v.latest.title, **b} for v, b in tokens],
         "shared": _shared(shared),
         "shared_pct": round(budgets.OTHERS_SHARE * 100),
-        "deadline": ctx["deadline"],
+        "deadline": deadline_json(ctx["deadline"]),
         "quiet": ctx["quiet"],
         "warn": calc.BUDGET_WARN,
     }
