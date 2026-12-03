@@ -26,6 +26,7 @@ from noticedelta.appspec import (
     SearchBlock,
     SourcesBlock,
 )
+from noticedelta.db import repo
 from noticedelta.db.models import ChangeEvent, FieldValueRow, Item, ItemVersion, Notice, Source
 from noticedelta.values import parse_kst_datetime
 from noticedelta.web import console as calc
@@ -46,6 +47,7 @@ DEFAULT_TITLES = {
     "search": "문서 조각 검색",
 }
 TREND_DAYS = 7
+MAX_ROWS = 50  # 바뀐 항목 블록이 내는 줄 수의 상한
 
 
 def _sources(app: AppDefinition) -> list[str]:
@@ -73,12 +75,9 @@ def _links(session: Session, app: AppDefinition, item_ids: Iterable[str]) -> dic
     return out
 
 
-def _open_items(session: Session, app: AppDefinition) -> list[Item]:
-    return list(
-        session.scalars(
-            sa.select(Item).where(front._open_in(app)).order_by(Item.created_at.desc(), Item.id)
-        )
-    )
+def _open_items(session: Session, app: AppDefinition, limit: int | None = None) -> list[Item]:
+    q = sa.select(Item).where(front._open_in(app)).order_by(Item.created_at.desc(), Item.id)
+    return list(session.scalars(q if limit is None else q.limit(limit)))
 
 
 def _in_sources(app: AppDefinition):
@@ -88,7 +87,8 @@ def _in_sources(app: AppDefinition):
 
 def _values(session: Session, app: AppDefinition, version_ids: Iterable[str],
             names: Iterable[str]) -> dict[tuple[str, str], Any]:  # fmt: skip
-    """{(판 id, 필드): 값}. 이 앱이 계산한 값만. 같은 판·필드에 여러 행이면 큰 앱 판의 값."""
+    """{(판 id, 필드): 값}. 이 앱이 계산한 값만. 같은 판·필드에 앱의 여러 판 값이 있으면
+    보는 판(app.version)의 값, 없으면 그보다 앞선 판 가운데 가장 새 것(repo.for_version)."""
     ids, wanted = list(version_ids), list(names)
     if not ids or not wanted:
         return {}
@@ -98,15 +98,16 @@ def _values(session: Session, app: AppDefinition, version_ids: Iterable[str],
             FieldValueRow.name,
             FieldValueRow.value,
             FieldValueRow.app_version,
-        )  # fmt: skip
-        .where(
+        ).where(  # fmt: skip
             FieldValueRow.app_id == app.id,
             FieldValueRow.item_version_id.in_(ids),
             FieldValueRow.name.in_(wanted),
         )
-        .order_by(FieldValueRow.app_version)
     ).all()
-    return {(v, n): value for v, n, value, _ in rows}
+    groups: dict[tuple[str, str], list] = {}
+    for row in rows:
+        groups.setdefault((row.item_version_id, row.name), []).append(row)
+    return {key: repo.for_version(group, app.version)[0].value for key, group in groups.items()}
 
 
 def _current_versions(session: Session, items: list[Item]) -> dict[str, str]:
@@ -176,7 +177,7 @@ def _deadlines(session: Session, app: AppDefinition, b: DeadlinesBlock, *, now: 
 
 
 def _changes(session: Session, app: AppDefinition, b: ChangesBlock, *, now: datetime) -> dict:
-    events = _changed_events(session, app, now=now, days=b.days)
+    events = _changed_events(session, app, now=now, days=b.days)[:MAX_ROWS]
     versions = [v for e, _ in events for v in (e.from_version_id, e.to_version_id) if v]
     values = _values(session, app, versions, b.fields)
     labels = _labels(app)
@@ -197,7 +198,7 @@ def _changes(session: Session, app: AppDefinition, b: ChangesBlock, *, now: date
 
 
 def _items(session: Session, app: AppDefinition, b: ItemsBlock) -> dict:
-    items = _open_items(session, app)[: b.limit]
+    items = _open_items(session, app, b.limit)
     current = _current_versions(session, items)
     values = _values(session, app, current.values(), b.fields)
     labels = _labels(app)

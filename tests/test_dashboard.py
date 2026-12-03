@@ -191,3 +191,22 @@ def test_app_without_dashboard_gives_no_blocks(db):
     with db() as s:
         out = run(s, plain, now=NOW, root=None)
     assert out["blocks"] == [] and out["dashboard"] is None
+
+
+def test_values_follow_the_viewed_app_version(db):
+    # 2판으로 다시 계산한 값이 있어도, 1판을 보면 1판의 값을 쓴다(repo.for_version과 같은 규칙)
+    with db() as s:
+        s.add(models.FieldValueRow(item_id="C", item_version_id="Cv1", name="deadline",
+                                   value="2026-12-09 10:00", value_type="datetime",
+                                   app_id="dash-board", app_version=2))  # fmt: skip
+        s.commit()
+    rows = build(db, [{"type": "deadlines", "field": "deadline"}])["blocks"][0]["data"]["rows"]
+    assert next(r for r in rows if r["item_id"] == "C")["value"].startswith("2026-12-04")
+
+
+def test_change_rows_are_capped(db, monkeypatch):
+    from noticedelta.web import dashboard
+
+    monkeypatch.setattr(dashboard, "MAX_ROWS", 0)
+    out = build(db, [{"type": "changes", "days": 7}])
+    assert out["blocks"][0]["data"]["rows"] == []

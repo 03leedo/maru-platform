@@ -185,9 +185,9 @@ def create_app(
 
     from noticedelta.web import dashboard_api
 
-    def _dashboard_url(app_id: str, version: int, token: str) -> str | None:
-        """떼어 낸 프론트의 대시보드. 토큰은 # 뒤에 둔다(프론트 서버로 가지 않는다)."""
-        if not front_url:
+    def _dashboard_url(app_id: str, version: int, body: dict | None, token: str) -> str | None:
+        """떼어 낸 프론트의 대시보드. 그 판에 대시보드가 있을 때만. 토큰은 # 뒤에 둔다(프론트 서버로 가지 않는다)."""
+        if not front_url or not (body or {}).get("dashboard"):
             return None
         query = urlencode({"app": app_id, "v": version, "token": token})
         return f"{front_url.rstrip('/')}/dashboard#{query}"
@@ -783,6 +783,10 @@ def create_app(
                 AppDefinition.model_validate(bodies[b]), AppDefinition.model_validate(bodies[a])
             )
         at = now()
+        # 대시보드 열기는 비교 중이면 새 판(b), 아니면 켠 판, 켠 판이 없으면 가장 새 판
+        shown = (
+            b if (asked and b in bodies) else (enabled.version if enabled else view.latest.version)
+        )
         raw = view.latest.model_dump(mode="json", by_alias=True, exclude_none=True)
         ctx |= {
             "nav": "apps",
@@ -796,7 +800,7 @@ def create_app(
             "cap": cap,
             "raw": json.dumps(raw, ensure_ascii=False, indent=2),
             "app_id": app_id, "versions": vs, "a": a, "b": b,
-            "dashboard_url": _dashboard_url(app_id, b if (asked and b in bodies) else (enabled.version if enabled else view.latest.version), token),
+            "dashboard_url": _dashboard_url(app_id, shown, bodies.get(shown), token),
             "result": result, "changes": changes, "note": note,
         }  # fmt: skip
         return templates.TemplateResponse(request, "console/app.html", ctx)

@@ -152,3 +152,51 @@ def test_front_url_moves_home_and_console_links_the_dashboard(db):  # noqa: F811
     plain = TestClient(create_app(db, now=lambda: NOW, cipher=vault.Cipher(vault.Cipher.new_key())))
     assert plain.get("/").status_code == 200  # 프론트 주소가 없으면 지금 홈
     assert "/dashboard#" not in plain.get(f"/p/{token}/apps/dash-board").text
+
+
+def test_bad_tokens_do_not_lock_out_members(api):
+    client, t = api
+    for _ in range(5):
+        client.get("/api/apps/dash-board/dashboard", headers=auth("bad"))
+    # 같은 주소(프록시 뒤라면 모두 같은 주소)라도 맞는 토큰은 막지 않는다
+    r = client.get("/api/apps/dash-board/dashboard", headers=auth(t["owner"]))
+    assert r.status_code == 200
+
+
+def test_limiter_does_not_grow_on_reads():
+    from noticedelta.web.dashboard_api import Limiter
+
+    limits = Limiter(2)
+    assert limits.full("a") is False and limits.calls == {}
+
+
+def test_search_merges_sources_by_score():
+    from noticedelta.web.dashboard_api import merge_hits
+
+    a = {"hits": [{"text": "창업", "source": "a", "url": "javascript:x"}] * 3,
+         "attribution": [{"source": "a"}]}  # fmt: skip
+    b = {"hits": [{"text": "창업 창업 창업", "source": "b", "url": "https://b"}],
+         "attribution": [{"source": "b"}]}  # fmt: skip
+    out = merge_hits([a, b], ["창업"], limit=2)
+    assert [h["source"] for h in out["hits"]] == ["b", "a"]
+    assert out["hits"][1]["url"] is None
+    c = merge_hits([a, b], ["창업"], limit=1)
+    assert c["attribution"] == [{"source": "b"}]  # 잘려 나간 출처는 출처 표시에서도 뺀다
+
+
+def test_console_hides_dashboard_link_without_a_dashboard(db):  # noqa: F811
+    from fastapi.testclient import TestClient
+
+    from noticedelta.web.app import create_app
+
+    plain = dash_app().model_dump(mode="json", by_alias=True) | {"dashboard": None}
+    with db() as s:
+        owner, token = people.create(s, at=NOW)
+        s.add(models.Profile(person_id=owner.id, attributes={}))
+        app_registry.register(s, AppDefinition.model_validate(plain), at=NOW)
+        app_registry.enable(s, "dash-board", 1, at=NOW)
+        app_registry.add_member(s, "dash-board", owner.id, app_registry.OWNER, at=NOW)
+        s.commit()
+    client = TestClient(create_app(db, now=lambda: NOW, cipher=vault.Cipher(vault.Cipher.new_key()),
+                                   front_url=FRONT))  # fmt: skip
+    assert "/dashboard#" not in client.get(f"/p/{token}/apps/dash-board").text
