@@ -104,6 +104,20 @@ sudo -u noticedelta .venv/bin/python -c "from noticedelta.config import load_env
    - `NOTICEDELTA_FRONT_URL=https://<프론트 주소>`: `/`가 프론트로 가고, 콘솔 앱 상세와 `save_app`이 대시보드 주소를 준다.
    - `NOTICEDELTA_FRONT_ORIGINS=https://<프론트 주소>`: 대시보드 API(`/api/`)의 CORS를 이 출처에만 연다(쉼표로 여러 개).
 
+4. 이어졌는지 본다. 하나라도 실패하면 무엇이 틀렸는지 줄마다 나온다.
+
+```bash
+uv run python scripts/smoke.py --api https://<백엔드 도메인> --front https://<프론트 주소>
+```
+
+   - `api_needs_token`: 토큰 없이 대시보드 API를 부르면 401
+   - `backend_up`: 백엔드가 뜸(`/privacy` 200). 닿지 않으면 까닭(DNS, 연결 거부, 인증서)이 함께 나온다
+   - `home_redirects`: 백엔드 `/`가 프론트로 감
+   - `api_cors`: 프론트 출처에 CORS 허용
+   - `api_cors_only_front`: 다른 출처에는 허용하지 않음
+   - `front_home`, `front_dashboard`, `front_demo`: 프론트 화면과 데모 자료
+   - k3s(Traefik) 뒤라면 [deploy-k3s.md](deploy-k3s.md)의 "사용자 주소"를 따른다. VM(Caddy·Tunnel이 같은 기계)은 uvicorn 기본값(`127.0.0.1,::1`)으로 된다.
+
 백엔드 주소가 아직 없으면 프론트의 대시보드는 데모 자료(`web/public/demo/dashboard.json`)를 보인다. 데모 자료는 배포 전에 `uv run python scripts/export_dashboard_demo.py`로 새로 만든다(날짜가 지나면 마감이 비어 보인다).
 
 ## 집 PC의 데이터 옮기기
