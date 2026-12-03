@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barHeights, consoleHref, initial, inviteCode, inviteLink, kst, pct, safeDecode, takeHashToken } from "./console.ts";
+import { barHeights, consoleHref, initial, inviteCode, inviteLink, kst, myAppLink, pct, safeDecode, takeHashToken } from "./console.ts";
 
 test("item links go to the front's console screens", () => {
   assert.equal(consoleHref("approvals"), "/console/approvals");
@@ -50,4 +50,9 @@ test("invite links keep the code after # so the front server never sees it", () 
   assert.equal(inviteCode("#code=a%2Fb+c"), "a/b c");
   assert.equal(inviteCode("#code="), null);
   assert.equal(inviteCode(""), null);
+});
+
+test("my app link carries the token after # only", () => {
+  assert.equal(myAppLink("https://maru.example/", "watch-board", "t/1"),
+    "https://maru.example/me/a?app=watch-board#token=t%2F1");
 });

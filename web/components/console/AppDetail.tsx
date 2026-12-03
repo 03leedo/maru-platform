@@ -4,7 +4,6 @@
 import { useEffect, useState } from "react";
 import { comma, kst, pct } from "../../lib/console.ts";
 import type { AppDetail } from "../../lib/console-types.ts";
-import { apiUrl } from "../../lib/session.ts";
 import { Avatar, Bar, Bars, GridTile, Items, Tile } from "./Parts.tsx";
 import { BandHead, ConsolePage, Shell } from "./Shell.tsx";
 
@@ -34,7 +33,7 @@ function band(d: AppDetail) {
               {" "}{d.sensitivity}, 구독자는 {d.definition.subjects.model}. 지켜보는 사람 {d.watchers}명.</p></div></div>
         <div className="band-actions">
           {dash && <a className="btn" href={dash}>대시보드 열기</a>}
-          {d.front_page && <a className={`btn${dash ? " ghost" : ""}`} href={apiUrl(`/a/${encodeURIComponent(v.id)}`)} rel="noreferrer">앱 화면 열기</a>}
+          {d.front_page && <a className={`btn${dash ? " ghost" : ""}`} href={`/a?app=${encodeURIComponent(v.id)}`}>앱 화면 열기</a>}
           <a className="btn ghost" href="#versions">판 비교</a><a className="btn ghost" href="#budget">예산</a>
         </div>
       </div>
