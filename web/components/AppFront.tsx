@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { initial, kst, myAppLink, takeHashToken } from "../lib/console.ts";
 import { safeUrl } from "../lib/hash.ts";
+import { takeToken } from "./grants/Frame.tsx";
 import { API, apiGet, apiSend, apiUrl, store, stored } from "../lib/session.ts";
 
 type Item = { item_id: string; title: string; org: string | null; url: string | null };
@@ -62,7 +63,7 @@ function Frame({ head, actions, children }: { head: Head | null; actions?: React
           </section>
         )}
       </div></main>
-      <footer className="site-foot"><div className="wrap"><a href={apiUrl("/privacy")}>개인정보 처리 안내</a><span>베타 서비스</span></div></footer>
+      <footer className="site-foot"><div className="wrap"><a href="/privacy">개인정보 처리 안내</a><span>베타 서비스</span></div></footer>
     </div>
   );
 }
@@ -166,7 +167,7 @@ export function PublicFront() {
         { cache: "no-store", referrerPolicy: "no-referrer" });
       const got = await readJson<Head>(r);
       if (mine !== latest.current) return;
-      if ("grants" in got) { location.replace(apiUrl("/grants")); return; } // D 전까지 백엔드 화면
+      if ("grants" in got) { location.replace("/grants"); return; }
       setState(got);
     } catch {
       if (mine === latest.current) setState({ kind: "error", note: "백엔드에 닿지 않습니다. 잠시 뒤에 새로 고쳐 보세요." });
@@ -207,12 +208,10 @@ export function MyFront() {
   const [round, setRound] = useState(0);
   const latest = useRef(0);
   const load = useCallback(async (q?: string) => {
-    const got = takeHashToken(location.hash);
-    if (got.token) { store(got.token); history.replaceState(null, "", `${location.pathname}${location.search}${got.hash}`); }
+    const token = takeToken(); // 저장소가 막힌 창에서는 주소의 #token=을 남긴다
     const at = query();
     if (!at.app) return setState({ kind: "error", note: "주소에 앱이 없습니다." });
     if (!API) return setState({ kind: "error", note: "백엔드 주소가 아직 없어 앱 화면을 열 수 없습니다." });
-    const token = stored();
     if (!token) return setState({ kind: "token" });
     setLink(myAppLink(location.origin, at.app, token));
     if (q !== undefined) setQuery(at.app, q);
@@ -223,7 +222,7 @@ export function MyFront() {
       if (r.status === 401) { store(null); if (mine === latest.current) setState({ kind: "token" }); return; }
       const out = await readJson<Mine>(r);
       if (mine !== latest.current) return;
-      if ("grants" in out) { location.replace(apiUrl("/grants")); return; } // D 전까지 백엔드 화면
+      if ("grants" in out) { location.replace("/me"); return; }
       setState(out);
     } catch {
       if (mine === latest.current) setState({ kind: "error", note: "백엔드에 닿지 않습니다. 잠시 뒤에 새로 고쳐 보세요." });

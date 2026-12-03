@@ -2,12 +2,23 @@
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 const KEY = "maru:token";
 
+// 저장소가 막힌 창(사생활 보호 등)에서는 이 페이지의 메모리에만 둔다. 새로 고치면 사라지므로,
+// 그때는 주소의 #token=을 지우지 않는다(takeToken).
+let memory: string | null = null;
+
 export function stored(): string | null {
-  try { return sessionStorage.getItem(KEY); } catch { return null; }
+  try { return sessionStorage.getItem(KEY) ?? memory; } catch { return memory; }
 }
 
-export function store(token: string | null) {
-  try { if (token) sessionStorage.setItem(KEY, token); else sessionStorage.removeItem(KEY); } catch { /* 사생활 보호 창 */ }
+// 탭 저장소에 남았으면 참.
+export function store(token: string | null): boolean {
+  memory = token;
+  try {
+    if (token) sessionStorage.setItem(KEY, token); else sessionStorage.removeItem(KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function apiUrl(path: string): string {
@@ -23,13 +34,15 @@ export async function apiGet(path: string, token: string): Promise<Response> {
 export type Sent = { ok: true; body: Record<string, unknown> } | { ok: false; status: number; note: string };
 
 // 쓰기: JSON 본문(또는 파일)과 Bearer. 실패하면 백엔드가 준 이유를 그대로 돌려준다.
-export async function apiSend(path: string, token: string, body: Record<string, unknown> | FormData = {}): Promise<Sent> {
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-  if (!(body instanceof FormData)) headers["Content-Type"] = "application/json";
+// token이 null이면 Bearer 없이 보낸다(처음 온 사람이 링크를 만들 때).
+export async function apiSend(path: string, token: string | null, body: Record<string, unknown> | FormData = {},
+  method: "POST" | "DELETE" = "POST"): Promise<Sent> {
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  if (method === "POST" && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
   let r: Response;
   try {
     r = await fetch(apiUrl(path), {
-      method: "POST", headers, body: body instanceof FormData ? body : JSON.stringify(body),
+      method, headers, body: method === "DELETE" ? undefined : body instanceof FormData ? body : JSON.stringify(body),
       cache: "no-store", referrerPolicy: "no-referrer",
     });
   } catch {

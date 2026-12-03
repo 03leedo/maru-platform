@@ -67,6 +67,7 @@ from noticedelta.web import brand, consent, front
 from noticedelta.web import console as calc
 from noticedelta.web.console import changed_paths, kst
 from noticedelta.web.console import full as _full
+from noticedelta.web.grants_api import attributes_from_form
 from noticedelta.web.history_views import alert_evidence, program_detail
 from noticedelta.web.ics import calendar
 from noticedelta.web.views import GROUP_NAMES, GROUPS, OUTCOME_NAMES, humanize, my_programs
@@ -79,41 +80,10 @@ TEMPLATES = Path(__file__).parent / "templates"
 STATIC = Path(__file__).parent / "static"
 
 
-def _int_or_none(v: str | None) -> int | None:
-    v = (v or "").replace(",", "").strip()
-    return int(v) if v.lstrip("-").isdigit() else None
-
-
-def _date_or_none(v: str | None) -> str | None:
-    v = (v or "").strip()
-    try:
-        return date.fromisoformat(v).isoformat() if v else None
-    except ValueError:
-        return None
-
-
 def token_from_link(text: str) -> str:
     """붙여 넣은 내 링크(전체 주소, 하위 경로, 쿼리·조각이 붙은 것, 토큰만)에서 토큰을 꺼낸다."""
     path = urlsplit(text.strip()).path.rstrip("/")
     return path.rsplit("/p/", 1)[-1].split("/", 1)[0] if "/p/" in path else path.strip("/")
-
-
-def attributes_from_form(form: dict[str, Any]) -> dict[str, Any]:
-    """폼 값을 판정기가 읽는 속성으로. 비운 칸은 넣지 않는다(판정기가 '값 없음'으로 본다)."""
-    attrs: dict[str, Any] = {
-        "founded_on": _date_or_none(form.get("founded_on")),
-        "ceo_birth_date": _date_or_none(form.get("ceo_birth_date")),
-        "region_sido": form.get("region_sido") if form.get("region_sido") in SIDO else None,
-        "business_type": form.get("business_type")
-        if form.get("business_type") in ("individual", "corporation")
-        else None,
-        "revenue_krw": _int_or_none(form.get("revenue_krw")),
-        "employees": _int_or_none(form.get("employees")),
-        "is_pre_founder": form.get("is_pre_founder") == "on",
-        "is_women_owned": form.get("is_women_owned") == "on",
-        "is_restart": form.get("is_restart") == "on",
-    }
-    return {k: v for k, v in attrs.items() if v is not None}
 
 
 def create_app(
@@ -428,6 +398,10 @@ def create_app(
     from noticedelta.web import front_api
 
     front_api.attach(app, session_factory, guard=guard, clock=now)
+    from noticedelta.web import grants_api
+
+    grants_api.attach(app, grants_api.Deps(factory=session_factory, guard=guard, cipher=cipher,
+                                           clock=now, today=today, gate=gate, contact=contact))  # fmt: skip
 
     # --- 앱의 앞문: 마루가 앱 정의에서 만드는 화면 (web/front.py) ---
 
