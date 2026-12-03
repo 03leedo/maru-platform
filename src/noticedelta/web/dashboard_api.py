@@ -7,7 +7,9 @@
 없는 앱도 멤버가 아니면 403이다(앱이 있는지 알리지 않는다). 인증에 실패한 요청은 보낸 주소마다 세어
 1분에 rate번을 넘으면 429로 막는다. 맞는 토큰은 주소 한도에 걸리지 않고(프록시 뒤에서 주소가 모두 같아도
 멤버가 막히지 않게) 사람마다 같은 한도를 둔다.
-CORS는 허락한 프론트 주소(front_origins)에서 /api/로 오는 GET만 받는다. 토큰은 기록에도 응답에도 남기지 않는다.
+CORS는 허락한 프론트 주소(front_origins)에서 /api/로 오는 GET·POST·DELETE만 받는다(쿠키를 쓰지 않으므로
+다른 사이트가 사용자 대신 불러도 신원이 실리지 않는다). 토큰은 기록에도 응답에도 남기지 않는다.
+한도(Guard)는 /api/ 전체가 함께 쓴다(콘솔 API도 같은 것을 받는다, web/console_api.py).
 """
 
 from __future__ import annotations
@@ -81,8 +83,9 @@ class ApiCors:
 
     def __init__(self, app, origins: Collection[str]) -> None:
         self.app = app
-        self.cors = CORSMiddleware(app, allow_origins=list(origins), allow_methods=["GET"],
-                                   allow_headers=["Authorization"], max_age=600)  # fmt: skip
+        self.cors = CORSMiddleware(app, allow_origins=list(origins),
+                                   allow_methods=["GET", "POST", "DELETE"],
+                                   allow_headers=["Authorization", "Content-Type"], max_age=600)  # fmt: skip
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] == "http" and scope["path"].startswith(PREFIX):
@@ -91,11 +94,40 @@ class ApiCors:
             await self.app(scope, receive, send)
 
 
-def _error(status: int) -> JSONResponse:
+def error(status: int, message: str | None = None) -> JSONResponse:
     headers = {"cache-control": "no-store"}
     if status == 401:
         headers["www-authenticate"] = f'Bearer realm="{SERVER_NAME}"'
-    return JSONResponse({"error": REASONS[status]}, status_code=status, headers=headers)
+    return JSONResponse({"error": message or REASONS[status]}, status_code=status, headers=headers)
+
+
+_error = error
+
+
+class Guard:
+    """/api/의 신원과 한도. 인증에 실패한 요청은 보낸 주소마다, 맞는 토큰은 사람마다 센다."""
+
+    def __init__(self, factory: Callable[[], Session], *, clock: Callable[[], datetime],
+                 rate: int = RATE) -> None:  # fmt: skip
+        self.factory = factory
+        self.clock = clock
+        self.limits = Limiter(rate)
+
+    def check(self, request: Request, app_id: str | None = None) -> tuple[int, str | None]:
+        """(상태, 사람). app_id를 주면 그 앱의 멤버여야 한다(아니면 403, 주소 한도로 센다)."""
+        address = f"from:{request.client.host if request.client else '?'}"
+        token = bearer(request.headers)
+        if not token and self.limits.full(address):
+            return 429, None
+        with self.factory() as s:
+            person = people.resolve(s, token, at=self.clock()) if token else None
+            s.commit()
+            if person is None:  # 틀린 토큰만 주소 한도로 센다
+                return (429 if self.limits.hit(address) else 401), None
+            if app_id is not None and not app_registry.roles_of(s, app_id, person):
+                self.limits.hit(address)
+                return 403, person
+        return (429, person) if self.limits.hit(person) else (200, person)
 
 
 def merge_hits(results: Iterable[dict], terms: list[str], *, limit: int) -> dict:
@@ -133,25 +165,17 @@ def _version(
 
 
 def attach(app: FastAPI, factory: Callable[[], Session], *, clock: Callable[[], datetime],
-           root: Callable[[], Path | None], origins: Collection[str], rate: int = RATE) -> None:  # fmt: skip
-    limits = Limiter(rate)
+           root: Callable[[], Path | None], origins: Collection[str], rate: int | None = None,
+           guard: Guard | None = None) -> None:  # fmt: skip
+    """guard를 주면 한도는 그 Guard의 것이다(rate를 함께 주면 무시될 것이므로 받지 않는다)."""
+    if guard is not None and rate is not None:
+        raise ValueError("guard를 주면 rate는 Guard를 만들 때 준다")
+    guard = guard or Guard(factory, clock=clock, rate=RATE if rate is None else rate)
     search = next(t for t in item_tools(factory, attribution=source_attribution)
                   if t.name == "search_chunks").handler  # fmt: skip
 
     def who(request: Request, app_id: str) -> tuple[int, str | None]:
-        address = f"from:{request.client.host if request.client else '?'}"
-        token = bearer(request.headers)
-        if not token and limits.full(address):
-            return 429, None
-        with factory() as s:
-            person = people.resolve(s, token, at=clock()) if token else None
-            s.commit()
-            if person is None:  # 틀린 토큰만 주소 한도로 센다
-                return (429 if limits.hit(address) else 401), None
-            if not app_registry.roles_of(s, app_id, person):
-                limits.hit(address)
-                return 403, person
-        return (429, person) if limits.hit(person) else (200, person)
+        return guard.check(request, app_id)
 
     @app.get(PREFIX + "apps/{app_id}/dashboard")
     def get_dashboard(request: Request, app_id: str, version: int | None = None):

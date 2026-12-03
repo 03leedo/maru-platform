@@ -1,0 +1,58 @@
+// 콘솔 화면이 함께 쓰는 순수 함수. 브라우저 API를 쓰지 않아 node --test로 시험한다.
+
+// 주의할 일 줄의 링크(백엔드가 주는 "approvals", "sources", "apps/<앱>#자리")를 프론트 화면 주소로.
+// 모르는 모양은 링크로 쓰지 않는다(다른 사이트로 보내지 않는다).
+export function consoleHref(href: string): string | null {
+  const [path, frag] = href.split("#", 2);
+  const tail = frag ? `#${encodeURIComponent(frag)}` : "";
+  if (path === "approvals" || path === "sources") return `/console/${path}${tail}`;
+  const app = path.match(/^apps\/([^/]+)$/)?.[1];
+  if (app) return `/console/app?app=${encodeURIComponent(safeDecode(app))}${tail}`;
+  return null;
+}
+
+// 깨진 % 부호가 있어도 던지지 않는다(주소는 누구나 손으로 고칠 수 있다).
+export function safeDecode(text: string): string {
+  try { return decodeURIComponent(text); } catch { return text; }
+}
+
+// 앱 배지 글자: 이름 첫 글자, 가상 앱 표시는 건너뛴다.
+export function initial(title: string): string {
+  const t = title.startsWith("(가상) ") ? title.slice(5) : title;
+  return Array.from(t)[0] ?? "";
+}
+
+// 한국 시간 "12월 1일 18:00" (옛 콘솔의 kst 필터와 같은 모양).
+export function kst(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const k = new Date(d.getTime() + 9 * 3600 * 1000);
+  const hh = String(k.getUTCHours()).padStart(2, "0");
+  const mm = String(k.getUTCMinutes()).padStart(2, "0");
+  return `${k.getUTCMonth() + 1}월 ${k.getUTCDate()}일 ${hh}:${mm}`;
+}
+
+export function barHeights(counts: number[]): number[] {
+  const top = Math.max(0, ...counts);
+  return counts.map((n) => (top ? Math.round((n / top) * 100) : 0));
+}
+
+export function pct(ratio: number): string {
+  return `${Math.round(Math.min(Math.max(ratio, 0), 1) * 1000) / 10}%`;
+}
+
+export function comma(n: number): string {
+  return n.toLocaleString("ko-KR");
+}
+
+// 주소의 # 에서 token=만 꺼낸다. 다른 # (쪽 안의 자리)은 그대로 둔다.
+export function takeHashToken(hash: string): { token: string | null; hash: string } {
+  const raw = hash.replace(/^#/, "");
+  if (!raw.includes("token=")) return { token: null, hash };
+  const q = new URLSearchParams(raw);
+  const token = q.get("token")?.trim() || null;
+  q.delete("token");
+  const rest = q.toString();
+  return { token, hash: rest ? `#${rest}` : "" };
+}

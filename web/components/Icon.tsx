@@ -10,6 +10,10 @@ const PATHS: Record<string, string> = {
   engine: '<rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2.5v2.5M15 2.5v2.5M9 19v2.5M15 19v2.5M2.5 9h2.5M2.5 15h2.5M19 9h2.5M19 15h2.5"/>',
   lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
   alert: '<path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4.5"/><path d="M12 17.2v.1"/>',
+  inbox: '<path d="M3.5 13.5h5l1.8 2.8h3.4l1.8-2.8h5"/><path d="M6 5h12l2.5 8.5v5.5h-17v-5.5z"/>',
+  home: '<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/>',
+  token: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9"/><path d="M9 10h6"/><path d="M9 14h6"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12 19.5 3.5"/><path d="M16 7l2.5 2.5"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 

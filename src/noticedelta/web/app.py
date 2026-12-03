@@ -192,8 +192,9 @@ def create_app(
         query = urlencode({"app": app_id, "v": version, "token": token})
         return f"{front_url.rstrip('/')}/dashboard#{query}"
 
-    dashboard_api.attach(app, session_factory, clock=now, root=snapshot_runs, rate=api_rate,
-                         origins=front_origins)  # fmt: skip
+    guard = dashboard_api.Guard(session_factory, clock=now, rate=api_rate)  # /api/ 전체가 한 한도
+    dashboard_api.attach(app, session_factory, clock=now, root=snapshot_runs,
+                         origins=front_origins, guard=guard)  # fmt: skip
 
     common = {
         "GROUPS": GROUPS,
@@ -424,6 +425,13 @@ def create_app(
             "waiting": sum(c["status"] == "held" and c["tool"] == "enable_app" for c in cards),
             "tokens": [(v, calc.budget_view(v.status)) for v in apps if v.status],
         }
+
+    from noticedelta.web import console_api
+
+    console_api.attach(app, console_api.Deps(
+        factory=session_factory, guard=guard, context=lambda s, pid: console_ctx(s, "", pid),
+        clock=now, root=snapshot_runs, preview=run_preview, cipher=cipher, today=today,
+        daily=daily))  # fmt: skip
 
     # --- 앱의 앞문: 마루가 앱 정의에서 만드는 화면 (web/front.py) ---
 
