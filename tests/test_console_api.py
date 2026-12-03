@@ -181,3 +181,14 @@ def test_writes_have_their_own_lower_limit_per_person(env):
     assert [limited.post(url, json={}, headers=auth(token)).status_code for _ in range(3)] == [
         404, 404, 429]  # fmt: skip
     assert limited.get("/api/console", headers=auth(token)).status_code == 200  # 읽기는 따로
+
+
+def test_invite_lookups_have_their_own_address_limit(env):
+    build, _, _, _ = env
+    client = build(rate=2)
+    for _ in range(2):  # 틀린 토큰으로 주소 한도를 채워도
+        client.get("/api/console", headers=auth("wrong"))
+    assert client.get("/api/console", headers=auth("wrong")).status_code == 429
+    assert (
+        client.post("/api/invites/peek", json={"code": "nope"}).status_code == 404
+    )  # 초대 조회는 따로

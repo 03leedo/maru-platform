@@ -56,7 +56,7 @@ export function ConsoleManagers() {
           {!d.links.length && <p className="muted">내 정보를 맡긴 곳이 없습니다.</p>}
           {d.links.map((l) => (
             <article className="panel" key={`${l.app_id}/${l.manager_id}`}><div className="pb">
-              <p><strong>{l.label}</strong> <span className="muted">{day(l.since)}부터</span></p>
+              <p><strong>{l.label}</strong> <span className="muted">{day(l.since)}부터, 앱 <code>{l.app_id}</code></span></p>
               <Act path={`/api/console/managers/${encodeURIComponent(l.app_id)}/${encodeURIComponent(l.manager_id)}/revoke`}
                 label="끊기(바로 볼 수 없게 됩니다)" ask={`「${l.label}」을 끊을까요? 바로 내 정보를 볼 수 없게 됩니다.`} done={reload} />
             </div></article>
@@ -76,15 +76,18 @@ export function InvitePage() {
     setToken(stored());
     const code = inviteCode(location.hash);
     if (!API || !code) { setSeen({ kind: "gone", note: API ? "주소에 초대가 없습니다. 받은 초대 링크를 통째로 엽니다." : "백엔드 주소가 아직 없어 초대를 열 수 없습니다." }); return; }
-    fetch(apiUrl(`/api/invites/${encodeURIComponent(code)}`), { cache: "no-store", referrerPolicy: "no-referrer" })
+    // 초대 토큰은 경로가 아니라 본문으로 보낸다(백엔드 접근 기록에 남지 않게)
+    fetch(apiUrl("/api/invites/peek"), { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }), cache: "no-store", referrerPolicy: "no-referrer" })
       .then(async (r) => setSeen(r.ok ? { kind: "ready", code, label: String(((await r.json()) as { label: string }).label) }
         : { kind: "gone", note: r.status === 429 ? "잠시 뒤에 다시 엽니다." : "없거나 기한이 지난 초대입니다." }))
       .catch(() => setSeen({ kind: "gone", note: "백엔드에 닿지 않습니다. 잠시 뒤에 다시 엽니다." }));
   }, []);
   const accept = async () => {
     if (seen.kind !== "ready") return;
-    const out = await send(`/api/invites/${encodeURIComponent(seen.code)}`);
+    const out = await send("/api/invites/accept", { code: seen.code });
     if (out.ok) location.assign("/console/managers");
+    else if (out.status === 401) setToken(null); // 링크를 다시 붙여 넣게 한다
   };
   const paste = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

@@ -39,6 +39,7 @@ RATE = 120  # 1분에
 WRITE_RATE = 30  # 쓰기는 사람마다 1분에
 SEARCH_LIMIT = 10
 REASONS = {
+    413: "본문이 너무 크다",
     415: "쓰기는 JSON 본문(Content-Type: application/json)이나 파일 올리기로 보낸다",
     400: "찾을 낱말을 q에 적는다",
     401: "내 링크 토큰을 Authorization: Bearer <토큰>으로 준다",

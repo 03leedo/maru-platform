@@ -15,8 +15,8 @@
     POST /api/console/sources/drops/{id}/withdraw
     POST /api/console/manage/invite             {"code"}: 초대 토큰은 이 응답에만 있다
     POST /api/console/managers/{app}/{manager}/revoke
-    GET  /api/invites/{code}                    누가 초대했나(토큰 없이). 주소마다 센다
-    POST /api/invites/{code}                    초대를 받아들인다(Bearer)
+    POST /api/invites/peek    {"code"}          누가 초대했나(토큰 없이). 주소마다 따로 센다
+    POST /api/invites/accept  {"code"}          초대를 받아들인다(Bearer). 초대 토큰은 경로에 두지 않는다
 
 신원은 Authorization: Bearer <내 링크 토큰>뿐이고(dashboard_api.Guard, 한도도 함께 쓴다) 응답은 모두
 no-store다. 토큰은 응답에 싣지 않는다. 계산은 console.py(화면과 같은 함수)를 그대로 쓰고 모양만 JSON으로 바꾼다.
@@ -44,11 +44,12 @@ from noticedelta.sources.base import SourceError
 from noticedelta.tool_gateway import ToolGateway
 from noticedelta.web import consent, front
 from noticedelta.web import console as calc
-from noticedelta.web.dashboard_api import PREFIX, Guard, error
+from noticedelta.web.dashboard_api import PREFIX, Guard, Limiter, error
 from noticedelta.web.views import GROUP_NAMES, my_programs
 
 NOT_MINE = "없는 앱이다. 내가 소유자·관리자인 앱만 본다"
 CHANGES_SHOWN = 40
+MAX_JSON = 64_000  # 쓰기 본문의 상한(승인 카드의 고친 본문도 이 안에 든다)
 
 
 def iso(t: datetime | str | None) -> str | None:
@@ -199,6 +200,9 @@ async def _body(request: Request) -> dict | JSONResponse:
     kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if kind != "application/json":
         return error(415)
+    size = request.headers.get("content-length", "")
+    if size.isdigit() and int(size) > MAX_JSON:
+        return error(413, f"본문은 {MAX_JSON // 1000}KB까지다")
     try:
         got = await request.json()
     except ValueError:
@@ -388,12 +392,12 @@ def attach(app: FastAPI, d: Deps) -> None:
 
     @app.post(base + "/approvals/{action_id}")
     async def decide(request: Request, action_id: str):
+        fail, person = me(request, write=True)  # 본문을 읽기 전에 신원과 한도를 본다
+        if fail:
+            return fail
         got = await _body(request)
         if isinstance(got, JSONResponse):
             return got
-        fail, person = me(request, write=True)
-        if fail:
-            return fail
         do = got.get("do")
         if do not in ("approve", "reject", "cancel", "edit"):
             return error(400, "do는 approve, reject, cancel, edit 가운데 하나다")
@@ -406,6 +410,8 @@ def attach(app: FastAPI, d: Deps) -> None:
                     d.gate.approve(s, action_id, by=by, now=d.clock())
                 elif do == "edit":
                     edits = {k: got[k] for k in ("body", "kind") if isinstance(got.get(k), str)}
+                    if not edits:
+                        return error(400, "고칠 body나 kind를 글로 준다")
                     d.gate.edit(s, action_id, edits, by=by, now=d.clock())
                 else:
                     why = "사람이 거절했다" if do == "reject" else "사람이 보류 중에 취소했다"
@@ -418,12 +424,12 @@ def attach(app: FastAPI, d: Deps) -> None:
 
     @app.post(base + "/sessions/{session_id}/close")
     async def close_session(request: Request, session_id: str):
+        fail, person = me(request, write=True)  # 본문을 읽기 전에 신원과 한도를 본다
+        if fail:
+            return fail
         got = await _body(request)
         if isinstance(got, JSONResponse):
             return got
-        fail, person = me(request, write=True)
-        if fail:
-            return fail
         with d.factory() as s:
             row = s.get(AgentSessionRow, session_id)
             if row is None or row.person_id != person:
@@ -460,12 +466,12 @@ def attach(app: FastAPI, d: Deps) -> None:
 
     @app.post(base + "/sources/drops/{drop_id}/withdraw")
     async def withdraw(request: Request, drop_id: str):
+        fail, person = me(request, write=True)  # 본문을 읽기 전에 신원과 한도를 본다
+        if fail:
+            return fail
         got = await _body(request)
         if isinstance(got, JSONResponse):
             return got
-        fail, person = me(request, write=True)
-        if fail:
-            return fail
         with d.factory() as s:
             try:
                 user_sources.withdraw_drop(s, drop_id, by=person, at=d.clock())
@@ -478,12 +484,12 @@ def attach(app: FastAPI, d: Deps) -> None:
 
     @app.post(base + "/manage/invite")
     async def invite(request: Request):
+        fail, person = me(request, write=True)  # 본문을 읽기 전에 신원과 한도를 본다
+        if fail:
+            return fail
         got = await _body(request)
         if isinstance(got, JSONResponse):
             return got
-        fail, person = me(request, write=True)
-        if fail:
-            return fail
         with d.factory() as s:
             try:
                 code = managers.invite(s, consent.APP.id, person, at=d.clock())
@@ -492,29 +498,38 @@ def attach(app: FastAPI, d: Deps) -> None:
             s.commit()
         return _ok({"ok": True, "code": code, "days": managers.INVITE_TTL.days})
 
-    @app.get(PREFIX + "invites/{code}")
-    def invite_peek(request: Request, code: str):
-        if d.guard.limits.hit(
-            d.guard.address(request)
-        ):  # 초대 토큰을 맞혀 보지 못하게 주소마다 센다
+    invites = Limiter(d.guard.limits.rate)  # 초대 조회는 따로 센다(틀린 토큰 한도와 나누지 않는다)
+
+    def code_of(got: dict) -> str:
+        code = got.get("code")
+        return code if isinstance(code, str) else ""
+
+    # 초대 토큰은 경로가 아니라 본문으로 받는다(경로는 접근 기록에 남는다)
+    @app.post(PREFIX + "invites/peek")
+    async def invite_peek(request: Request):
+        if invites.hit(d.guard.address(request)):  # 초대 토큰을 맞혀 보지 못하게 주소마다 센다
             return error(429)
+        got = await _body(request)
+        if isinstance(got, JSONResponse):
+            return got
         with d.factory() as s:
-            inv = managers.peek(s, code, at=d.clock())
+            inv = managers.peek(s, code_of(got), at=d.clock())
             if inv is None:
                 return error(404, "없거나 기한이 지난 초대다")
             return _ok({"label": inv.label})
 
-    @app.post(PREFIX + "invites/{code}")
-    async def invite_accept(request: Request, code: str):
-        got = await _body(request)
-        if isinstance(got, JSONResponse):
-            return got
+    @app.post(PREFIX + "invites/accept")
+    async def invite_accept(request: Request):
         fail, person = me(request, write=True)
         if fail:
             return fail
+        got = await _body(request)
+        if isinstance(got, JSONResponse):
+            return got
         with d.factory() as s:
             try:
-                managers.accept(s, code, person, at=d.clock(), text_version=consent.VERSION)
+                managers.accept(s, code_of(got), person, at=d.clock(),
+                                text_version=consent.VERSION)  # fmt: skip
             except ValueError as e:
                 return error(400, str(e))
             s.commit()
@@ -522,12 +537,12 @@ def attach(app: FastAPI, d: Deps) -> None:
 
     @app.post(base + "/managers/{app_id}/{manager_id}/revoke")
     async def revoke(request: Request, app_id: str, manager_id: str):
+        fail, person = me(request, write=True)  # 본문을 읽기 전에 신원과 한도를 본다
+        if fail:
+            return fail
         got = await _body(request)
         if isinstance(got, JSONResponse):
             return got
-        fail, person = me(request, write=True)
-        if fail:
-            return fail
         with d.factory() as s:
             if not managers.revoke(s, app_id, manager_id, person, at=d.clock()):
                 return error(404, "없는 관리자다")

@@ -216,6 +216,11 @@ def test_api_approvals_show_cards_and_decide_with_json(web):
     url = f"/api/console/approvals/{aid}"
     assert client.post(url, data={"do": "approve"}, headers=bearer(token)).status_code == 415
     assert client.post(url, json={"do": "nope"}, headers=bearer(token)).status_code == 400
+    assert client.post(url, data={"do": "approve"}).status_code == 401  # 본문보다 신원을 먼저 본다
+    huge = {"Content-Type": "application/json", "Content-Length": str(10**6), **bearer(token)}
+    assert client.post(url, content=b"{}", headers=huge).status_code == 413
+    empty_edit = client.post(url, json={"do": "edit", "body": 5}, headers=bearer(token))
+    assert empty_edit.status_code == 400
     assert (
         client.post(url, json={"do": "edit", "body": "고친 글"}, headers=bearer(token)).status_code
         == 200

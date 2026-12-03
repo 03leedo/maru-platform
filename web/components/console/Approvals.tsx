@@ -29,7 +29,7 @@ function Edit({ c, reload }: { c: ApprovalCard; reload: () => void }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const out = await send(`/api/console/approvals/${encodeURIComponent(c.id)}`, { do: "edit", body: text });
-    if (out.ok) reload();
+    if (out.ok || out.status === 401) reload(); // 401이면 토큰 칸으로
   };
   return (
     <details><summary>고치기</summary>

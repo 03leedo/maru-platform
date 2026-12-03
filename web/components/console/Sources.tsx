@@ -36,7 +36,7 @@ function Upload({ id, maxMb, reload }: { id: string; maxMb: number; reload: () =
     const form = new FormData();
     form.set("file", f);
     const out = await send(`/api/console/sources/${encodeURIComponent(id)}/drop`, form);
-    if (out.ok) reload();
+    if (out.ok || out.status === 401) reload(); // 401이면 토큰 칸으로
   };
   return (
     <form className="upload" onSubmit={submit}>

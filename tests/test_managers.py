@@ -162,11 +162,14 @@ def test_api_invite_accept_and_revoke(web):
     code = made.json()["code"]
     assert client.post("/api/console/manage/invite", json={},
                        headers=bearer(tokens["lee"])).status_code == 403  # fmt: skip
-    seen = client.get(f"/api/invites/{code}")  # 토큰 없이 누가 초대했는지만
+    # 초대 토큰은 본문으로만 보낸다(경로에 두면 접근 기록에 남는다)
+    seen = client.post("/api/invites/peek", json={"code": code})  # 토큰 없이 누가 초대했는지만
     assert seen.status_code == 200 and seen.json()["label"] == "org 기관"
-    assert client.get("/api/invites/nope").status_code == 404
-    assert client.post(f"/api/invites/{code}", json={}).status_code == 401
-    assert client.post(f"/api/invites/{code}", json={}, headers=bearer(kim)).status_code == 200
+    assert client.post("/api/invites/peek", json={"code": "nope"}).status_code == 404
+    assert client.post("/api/invites/peek", data={"code": code}).status_code == 415
+    assert client.post("/api/invites/accept", json={"code": code}).status_code == 401
+    assert client.post("/api/invites/accept", json={"code": code},
+                       headers=bearer(kim)).status_code == 200  # fmt: skip
     rows = client.get("/api/console/manage", headers=bearer(org)).json()["rows"]
     assert [r["person"] for r in rows] == [ids["kim"][:8]]
     [link] = client.get("/api/console/managers", headers=bearer(kim)).json()["links"]
