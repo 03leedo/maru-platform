@@ -62,7 +62,7 @@ function Frame({ head, actions, children }: { head: Head | null; actions?: React
           </section>
         )}
       </div></main>
-      <footer className="site-foot"><div className="wrap"><a href={apiUrl("/privacy")}>개인정보 처리 안내</a><span>베타 서비스</span></div></footer>
+      <footer className="site-foot"><div className="wrap"><a href="/privacy">개인정보 처리 안내</a><span>베타 서비스</span></div></footer>
     </div>
   );
 }
@@ -166,7 +166,7 @@ export function PublicFront() {
         { cache: "no-store", referrerPolicy: "no-referrer" });
       const got = await readJson<Head>(r);
       if (mine !== latest.current) return;
-      if ("grants" in got) { location.replace(apiUrl("/grants")); return; } // D 전까지 백엔드 화면
+      if ("grants" in got) { location.replace("/grants"); return; }
       setState(got);
     } catch {
       if (mine === latest.current) setState({ kind: "error", note: "백엔드에 닿지 않습니다. 잠시 뒤에 새로 고쳐 보세요." });
@@ -223,7 +223,7 @@ export function MyFront() {
       if (r.status === 401) { store(null); if (mine === latest.current) setState({ kind: "token" }); return; }
       const out = await readJson<Mine>(r);
       if (mine !== latest.current) return;
-      if ("grants" in out) { location.replace(apiUrl("/grants")); return; } // D 전까지 백엔드 화면
+      if ("grants" in out) { location.replace("/me"); return; }
       setState(out);
     } catch {
       if (mine === latest.current) setState({ kind: "error", note: "백엔드에 닿지 않습니다. 잠시 뒤에 새로 고쳐 보세요." });

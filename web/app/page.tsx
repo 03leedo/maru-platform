@@ -172,7 +172,7 @@ export default function Home() {
             <p className="who"><Avatar letter="N" color="#2B59C3" /><b>{APP_NAME}</b><span className="pill ok">운영 중</span></p>
             <p>지원사업 정정 알림. 기업마당과 K-Startup을 읽고 자격, 마감, 금액이 바뀐 사람에게만 알립니다.</p>
             <p className="reads"><span className="tag api">기업마당</span><span className="tag api">K-Startup</span>
-              {API && <a href={`${API}/grants`}>써 보기</a>}</p>
+              <a href="/grants">써 보기</a></p>
           </li>
           <li>
             <p className="who"><Avatar letter="마" color="#B26B00" /><b>(가상) 마감 지킴이</b><span className="pill">데모</span></p>
@@ -219,12 +219,8 @@ export default function Home() {
         <div className="open-card">
           {API ? (
             <>
-              <div><h2>콘솔 열기</h2><p>내 링크를 붙여 넣으면 내 앱의 콘솔로 갑니다. 내 링크가 없으면 <a href={`${API}/grants`}>지원사업 알림</a>에서 먼저 만듭니다.</p></div>
-              <form method="post" action={`${API}/console`} className="link-form">
-                <label className="sr" htmlFor="link">내 링크</label>
-                <input id="link" name="link" type="text" autoComplete="off" placeholder="/p/로 시작하는 내 링크" required />
-                <button type="submit">콘솔 열기</button>
-              </form>
+              <div><h2>콘솔 열기</h2><p>내 링크로 내 앱의 콘솔을 엽니다. 링크는 이 탭에만 두고 주소에는 싣지 않습니다. 내 링크가 없으면 <a href="/grants">지원사업 알림</a>에서 먼저 만듭니다.</p></div>
+              <a className="btn" href="/console">콘솔 열기</a>
             </>
           ) : (
             <>
@@ -236,7 +232,7 @@ export default function Home() {
       </div></section>
 
       <footer className="site-foot"><div className="wrap">
-        {API && <a href={`${API}/privacy`}>개인정보 처리 안내</a>}<span>베타 서비스</span>
+        <a href="/privacy">개인정보 처리 안내</a><span>베타 서비스</span>
       </div></footer>
     </div>
   );

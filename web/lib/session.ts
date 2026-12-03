@@ -23,13 +23,15 @@ export async function apiGet(path: string, token: string): Promise<Response> {
 export type Sent = { ok: true; body: Record<string, unknown> } | { ok: false; status: number; note: string };
 
 // 쓰기: JSON 본문(또는 파일)과 Bearer. 실패하면 백엔드가 준 이유를 그대로 돌려준다.
-export async function apiSend(path: string, token: string, body: Record<string, unknown> | FormData = {}): Promise<Sent> {
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-  if (!(body instanceof FormData)) headers["Content-Type"] = "application/json";
+// token이 null이면 Bearer 없이 보낸다(처음 온 사람이 링크를 만들 때).
+export async function apiSend(path: string, token: string | null, body: Record<string, unknown> | FormData = {},
+  method: "POST" | "DELETE" = "POST"): Promise<Sent> {
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  if (method === "POST" && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
   let r: Response;
   try {
     r = await fetch(apiUrl(path), {
-      method: "POST", headers, body: body instanceof FormData ? body : JSON.stringify(body),
+      method, headers, body: method === "DELETE" ? undefined : body instanceof FormData ? body : JSON.stringify(body),
       cache: "no-store", referrerPolicy: "no-referrer",
     });
   } catch {

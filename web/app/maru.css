@@ -613,3 +613,31 @@ input:disabled { background: var(--tint); color: var(--soft); }
 }
 .my-link { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 .my-link input { flex: 1 1 260px; min-width: 0; font-size: 13px; }
+
+/* 지원사업 화면(/grants, /me...): 조건 폼, 판정 탭, 근거, 바뀐 조각 */
+.g-form .ph { gap: 6px 16px; }
+.g-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; margin-bottom: 18px; }
+.g-fields label:not(.check) { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
+.g-fields .wide { grid-column: 1 / -1; }
+.g-form input[type=date], .g-form input[type=number], .g-form input[type=text], .g-form select { width: 100%; }
+input[type=date], input[type=number] { font: inherit; padding: 9px 12px; border: 1px solid #D5DCE8; border-radius: 10px; background: var(--surface); color: var(--ink); }
+label.check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; margin: 10px 0 4px; }
+label.check input { margin-top: 3px; }
+fieldset.consent { border: 1px solid #E6EBF2; border-radius: 12px; padding: 14px 18px; margin: 0 0 16px; }
+fieldset.consent legend { font-weight: 700; padding: 0 6px; }
+fieldset.consent table { margin-bottom: 8px; }
+.g-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.g-card h3 { margin: 0; font-size: 17px; }
+.g-card h3 a { color: var(--ink); text-decoration: none; }
+.g-card h3 a:hover { text-decoration: underline; }
+.g-card details { margin: 10px 0 0; }
+blockquote { margin: 6px 0; padding: 6px 12px; border-left: 3px solid var(--primary); background: var(--tint); border-radius: 0 8px 8px 0; font-size: 14px; }
+.g-pairs { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.g-pairs li { border-left: 3px solid #D5DCE8; padding: 4px 10px; font-size: 14px; }
+.g-pairs li.k-modified { border-color: var(--hold-fill); } .g-pairs li.k-added { border-color: var(--primary); } .g-pairs li.k-removed { border-color: var(--soft); }
+.g-pairs .old, .g-pairs .new { display: block; padding: 2px 6px; border-radius: 6px; margin-top: 4px; }
+.g-pairs .old { background: var(--fix-tint); } .g-pairs .new { background: var(--ok-tint); }
+.g-more p { margin: 0 0 8px; } .g-more p:last-child { margin: 0; }
+.g-prose h2 { font-size: 16px; margin: 18px 0 6px; } .g-prose h2:first-child { margin-top: 0; }
+.g-prose p { line-height: 1.65; }
+@media (max-width: 860px) { .g-fields { grid-template-columns: minmax(0, 1fr); } }
