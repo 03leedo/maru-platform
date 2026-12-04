@@ -102,13 +102,13 @@ def attach(app: FastAPI, d: Deps) -> None:
     async def report(request: Request):
         address = d.guard.address(request)
         token = bearer(request.headers)
-        if d.guard.limits.full(address):  # 틀린 토큰을 맞혀 보지 못하게 주소 한도를 같이 쓴다
-            return error(429)
         with d.factory() as s:
             row = runners.resolve(s, token) if token else None
-            if row is None:
-                return error(429 if d.guard.limits.hit(address) else 401)
-            runner_id = row.id
+            runner_id = row.id if row is not None else None
+        if (
+            runner_id is None
+        ):  # 틀린 토큰만 주소 한도로 센다(맞는 러너는 같은 NAT의 실패에 막히지 않는다)
+            return error(429 if d.guard.limits.hit(address) else 401)
         if reports.hit(runner_id):
             return error(429)
         got = await json_body(request)

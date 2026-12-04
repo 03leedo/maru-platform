@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import secrets
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import sqlalchemy as sa
@@ -22,10 +22,11 @@ from noticedelta.people import hash_token
 
 TOKEN_BYTES = 24
 MAX_LABEL = 50
-REPORTS_PER_MINUTE = 6  # 보고 주기(1분)보다 넉넉히
+REPORTS_PER_MINUTE = 10  # watch는 10초보다 자주 훑지 않는다(cli.MIN_EVERY): 1분에 6번까지 + 여유
 MAX_CHANGES = 20
 MAX_COUNT = 10**9
 DOC_REF = re.compile(r"[0-9a-f]{16}")
+VERSION = re.compile(r"[0-9A-Za-z.+-]{1,20}")
 COUNTS = ("documents", "segments", "failed")
 CHANGE_COUNTS = ("added", "removed", "modified")
 
@@ -81,9 +82,14 @@ def _count(value: Any, *, low: int = 0) -> int:
 def _stamp(value: Any, *, optional: bool = False) -> str | None:
     if value is None and optional:
         return None
-    if not isinstance(value, str) or len(value) > 40:
-        raise BadReport("시각은 40자 안의 글이다")
-    return value
+    """시간대가 있는 ISO 시각만. UTC로 다시 써서 둔다(시각 칸에 다른 글을 실을 수 없게)."""
+    try:
+        t = datetime.fromisoformat(value) if isinstance(value, str) and len(value) <= 40 else None
+    except ValueError:
+        t = None
+    if t is None or t.tzinfo is None:
+        raise BadReport("시각은 시간대가 있는 ISO 시각이다")
+    return t.astimezone(UTC).isoformat()
 
 
 def _exact(got: Any, keys: set[str], what: str) -> dict:
@@ -96,8 +102,8 @@ def clean_report(got: Any) -> dict:
     """러너 보고를 거른다. 정한 칸만, 정한 모양만. 아니면 BadReport."""
     top = _exact(got, {"runner_version", *COUNTS, "scanned_at", "changes"}, "보고")
     version = top["runner_version"]
-    if not isinstance(version, str) or not 0 < len(version) <= 20:
-        raise BadReport("runner_version은 20자 안의 글이다")
+    if not isinstance(version, str) or not VERSION.fullmatch(version):
+        raise BadReport("runner_version은 20자 안의 영문·숫자·.+-다")
     changes = top["changes"]
     if not isinstance(changes, list) or len(changes) > MAX_CHANGES:
         raise BadReport(f"changes는 {MAX_CHANGES}개까지다")

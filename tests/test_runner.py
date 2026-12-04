@@ -138,9 +138,9 @@ def test_cli_scans_watches_and_searches(folder, tmp_path):
     assert main(["scan", str(root), "--db", db, "--text-only"], out=lines.append) == 0
     assert lines[-1].startswith("새 문서 1,")
     naps: list[float] = []
-    main(["watch", str(root), "--db", db, "--text-only", "--every", "5"], out=lines.append,
+    main(["watch", str(root), "--db", db, "--text-only", "--every", "15"], out=lines.append,
          sleep=naps.append, rounds=2)  # fmt: skip
-    assert naps == [5.0] and lines[-1].startswith("새 문서 0, 바뀐 문서 0")
+    assert naps == [15.0] and lines[-1].startswith("새 문서 0, 바뀐 문서 0")
     lines.clear()
     main(["search", "면담은", "--db", db], out=lines.append)
     assert lines == ["memo.txt (판 1): 다음 면담은 금요일 오후"]
@@ -248,7 +248,7 @@ def test_watch_survives_a_failing_round(folder, tmp_path, monkeypatch):
 
     monkeypatch.setattr(cli, "scan", flaky)
     lines: list[str] = []
-    rc = cli.main(["watch", str(root), "--db", str(tmp_path / "w.db"), "--text-only", "--every", "1"],
+    rc = cli.main(["watch", str(root), "--db", str(tmp_path / "w.db"), "--text-only", "--every", "10"],
                   out=lines.append, sleep=lambda s: None, rounds=2)  # fmt: skip
     assert rc == 0 and len(calls) == 2 and "실패" in lines[0]
 

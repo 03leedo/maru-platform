@@ -226,3 +226,102 @@ def test_cli_scan_reports_when_linked(tmp_path, monkeypatch):
                     out=lines.append) == 0  # fmt: skip
     assert got and got[0]["documents"] == 1 and "a.txt" not in str(got[0])
     assert lines[-1] == "보고를 보냈습니다"
+
+
+# --- 리뷰(PR 104)에서 나온 경우들 ---
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        report(scanned_at="김환자_상담.txt"),
+        report(scanned_at="2026-12-04T09:00:00"),  # 시간대 없는 시각
+        report(changes=[{**report()["changes"][0], "at": "김환자_상담.txt"}]),
+        report(runner_version="김환자"),
+    ],
+)
+def test_times_and_versions_cannot_carry_names(env, bad):
+    client, _, t = env
+    token = issue(client, t["owner"]).json()["token"]
+    assert client.post("/api/runner/report", json=bad, headers=bearer(token)).status_code == 400
+
+
+def test_times_are_stored_in_one_shape(env):
+    client, factory, t = env
+    token = issue(client, t["owner"]).json()["token"]
+    got = report(scanned_at="2026-12-04T18:00:00+09:00")
+    assert client.post("/api/runner/report", json=got, headers=bearer(token)).status_code == 200
+    with factory() as s:
+        assert (
+            s.query(models.RunnerRow).one().last_report["scanned_at"] == "2026-12-04T09:00:00+00:00"
+        )
+
+
+def test_valid_runner_is_not_blocked_by_other_failures_from_the_same_address(env):
+    client, _, t = env
+    token = issue(client, t["owner"]).json()["token"]
+    for _ in range(200):  # 같은 주소(기관 NAT)에서 틀린 토큰이 한도를 채운다
+        client.get("/api/console", headers=bearer("wrong-token-xxxxxxxxxxxx"))
+    assert (
+        client.post("/api/runner/report", json=report(), headers=bearer("still-wrong")).status_code
+        == 429
+    )
+    assert (
+        client.post("/api/runner/report", json=report(), headers=bearer(token)).status_code == 200
+    )
+
+
+def test_reports_every_ten_seconds_fit_the_limit():
+    from noticedelta.runner import cli
+
+    assert 60 / cli.MIN_EVERY < runners.REPORTS_PER_MINUTE
+
+
+def test_link_wants_https_except_on_this_machine(monkeypatch):
+    from noticedelta.runner import link
+
+    monkeypatch.setenv("NOTICEDELTA_RUNNER_TOKEN", "tok")
+    for url, ok in [("http://maru.example", False), ("https://maru.example", True),
+                    ("http://localhost:8765", True), ("http://127.0.0.1:8765", True), ("ftp://x", False)]:  # fmt: skip
+        monkeypatch.setenv("NOTICEDELTA_RUNNER_URL", url)
+        if ok:
+            assert link.from_env() is not None, url
+        else:
+            with pytest.raises(link.BadLink):
+                link.from_env()
+
+    class Moved:
+        status_code = 308
+
+    cfg = link.Link("https://maru.example", "tok")
+    assert "주소" in link.send(cfg, report(), post=lambda *a, **k: Moved())
+
+
+def test_watch_reports_even_when_a_scan_fails_and_stops_after_401(tmp_path, monkeypatch):
+    from noticedelta.runner import cli, link
+
+    folder = tmp_path / "f"
+    folder.mkdir()
+    monkeypatch.setenv("NOTICEDELTA_RUNNER_URL", "https://maru.example")
+    monkeypatch.setenv("NOTICEDELTA_RUNNER_TOKEN", "tok")
+    monkeypatch.setattr(cli, "scan", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    sent = []
+
+    def send(cfg, rep, **kw):
+        sent.append(rep)
+        return link.REFUSED if len(sent) == 2 else "보고를 보냈습니다"
+
+    monkeypatch.setattr(link, "send", send)
+    lines: list[str] = []
+    cli.main(["watch", str(folder), "--db", str(tmp_path / "r.db"), "--text-only", "--every", "10"],
+             out=lines.append, sleep=lambda s: None, rounds=4)  # fmt: skip
+    assert len(sent) == 2  # 실패한 훑기에도 살아 있다고 보고하고, 401 뒤에는 보내지 않는다
+    assert lines[-1].startswith("이번 훑기 실패")
+
+
+def test_cli_watch_interval_is_bounded(tmp_path):
+    from noticedelta.runner import cli
+
+    for every in ("5", "301"):
+        with pytest.raises(SystemExit):
+            cli.main(["watch", str(tmp_path), "--every", every], out=lambda s: None)

@@ -68,7 +68,7 @@ export function Runners({ app }: { app: string }) {
   const [token, setToken] = useState<string | null>(null);
   const load = useCallback(() => {
     const t = stored();
-    if (!t) return;
+    if (!t) { setGot({ error: "내 링크가 이 탭에 없어 러너를 볼 수 없습니다. 콘솔에서 다시 붙여 넣습니다." }); return; }
     apiGet(`/api/console/apps/${encodeURIComponent(app)}/runners`, t)
       .then(async (r) => setGot(r.ok ? ((await r.json()) as Listed) : { error: `러너 목록을 불러오지 못했습니다(${r.status}).` }))
       .catch(() => setGot({ error: "러너 목록을 불러오지 못했습니다(연결)." }));
