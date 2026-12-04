@@ -96,6 +96,7 @@ LAYERS: dict[str, list[str]] = {
         "pipeline",
         "replay",
         "retention",  # 보관 기한 정리
+        "runner",  # 기관 안 러너: 폴더 지켜보기, 판 비교, 러너 안 검색
         "source_tools",
         "web",
     ],
