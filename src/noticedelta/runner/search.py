@@ -35,7 +35,7 @@ def search(store: RunnerStore, query: str, *, limit: int = 10) -> list[Hit]:
         phrase = '"' + q.replace('"', '""') + '"'  # 한 구절로(연산자로 읽지 않게)
         rows = store.db.execute(
             f"select s.key, s.version, s.kind, s.text, s.locator from seg_fts f "
-            f"join segments s on s.id = f.seg {current} where seg_fts match ? "
+            f"join segments s on s.id = f.rowid {current} where seg_fts match ? "
             f"order by bm25(seg_fts) limit ?",
             (phrase, limit),
         )

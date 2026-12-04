@@ -1,12 +1,15 @@
 """러너 DB: 문서·판·조각과 검색 색인(SQLite FTS5 trigram). 기관 안에만 있다.
 
-마루로 가는 보고(report)에는 문서 이름·경로·본문을 싣지 않는다. 문서는 키의 해시 앞 16자로만 가리킨다.
+마루로 가는 보고(report)에는 문서 이름·경로·본문을 싣지 않는다. 문서는 러너마다 다른 비밀값으로 만든
+HMAC 앞 16자로만 가리킨다(소금 없는 해시는 흔한 파일 이름이면 사전으로 되찾을 수 있다).
 """
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import secrets
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -31,14 +34,9 @@ create table if not exists segments (
   ord integer not null
 );
 create index if not exists segments_doc on segments (key, version);
-create virtual table if not exists seg_fts using fts5(text, seg unindexed, tokenize='trigram');
+create virtual table if not exists seg_fts using fts5(text, tokenize='trigram');  -- rowid = segments.id
 create table if not exists meta (name text primary key, value text not null);
 """
-
-
-def doc_ref(key: str) -> str:
-    """보고에 쓰는 문서 표시. 파일 이름 자체가 민감할 수 있어(환자 이름) 해시만 보낸다."""
-    return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
 @dataclass(frozen=True)
@@ -63,6 +61,13 @@ class RunnerStore:
     def __init__(self, path: Path | str):
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.db.executescript(SCHEMA)
+        if self.meta("secret") is None:
+            self.set_meta("secret", {"key": secrets.token_hex(32)})
+        self._secret = bytes.fromhex(self.meta("secret")["key"])
+
+    def ref(self, key: str) -> str:
+        """보고에 쓰는 문서 표시. 파일 이름 자체가 민감할 수 있어(환자 이름) 러너 비밀값의 HMAC만 보낸다."""
+        return hmac.new(self._secret, key.encode(), hashlib.sha256).hexdigest()[:16]
 
     # --- 읽기 ---
 
@@ -112,7 +117,7 @@ class RunnerStore:
             "failed": int(last.get("failed", 0)),
             "scanned_at": last.get("at"),
             "changes": [
-                {"doc": doc_ref(c.doc), "version": c.version, "added": c.added,
+                {"doc": self.ref(c.doc), "version": c.version, "added": c.added,
                  "removed": c.removed, "modified": c.modified, "at": c.at}
                 for c in self.changes(limit)
             ],
@@ -132,10 +137,13 @@ class RunnerStore:
                 (name, json.dumps(value)),
             )
 
-    def touch(self, key: str, *, size: int, mtime: float) -> None:
-        """내용(해시)은 같고 수정 시각만 바뀌었다."""
+    def touch(self, key: str, *, size: int, mtime: float, hash_: str | None = None) -> None:
+        """판은 그대로다: 수정 시각만 바뀌었거나, 바이트는 바뀌었어도 조각이 같다(hash_를 준다)."""
         with self.db:
-            self.db.execute("update docs set size = ?, mtime = ? where key = ?", (size, mtime, key))
+            self.db.execute(
+                "update docs set size = ?, mtime = ?, hash = coalesce(?, hash) where key = ?",
+                (size, mtime, hash_, key),
+            )
 
     def put_version(self, key: str, *, hash_: str, size: int, mtime: float,
                     segments: Sequence[Segment], added: int, removed: int, modified: int,
@@ -148,6 +156,7 @@ class RunnerStore:
                 0
             ]
             no = (last or (row[0] if row else 0)) + 1
+            self._unindex(key)  # 지금 판의 색인을 뺀다(docs가 새 판을 가리키기 전에)
             self.db.execute(
                 "insert into docs (key, version, hash, size, mtime, gone_at) values (?, ?, ?, ?, ?, null) "
                 "on conflict(key) do update set version = excluded.version, hash = excluded.hash, "
@@ -159,7 +168,6 @@ class RunnerStore:
                 "values (?, ?, ?, ?, ?, ?, ?)",
                 (key, no, hash_, seen, added, removed, modified),
             )
-            self._unindex(key)
             for s in segments:
                 cur = self.db.execute(
                     "insert into segments (key, version, lineage, kind, text, text_hash, locator, ord) "
@@ -168,7 +176,7 @@ class RunnerStore:
                      json.dumps(s.locator, ensure_ascii=False), s.order),
                 )  # fmt: skip
                 self.db.execute(
-                    "insert into seg_fts (text, seg) values (?, ?)", (s.text, cur.lastrowid)
+                    "insert into seg_fts (rowid, text) values (?, ?)", (cur.lastrowid, s.text)
                 )
         return no
 
@@ -183,5 +191,7 @@ class RunnerStore:
 
     def _unindex(self, key: str) -> None:
         self.db.execute(
-            "delete from seg_fts where seg in (select id from segments where key = ?)", (key,)
+            "delete from seg_fts where rowid in (select s.id from segments s join docs d "
+            "on d.key = s.key and d.version = s.version where s.key = ?)",
+            (key,),
         )

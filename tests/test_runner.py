@@ -145,3 +145,147 @@ def test_cli_scans_watches_and_searches(folder, tmp_path):
     main(["search", "면담은", "--db", db], out=lines.append)
     assert lines == ["memo.txt (판 1): 다음 면담은 금요일 오후"]
     assert main(["scan", str(root / "nope"), "--db", db], out=lines.append) == 2
+
+
+# --- 리뷰(PR 103)에서 나온 경우들 ---
+
+
+def test_unreadable_folder_does_not_wipe_the_index(folder, monkeypatch):
+    root, store = folder
+    (root / "a.txt").write_text("지워지면 안 되는 문서", encoding="utf-8")
+    scan(root, store, parser=None)
+    from noticedelta.runner import watch
+
+    def broken_walk(top, onerror=None, **kw):
+        if onerror:
+            onerror(PermissionError("공유 폴더가 끊김"))
+        return iter(())
+
+    monkeypatch.setattr(watch.os, "walk", broken_walk)
+    out = scan(root, store, parser=None)
+    assert out.removed == 0 and store.summary()["documents"] == 1
+    monkeypatch.undo()
+    root.rename(root.with_name("moved"))  # 폴더 자체가 안 보일 때도
+    out = scan(root, store, parser=None)
+    assert out.removed == 0 and store.summary()["documents"] == 1
+
+
+def test_report_refs_are_keyed_per_runner_not_a_plain_hash(folder, tmp_path):
+    import hashlib
+
+    root, store = folder
+    (root / "김환자_상담.txt").write_text("민감한 상담 내용", encoding="utf-8")
+    scan(root, store, parser=None)
+    other = RunnerStore(tmp_path / "other.db")
+    scan(root, other, parser=None)
+    mine, theirs = (s.report(runner_version="0.1")["changes"][0]["doc"] for s in (store, other))
+    plain = hashlib.sha256("김환자_상담.txt".encode()).hexdigest()[:16]
+    assert len(mine) == 16 and mine != plain and mine != theirs
+    assert (
+        RunnerStore(tmp_path / "runner.db").report(runner_version="0.1")["changes"][0]["doc"]
+        == mine
+    )
+
+
+def test_same_size_and_mtime_edit_right_after_a_scan_is_still_seen(folder):
+    root, store = folder
+    f = root / "note.txt"
+    f.write_text("다음 면담은 월요일 오전", encoding="utf-8")
+    scan(root, store, parser=None)
+    st = f.stat()
+    f.write_text("다음 면담은 화요일 오전", encoding="utf-8")  # 같은 길이
+    os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
+    out = scan(root, store, parser=None)
+    assert out.changed == 1 and search(store, "화요일")
+
+
+def test_verify_rehashes_old_files_with_preserved_mtime(folder):
+    root, store = folder
+    f = root / "old.txt"
+    f.write_text("보관 문서 첫째 판입니다", encoding="utf-8")
+    os.utime(f, (1_000_000, 1_000_000))  # 오래된 시각
+    scan(root, store, parser=None)
+    f.write_text("보관 문서 둘째 판입니다", encoding="utf-8")
+    os.utime(f, (1_000_000, 1_000_000))  # 시각을 지키는 복사
+    assert scan(root, store, parser=None).changed == 0
+    assert scan(root, store, parser=None, verify=True).changed == 1
+
+
+def test_cp949_text_files_are_read_and_undecodable_ones_fail(folder):
+    root, store = folder
+    (root / "상담.txt").write_bytes("보호자 면담 기록".encode("cp949"))
+    (root / "bom.md").write_bytes("﻿머리표 있는 문서".encode())
+    (root / "junk.txt").write_bytes(b"\xff\xfe\xfa\xfb" * 10)
+    out = scan(root, store, parser=None)
+    assert search(store, "보호자 면담") and search(store, "머리표 있는")
+    assert out.failed == 1 and "junk.txt" not in store.documents()
+
+
+def test_unexpected_error_on_one_file_is_counted_and_scan_finishes(folder):
+    root, store = folder
+
+    class Boom:
+        def parse(self, data, mime):
+            raise RuntimeError("파서 안에서 예상 못 한 오류")
+
+    (root / "bad.pdf").write_bytes(PDF + b"x")
+    (root / "ok.txt").write_text("정상 문서 내용입니다", encoding="utf-8")
+    out = scan(root, store, parser=Boom())
+    assert out.failed == 1 and out.added == 1 and store.meta("last_scan")
+
+
+def test_watch_survives_a_failing_round(folder, tmp_path, monkeypatch):
+    from noticedelta.runner import cli
+
+    root, _ = folder
+    calls = []
+
+    def flaky(*a, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("database is locked")
+        return cli.ScanResult()
+
+    monkeypatch.setattr(cli, "scan", flaky)
+    lines: list[str] = []
+    rc = cli.main(["watch", str(root), "--db", str(tmp_path / "w.db"), "--text-only", "--every", "1"],
+                  out=lines.append, sleep=lambda s: None, rounds=2)  # fmt: skip
+    assert rc == 0 and len(calls) == 2 and "실패" in lines[0]
+
+
+def test_file_is_read_once_and_parsed_from_the_hashed_bytes(folder, monkeypatch):
+    root, store = folder
+    (root / "a.pdf").write_bytes(PDF + b"v1")
+    from pathlib import Path
+
+    real = Path.read_bytes
+    reads = []
+    monkeypatch.setattr(Path, "read_bytes", lambda self: reads.append(self.name) or real(self))
+    scan(root, store, parser=Versions(DOCS))
+    assert reads == ["a.pdf"]
+
+
+def test_unchanged_segments_do_not_bump_the_version(folder):
+    root, store = folder
+    docs = {"v1": DOCS["v1"], "v1b": DOCS["v1"]}  # 바이트는 다르고 조각은 같다(메타데이터만 바뀜)
+    (root / "a.pdf").write_bytes(PDF + b"v1")
+    scan(root, store, parser=Versions(docs))
+    (root / "a.pdf").write_bytes(PDF + b"v1b")
+    out = scan(root, store, parser=Versions(docs))
+    assert out.changed == 0 and out.unchanged == 1
+    assert [c.version for c in store.changes()] == [1]
+    assert scan(root, store, parser=Versions(docs)).unchanged == 1
+
+
+def test_cli_rejects_missing_db_for_search_and_bad_intervals(folder, tmp_path):
+    from noticedelta.runner.cli import main
+
+    root, _ = folder
+    lines: list[str] = []
+    missing = tmp_path / "runer.db"
+    assert main(["search", "면담", "--db", str(missing)], out=lines.append) == 2
+    assert not missing.exists()
+    assert main(["scan", str(root / "nope"), "--db", str(missing)], out=lines.append) == 2
+    assert not missing.exists()
+    with pytest.raises(SystemExit):
+        main(["watch", str(root), "--every", "0"], out=lines.append)
