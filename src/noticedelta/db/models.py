@@ -751,3 +751,21 @@ class ManageLinkRow(Base):
     keys: Mapped[list] = mapped_column(JSONType, default=list)  # 받아들인 때 맡긴 키(넓어지지 않게)
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+
+class RunnerRow(Base):
+    """기관 안에서 도는 러너 하나 (runner-v0 설계 5장). 앱 주인이 콘솔에서 만들고 끊는다.
+
+    토큰은 사람 링크처럼 해시로만 둔다. 마지막 보고는 수와 해시만 담는다(runners.clean_report가 거른다).
+    """
+
+    __tablename__ = "runner"
+    id: Mapped[str] = mapped_column(sa.String(26), primary_key=True)  # ULID
+    app_id: Mapped[str] = mapped_column(sa.String(64), index=True)
+    label: Mapped[str] = mapped_column(sa.String(50))  # 예: 1층 상담실 PC
+    token_hash: Mapped[str] = mapped_column(sa.String(64), unique=True)
+    created_by: Mapped[str] = mapped_column(sa.String(32))  # person id
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    last_seen_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    last_report: Mapped[dict | None] = mapped_column(JSONType)

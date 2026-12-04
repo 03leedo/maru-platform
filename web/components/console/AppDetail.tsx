@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { comma, kst, pct } from "../../lib/console.ts";
 import type { AppDetail } from "../../lib/console-types.ts";
 import { Avatar, Bar, Bars, GridTile, Items, Tile } from "./Parts.tsx";
+import { Runners } from "./Runners.tsx";
 import { BandHead, ConsolePage, Shell } from "./Shell.tsx";
 
 const STATE = { enabled: "켜 있음", was: "켠 적 있음", draft: "초안" } as const;
@@ -103,7 +104,7 @@ function body(d: AppDetail) {
   const bud = v.budget;
   return (
     <>
-      <nav className="toc" aria-label="이 쪽의 차례"><a href="#status">개요와 상태</a><a href="#definition">정의</a><a href="#versions">판</a><a href="#budget">예산</a></nav>
+      <nav className="toc" aria-label="이 쪽의 차례"><a href="#status">개요와 상태</a><a href="#runners">러너</a><a href="#definition">정의</a><a href="#versions">판</a><a href="#budget">예산</a></nav>
       <section id="status">
         <h2>개요와 상태</h2>
         {d.mine.length > 0 && <Items rows={d.mine} here />}
@@ -118,6 +119,11 @@ function body(d: AppDetail) {
             </tbody></table></div>
           </>
         ) : <p className="muted">아직 켜지 않아 상태 보고가 없습니다. 켜면 수집, 알림, 예산 상태가 여기에 보입니다.</p>}
+      </section>
+
+      <section id="runners">
+        <h2>러너</h2>
+        <Runners app={v.id} />
       </section>
 
       <section id="definition">

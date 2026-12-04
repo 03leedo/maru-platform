@@ -7,6 +7,8 @@
 
 PDF·HWP·HWPX는 마루와 같은 격리 파서로 읽는다(Docker, 또는 NOTICEDELTA_PARSER_URL). --text-only면
 .txt·.md만 읽고 나머지는 실패로 센다. 출력에는 문서 이름이 나온다: 러너를 띄운 기관 안의 화면이다.
+
+NOTICEDELTA_RUNNER_URL과 NOTICEDELTA_RUNNER_TOKEN이 있으면 훑기마다 마루에 보고한다(수와 해시만, link.py).
 """
 
 from __future__ import annotations
@@ -17,11 +19,13 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from noticedelta.parsing import Parser, parser_from_env
+from noticedelta.runner import link
 from noticedelta.runner.search import search
 from noticedelta.runner.store import RunnerStore
 from noticedelta.runner.watch import ScanResult, scan
 
 DEFAULT_DB = "runner.db"
+RUNNER_VERSION = "0.1"
 VERIFY_EVERY = 60  # 수정 시각을 지키는 복사(robocopy·rsync -t)로 들어온 다른 판도 결국 잡는다
 
 
@@ -67,6 +71,7 @@ def main(argv: Sequence[str] | None = None, *, out: Callable[[str], None] = prin
         return 2
     store = RunnerStore(args.db)
     parser = _parser(args.text_only)
+    linked = link.from_env()
     n = 0
     while True:
         try:
@@ -80,6 +85,8 @@ def main(argv: Sequence[str] | None = None, *, out: Callable[[str], None] = prin
             note = " 폴더를 못 열어 지운 문서는 이번에 처리하지 않았습니다." if r.unreadable else ""
             out(f"새 문서 {r.added}, 바뀐 문서 {r.changed}, 지운 문서 {r.removed}, 실패 {r.failed}. "
                 f"지금 문서 {s['documents']}개, 조각 {s['segments']}개.{note}")  # fmt: skip
+            if linked is not None:
+                out(link.send(linked, store.report(runner_version=RUNNER_VERSION)))
         n += 1
         if args.cmd == "scan" or (rounds is not None and n >= rounds):
             return 0

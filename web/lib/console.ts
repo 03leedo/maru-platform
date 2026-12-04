@@ -70,3 +70,22 @@ export function inviteCode(hash: string): string | null {
 export function myAppLink(origin: string, app: string, token: string, extra: Record<string, string> = {}): string {
   return `${origin.replace(/\/+$/, "")}/me/a?${new URLSearchParams({ app, ...extra })}#${new URLSearchParams({ token })}`;
 }
+
+// 러너가 보고하고 있는지. 러너는 1분마다 훑으므로 10분 넘게 조용하면 멈춘 것으로 본다.
+export const RUNNER_STALE_MIN = 10;
+
+export function runnerState(r: { revoked_at: string | null; last_seen_at: string | null }, now: Date):
+  { tone: "ok" | "stale" | "off" | "wait"; text: string } {
+  if (r.revoked_at) return { tone: "off", text: "끊음" };
+  const seen = r.last_seen_at ? new Date(r.last_seen_at).getTime() : NaN;
+  if (Number.isNaN(seen)) return { tone: "wait", text: "아직 보고가 없습니다" };
+  const min = Math.max(0, Math.floor((now.getTime() - seen) / 60000));
+  if (min < RUNNER_STALE_MIN) return { tone: "ok", text: min ? `${min}분 전에 보고` : "방금 보고" };
+  const span = min >= 60 ? `${Math.floor(min / 60)}시간` : `${min}분`;
+  return { tone: "stale", text: `${span} 넘게 보고가 없습니다` };
+}
+
+// 러너를 띄울 PC의 .env에 넣을 두 줄. 토큰은 이 화면에서 한 번만 보인다.
+export function runnerSetup(api: string, token: string): string {
+  return `NOTICEDELTA_RUNNER_URL=${api.replace(/\/+$/, "")}\nNOTICEDELTA_RUNNER_TOKEN=${token}`;
+}

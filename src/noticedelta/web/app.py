@@ -402,6 +402,9 @@ def create_app(
 
     grants_api.attach(app, grants_api.Deps(factory=session_factory, guard=guard, cipher=cipher,
                                            clock=now, today=today, gate=gate, contact=contact))  # fmt: skip
+    from noticedelta.web import runner_api
+
+    runner_api.attach(app, runner_api.Deps(factory=session_factory, guard=guard, clock=now))
 
     # --- 앱의 앞문: 마루가 앱 정의에서 만드는 화면 (web/front.py) ---
 
