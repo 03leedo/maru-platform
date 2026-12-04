@@ -59,7 +59,7 @@
 - 🔒 `GET /api/console/apps/{app}/runners` 그 앱 멤버만. 러너 목록과 마지막 보고.
 - 🔒 `POST /api/console/apps/{app}/runners` `{label}` 앱 주인만. 토큰을 이 응답에서 한 번만 준다.
 - 🔒 `POST /api/console/apps/{app}/runners/{id}/revoke` 앱 주인만.
-- `POST /api/runner/report` 러너 토큰만. 끊긴 토큰은 401. 한도는 토큰마다 1분 한 번꼴(보고 주기보다 넉넉히: 1분 6번).
+- `POST /api/runner/report` 러너 토큰만. 끊긴 토큰은 401. 한도는 러너마다 1분 10번(watch 주기는 10~300초로 묶는다, PR 104 리뷰). 맞는 토큰은 주소 한도에 막히지 않고, 끊긴 러너는 401을 받으면 보내기를 멈춘다. 보고의 시각은 시간대 있는 ISO만 받아 UTC로 다시 쓴다.
 - 콘솔 앱 상세에 러너 띠: 러너마다 마지막으로 본 때, 문서·조각 수, 최근 판 바뀜.
 
 ## 6. 내가 정한 것(틀리면 이만큼 든다)

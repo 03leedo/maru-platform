@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barHeights, consoleHref, initial, inviteCode, inviteLink, kst, myAppLink, pct, safeDecode, takeHashToken } from "./console.ts";
+import { barHeights, consoleHref, initial, inviteCode, inviteLink, kst, myAppLink, pct, runnerSetup, runnerState, safeDecode, takeHashToken } from "./console.ts";
 
 test("item links go to the front's console screens", () => {
   assert.equal(consoleHref("approvals"), "/console/approvals");
@@ -58,4 +58,20 @@ test("my app link carries the token after # only", () => {
   // 첫 지켜보기 뒤에 옮길 주소: 탭 저장소가 막혀도 토큰이 주소에 실려 간다
   assert.equal(myAppLink("", "watch-board", "t", { elsewhere: "2" }),
     "/me/a?app=watch-board&elsewhere=2#token=t");
+});
+
+test("runner state says whether it is reporting", () => {
+  const now = new Date("2026-12-04T09:10:00Z");
+  const base = { revoked_at: null, last_seen_at: null };
+  assert.deepEqual(runnerState({ ...base }, now), { tone: "wait", text: "아직 보고가 없습니다" });
+  assert.deepEqual(runnerState({ ...base, last_seen_at: "2026-12-04T09:05:00Z" }, now), { tone: "ok", text: "5분 전에 보고" });
+  assert.deepEqual(runnerState({ ...base, last_seen_at: "2026-12-04T09:10:00Z" }, now), { tone: "ok", text: "방금 보고" });
+  assert.deepEqual(runnerState({ ...base, last_seen_at: "2026-12-04T07:00:00Z" }, now), { tone: "stale", text: "2시간 넘게 보고가 없습니다" });
+  assert.deepEqual(runnerState({ ...base, last_seen_at: "2026-12-04T08:50:00Z" }, now), { tone: "stale", text: "20분 넘게 보고가 없습니다" });
+  assert.deepEqual(runnerState({ revoked_at: "2026-12-04T08:00:00Z", last_seen_at: "2026-12-04T09:05:00Z" }, now), { tone: "off", text: "끊음" });
+});
+
+test("runner setup lines carry the api address and the token", () => {
+  assert.equal(runnerSetup("https://api.example/", "t0k"),
+    "NOTICEDELTA_RUNNER_URL=https://api.example\nNOTICEDELTA_RUNNER_TOKEN=t0k");
 });
