@@ -143,7 +143,7 @@ sudo -u noticedelta .venv/bin/python scripts/worker.py --backfill
 | 로그 | `journalctl -u noticedelta-collect -n 100` |
 | 작업 큐 | `sudo -u noticedelta .venv/bin/python scripts/worker.py --status` |
 | 지표 | `curl -H "Authorization: Bearer $TOKEN" https://<도메인>/metrics` |
-| 업데이트 | 자동(아래 "자동 배포"). 손으로는 `sudo bash deploy/autodeploy.sh` |
+| 업데이트 | 자동(아래 "자동 배포"). 손으로는 `sudo /usr/local/sbin/noticedelta-autodeploy` |
 | 규칙을 바꾼 뒤 다시 계산 | 정규화·묶기 규칙이 바뀌면 원문에서 DB를 다시 만든다. SQLite는 `scripts/rebuild.py`, PostgreSQL은 DB를 새로 만들고 `scripts/worker.py`. 라벨이 있으면 끊기므로 먼저 확인한다 |
 | 복원 | `docker exec -i noticedelta-postgres-1 pg_restore -U noticedelta -d noticedelta --clean < db-YYYYMMDD.dump` |
 
@@ -160,10 +160,13 @@ main에 머지 → CI(test, web) 통과 → deploy 잡이 서명한 POST /api/de
 ```
 
 `autodeploy.sh`가 하는 일:
-- 수집이 돌고 있으면 끝나기를 기다린다(최대 3시간).
-- origin/main으로 앞으로 감기만 한다. 서버 사본이 갈라졌으면 멈춘다.
+- 신호의 커밋, 곧 CI를 통과한 그 커밋을 깐다. origin/main에 없는 커밋이면 거절하고, 이미 깐 것보다 옛 커밋이면 그냥 둔다. 손으로 부르면(신호 없음) origin/main을 깐다.
+- 수집 타이머를 멈추고, 도는 수집이 끝나기를 기다린다(최대 3시간). 끝나면 타이머를 다시 켠다.
+- 서버 사본에 커밋하지 않은 수정이 있거나 원격과 갈라졌으면 멈춘다.
 - 의존성을 깔고, `infra/parser/`가 바뀌었으면 파서 이미지를, `deploy/systemd/`가 바뀌었으면 유닛을 다시 깐다.
-- 웹을 다시 띄우고 `/api/site`가 30초 안에 답하지 않으면 이전 커밋으로 되돌린다. DB 마이그레이션은 되돌리지 않는다.
+- 웹을 다시 띄우고 `/api/site`를 본다. 설치나 확인이 실패하면 마지막으로 잘 깐 커밋(`/var/lib/noticedelta-deploy/deployed`)으로 되돌린다. DB 마이그레이션은 되돌리지 않는다.
+- 배포하는 동안 새 신호가 오면 끝난 뒤 한 번 더 돈다.
+- systemd는 root 소유 자리의 `/usr/local/sbin/noticedelta-autodeploy`를 부른다. 잘 깐 뒤 그 판의 스크립트를 그 자리에 다시 깐다.
 
 비밀값은 서명 열쇠 하나뿐이다. 새어도 할 수 있는 일은 origin/main에 이미 있는 커밋을 다시 배포하는 것이다. 신호는 5분이 지나면 받지 않는다.
 
@@ -174,6 +177,7 @@ main에 머지 → CI(test, web) 통과 → deploy 잡이 서명한 POST /api/de
 
 ```bash
 sudo cp deploy/systemd/noticedelta-deploy.* /etc/systemd/system/ && sudo systemctl daemon-reload
+sudo install -m 755 deploy/autodeploy.sh /usr/local/sbin/noticedelta-autodeploy
 sudo systemctl enable --now noticedelta-deploy.path
 sudo systemctl restart noticedelta-web
 ```

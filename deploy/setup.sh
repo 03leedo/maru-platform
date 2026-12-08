@@ -23,5 +23,6 @@ sudo -u noticedelta /usr/local/bin/uv sync --no-dev --extra postgres --extra web
 docker build -t noticedelta-parser infra/parser
 
 cp deploy/systemd/*.service deploy/systemd/*.timer deploy/systemd/*.path /etc/systemd/system/
+install -m 755 deploy/autodeploy.sh /usr/local/sbin/noticedelta-autodeploy  # 자동 배포(root 자리)
 systemctl daemon-reload
 echo "설치 끝. .env를 채운 뒤 docs/deploy.md의 '처음 띄우기'를 따르세요."

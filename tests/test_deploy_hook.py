@@ -98,3 +98,22 @@ def test_create_app_opens_the_hook_only_with_a_secret(tmp_path):
     )
     assert on.post("/api/deploy-hook", content=raw, headers=h).status_code == 202
     assert trigger.exists()
+
+
+def test_big_body_is_refused_before_reading(tmp_path):
+    c, trigger = client(tmp_path)
+    r = c.post(
+        "/api/deploy-hook", content=b"x" * 5000, headers={"content-type": "application/json"}
+    )
+    assert r.status_code == 413
+    assert not trigger.exists()
+
+
+def test_infinite_time_is_a_bad_request_not_a_crash(tmp_path):
+    c, trigger = client(tmp_path)
+    raw = b'{"sha": "' + SHA.encode() + b'", "at": Infinity}'
+    sig = hmac.new(SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    r = c.post("/api/deploy-hook", content=raw,
+               headers={"x-deploy-signature": f"sha256={sig}", "content-type": "application/json"})  # fmt: skip
+    assert r.status_code == 400
+    assert not trigger.exists()

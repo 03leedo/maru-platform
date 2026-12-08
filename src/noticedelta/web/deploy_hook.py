@@ -27,6 +27,10 @@ SHA = re.compile(r"[0-9a-f]{40}")
 MAX_BODY = 1024
 
 
+def _no_constant(name: str):
+    raise ValueError(f"{name}는 받지 않는다")
+
+
 def _refuse(status: int, why: str) -> JSONResponse:
     return JSONResponse({"error": why}, status_code=status, headers={"cache-control": "no-store"})
 
@@ -41,18 +45,27 @@ def attach(
 
     @app.post(PATH)
     async def deploy_hook(request: Request):
-        raw = await request.body()
-        if len(raw) > MAX_BODY:
-            return _refuse(400, "너무 크다")
+        # 서명을 보기 전이라 누구나 부를 수 있다. 몸을 다 읽기 전에 크기를 자른다
+        try:
+            declared = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            return _refuse(400, "content-length")
+        if declared > MAX_BODY:
+            return _refuse(413, "너무 크다")
+        raw = b""
+        async for chunk in request.stream():
+            raw += chunk
+            if len(raw) > MAX_BODY:
+                return _refuse(413, "너무 크다")
         sent = request.headers.get("x-deploy-signature", "")
         want = "sha256=" + hmac.new(key, raw, hashlib.sha256).hexdigest()
         if not hmac.compare_digest(sent.encode(), want.encode()):
             return _refuse(401, "서명이 맞지 않는다")
         try:
-            body = json.loads(raw)
+            body = json.loads(raw, parse_constant=_no_constant)
             at = int(body["at"])
             sha = body["sha"]
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, OverflowError):
             return _refuse(400, "몸은 {sha, at}")
         if abs(clock().timestamp() - at) > SKEW:
             return _refuse(401, "오래된 요청")
