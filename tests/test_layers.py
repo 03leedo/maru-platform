@@ -49,6 +49,7 @@ LAYERS: dict[str, list[str]] = {
         "tooling",  # 도구와 능력 속성, 등록부
         "tool_gateway",  # 도구 게이트웨이: 세션, 판단, 보류 후 확정, 승인함
         "usage",  # 에이전트 사용 기록과 피드백
+        "vector_index",  # 조각 임베딩 벡터: 채우기와 가까운 조각 찾기
         "vault",  # 개인정보 금고: 암호화한 값, 동의, 허가, 접근 기록
     ],
     "엔진": [
@@ -68,6 +69,7 @@ LAYERS: dict[str, list[str]] = {
         "impact",
         "ingest",
         "item_tools",  # 항목·변경을 조회하는 읽기 도구
+        "app_search",  # 앱 검색: 키워드와 임베딩을 RRF로 섞기
         "mail_tools",  # 항목에 대해 묻는 메일(C), 개발용 outbox
         "managers",  # 관리자: 초대·동의·연결, 동의한 키만 대신 보고 고친다
         "matching",

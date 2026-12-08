@@ -253,6 +253,18 @@ class SegmentRow(Base):
     locator: Mapped[dict] = mapped_column(JSONType, default=dict)
 
 
+class SegmentVector(Base):
+    """조각의 임베딩 벡터(float32 바이트). 모델마다 따로 둔다(모델을 바꾸면 차원이 달라진다).
+
+    검색을 켠 앱의 출처 조각만 채운다(vector_index). 앱 자료는 작아 색인 없이 훑어 견준다.
+    """
+
+    __tablename__ = "segment_vector"
+    segment_id: Mapped[str] = mapped_column(sa.ForeignKey("segment.id"), primary_key=True)
+    model: Mapped[str] = mapped_column(sa.String(80), primary_key=True)
+    v: Mapped[bytes] = mapped_column(sa.LargeBinary)
+
+
 # 아래 테이블은 모두 항목(item, 지원사업 앱에서는 사업)과 항목 버전에 건다 (DESIGN 6.1). 기업마당이 정정 때 새 번호로
 # 다시 올려도 구독·판정·알림이 끊기지 않게 하기 위해서다.
 

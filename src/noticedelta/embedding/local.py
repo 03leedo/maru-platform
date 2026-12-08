@@ -5,10 +5,20 @@ fastembed 기본 목록에 없는 모델(e5-small, bge-m3 등)은 Hugging Face�
 
 from __future__ import annotations
 
+import os
 import threading
 from collections.abc import Sequence
+from pathlib import Path
 
 from noticedelta.embedding import Kind, ModelSpec
+
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def cache_dir() -> Path:
+    """모델을 두는 곳. fastembed 기본(임시 폴더)은 지워질 수 있어 data/models에 둔다."""
+    return Path(os.environ.get("NOTICEDELTA_EMBED_CACHE") or ROOT / "data" / "models")
 
 
 class FastEmbedder:
@@ -42,7 +52,7 @@ class FastEmbedder:
                 model_file=self.spec.model_file,
                 additional_files=list(self.spec.additional_files) or None,
             )
-        self._m = TextEmbedding(self.spec.id)
+        self._m = TextEmbedding(self.spec.id, cache_dir=str(cache_dir()))
         return self._m
 
     def embed(self, texts: Sequence[str], *, kind: Kind) -> list[list[float]]:

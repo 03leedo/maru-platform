@@ -63,7 +63,7 @@ install_units() {
 install_rev() {
   local rev=$1 files=$2
   as_app git reset -q --hard "$rev" || return 1  # 앞으로 감기와 되돌리기 둘 다(수정·갈라짐은 앞에서 막았다)
-  as_app "$UV_BIN" sync -q --no-dev --extra postgres --extra web --extra mcp || return 1
+  as_app "$UV_BIN" sync -q --no-dev --extra postgres --extra web --extra mcp --extra embed || return 1
   if grep -q '^infra/parser/' <<<"$files"; then
     log "파서 이미지를 다시 만든다"
     docker build -q -t noticedelta-parser infra/parser || return 1

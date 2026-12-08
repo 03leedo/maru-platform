@@ -44,3 +44,12 @@ def test_mock_every_api_provider_works():
 def test_unknown_model():
     with pytest.raises(KeyError):
         embedding.get("nope", sensitive=False)
+
+
+def test_model_cache_is_durable(monkeypatch, tmp_path):
+    from noticedelta.embedding import local
+
+    monkeypatch.delenv("NOTICEDELTA_EMBED_CACHE", raising=False)
+    assert local.cache_dir().parts[-2:] == ("data", "models")  # 임시 폴더가 아니다
+    monkeypatch.setenv("NOTICEDELTA_EMBED_CACHE", str(tmp_path))
+    assert local.cache_dir() == tmp_path

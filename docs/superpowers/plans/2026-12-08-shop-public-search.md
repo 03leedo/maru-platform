@@ -133,7 +133,7 @@
 - 자료:
   - `help.json`: 객체 배열 40개, 칸 `id`(`faq-001`…), `category`(주문·배송·교환반품·결제·회원), `title`(질문), `body`(답, 2~4문장). 바람마켓(가상)의 배송비·출고 시각·반품 기한(받은 날부터 7일)·환불 시기 등 지어낸 값.
   - `terms-v1.json`/`terms-v2.json`: 조항 배열(칸 `id`=`art-01`…, `title`, `body`) 12조. 2판은 3곳이 바뀐다: 반품 기한 7일→14일, 적립금 유효기간 1년→6개월, 새 조항 1개(개인정보 국외 이전 없음 고지). 데모의 "약관 개정 → 바뀐 조각만" 장면.
-  - `shop-help.app.json`: `sensitivity: public`, 출처 둘(`shop-help`, `shop-terms`, read는 `title`·`body`), `search: {embedding: "intfloat/multilingual-e5-small", public: {origins: ["https://maru.pusan.dev", "http://localhost:3000"], per_minute: 30}}`. engine·subjects·alerts는 검증을 통과하는 가장 작은 모양(알림은 약관 `body` 바뀜 하나).
+  - `shop-help.app.json`: `sensitivity: public`, 출처 둘(`shop_help`, `shop_terms`, read는 `title`·`body`), `search: {embedding: "intfloat/multilingual-e5-small", public: {origins: ["https://maru.pusan.dev", "http://localhost:3000"], per_minute: 30}}`. engine·subjects·alerts는 검증을 통과하는 가장 작은 모양(알림은 약관 `body` 바뀜 하나).
 - 사이트(`web/public/shop/`): 마루와 다른 회사 사이트처럼 보인다(자기 로고 글자 "바람마켓", 다른 색). 검색창 하나, 자주 찾는 질문 칩 4개, 결과 목록(질문 제목, 근거 글, "출처: 고객센터 FAQ · 몇째 항목"). 아래에 작게 "이 검색은 마루 공개 검색 API로 돌아갑니다(가상 쇼핑몰)". API 주소는 `index.html`의 `data-api`(기본 `https://maru-api.pusan.dev`), 앱 id `shop-help`. 실패·429·빈 결과마다 한 줄 안내. 결과 글은 `textContent`로만 넣는다(HTML로 넣지 않는다).
 
 - [ ] **Step 1: Write the failing tests** `tests/test_shop_demo.py`: `test_shop_app_definition_validates`(`AppDefinition.model_validate` + 문제 없음), `test_help_rows_are_fileDrop_ready`(`file_drop.parse` + `propose`가 `id`를 id 칸으로 고른다, 40줄), `test_terms_v2_changes_three_articles`, `test_site_never_uses_innerhtml_for_results`(`shop.js`에 `innerHTML`이 없다).
