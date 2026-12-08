@@ -113,12 +113,14 @@ def test_unhealthy_deploy_rolls_back(env):
     assert calls(env).count("systemctl restart noticedelta-web") == 2  # 새 판, 되돌린 판
 
 
-def test_skips_while_collect_is_running(env):
+def test_waits_for_collect_then_gives_up_without_deploying(env):
+    # 수집 중에는 기다린다. 기다릴 시간이 다 가면 배포하지 않고 실패로 끝낸다(신호는 다음에 다시)
     commit(env["origin"], "app.py", "v2")
-    env["env"]["FAKE_COLLECT"] = "running"
+    env["env"].update(FAKE_COLLECT="running", COLLECT_WAIT_MAX="0")
     r = run(env)
-    assert r.returncode == 0
-    assert head(env) == env["first"]  # 다음 차례에 한다
+    assert r.returncode != 0
+    assert head(env) == env["first"]
+    assert "수집" in r.stdout
 
 
 def test_parser_change_rebuilds_parser_image(env):

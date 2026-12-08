@@ -1,0 +1,10 @@
+[Unit]
+Description=NoticeDelta 배포 신호 지켜보기 (POST /api/deploy-hook이 남긴 파일)
+
+[Path]
+# 웹(noticedelta 계정)이 신호 파일을 바꿔 끼우면 root의 배포 유닛을 부른다
+PathChanged=/opt/noticedelta/data/deploy-request
+Unit=noticedelta-deploy.service
+
+[Install]
+WantedBy=paths.target

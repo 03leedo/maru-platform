@@ -22,6 +22,6 @@ chmod +x deploy/backup.sh
 sudo -u noticedelta /usr/local/bin/uv sync --no-dev --extra postgres --extra web --extra mcp  # mcp: 원격 MCP(/mcp)
 docker build -t noticedelta-parser infra/parser
 
-cp deploy/systemd/*.service deploy/systemd/*.timer /etc/systemd/system/
+cp deploy/systemd/*.service deploy/systemd/*.timer deploy/systemd/*.path /etc/systemd/system/
 systemctl daemon-reload
 echo "설치 끝. .env를 채운 뒤 docs/deploy.md의 '처음 띄우기'를 따르세요."

@@ -66,6 +66,8 @@ def main() -> None:
             for o in os.environ.get("NOTICEDELTA_FRONT_ORIGINS", "").split(",")
             if o.strip()
         ],
+        # 배포 신호(POST /api/deploy-hook): GitHub Actions가 서명해 부른다. 없으면 닫힌다
+        deploy_secret=os.environ.get("NOTICEDELTA_DEPLOY_SECRET") or None,
     )
     uvicorn.run(app, host=args.host, port=args.port)
 

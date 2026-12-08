@@ -1,0 +1,10 @@
+[Unit]
+Description=NoticeDelta 자동 배포 (origin/main 앞으로 감기, 실패하면 되돌리기)
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/noticedelta
+ExecStart=/bin/bash /opt/noticedelta/deploy/autodeploy.sh
+# 수집이 끝나기를 최대 3시간 기다린 뒤 배포한다
+TimeoutStartSec=4h

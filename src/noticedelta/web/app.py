@@ -105,6 +105,8 @@ def create_app(
     front_origins: Collection[str] = (),
     api_rate: int = 120,
     api_write_rate: int = 30,
+    deploy_secret: str | None = None,
+    deploy_trigger: Path | None = None,
 ) -> FastAPI:
     """cipher: 개인정보 금고의 열쇠. 없으면 NOTICEDELTA_VAULT_KEY, 그것도 없으면 개발용 열쇠 파일.
 
@@ -116,6 +118,8 @@ def create_app(
     front_url: 떼어 낸 프론트(Vercel)의 주소. 있으면 / 는 그리로 보내고, 콘솔과 save_app이 대시보드 주소를 준다.
     front_origins: /api/를 부를 수 있는 프론트 출처, api_rate는 1분 한도, api_write_rate는 쓰기의 1분 한도
     (web/dashboard_api.py, web/console_api.py).
+    deploy_secret: 있으면 배포 신호 POST /api/deploy-hook를 연다. 신호는 deploy_trigger 파일에 남는다
+    (web/deploy_hook.py, 배포는 root 유닛이 한다).
     """
     cipher = cipher or vault.load_cipher(ROOT / "data" / "vault.key")
     # 원격 MCP(/mcp)도 이 게이트웨이를 쓴다: 파일을 읽을 파서와, 호출·피드백을 남길 사용 기록을 준다
@@ -405,6 +409,10 @@ def create_app(
     from noticedelta.web import runner_api
 
     runner_api.attach(app, runner_api.Deps(factory=session_factory, guard=guard, clock=now))
+    from noticedelta.web import deploy_hook
+
+    deploy_hook.attach(app, secret=deploy_secret, clock=now,
+                       trigger=deploy_trigger or ROOT / "data" / "deploy-request")  # fmt: skip
 
     # --- 앱의 앞문: 마루가 앱 정의에서 만드는 화면 (web/front.py) ---
 
