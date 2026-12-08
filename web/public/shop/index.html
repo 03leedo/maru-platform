@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>고객센터 · 바람마켓 (가상)</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="shop.css">
+</head>
+<body data-api="https://maru-api.pusan.dev" data-app="shop-help">
+<header class="top">
+  <a class="brand" href="./">바람<span>마켓</span></a>
+  <nav aria-label="쇼핑몰 메뉴">
+    <a href="./">카테고리</a><a href="./">오늘의 특가</a><a href="./">새로 들어온</a>
+    <a href="./" aria-current="page">고객센터</a>
+  </nav>
+  <span class="fake">가상 쇼핑몰</span>
+</header>
+
+<main>
+  <section class="ask">
+    <h1>무엇을 도와드릴까요?</h1>
+    <form id="ask" role="search">
+      <label class="sr" for="q">고객센터 검색</label>
+      <input id="q" name="q" type="search" autocomplete="off" maxlength="200"
+             placeholder="예: 반품 언제까지 돼요?">
+      <button type="submit">찾기</button>
+    </form>
+    <div class="chips" aria-label="자주 찾는 질문">
+      <button type="button" data-q="반품 언제까지 돼요">반품 언제까지 돼요</button>
+      <button type="button" data-q="오늘 주문하면 언제 와요">오늘 주문하면 언제 와요</button>
+      <button type="button" data-q="포인트 유효기간">포인트 유효기간</button>
+      <button type="button" data-q="돈 언제 돌려받아요">돈 언제 돌려받아요</button>
+    </div>
+  </section>
+
+  <section class="answers" aria-live="polite">
+    <p id="status" class="status">자주 묻는 질문과 이용약관에서 답을 찾아 드려요.</p>
+    <ol id="results" class="results"></ol>
+  </section>
+
+  <section class="topics" aria-label="분야별 도움말">
+    <div><b>주문</b><span>취소·변경·영수증</span></div>
+    <div><b>배송</b><span>배송비·출고·새벽 배송</span></div>
+    <div><b>교환·반품</b><span>기한·배송비·하자</span></div>
+    <div><b>결제·환불</b><span>환불 시기·할부·쿠폰</span></div>
+    <div><b>회원</b><span>적립금·등급·개인정보</span></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>바람마켓은 발표용으로 지어낸 가상 쇼핑몰입니다. 이 페이지의 검색은 마루 공개 검색 API로 돌아갑니다(토큰 없이, 이 사이트에서만).</p>
+</footer>
+<script src="shop.js"></script>
+</body>
+</html>

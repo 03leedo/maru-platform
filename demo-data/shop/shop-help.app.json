@@ -1,0 +1,103 @@
+{
+  "kind": "app",
+  "id": "shop-help",
+  "version": 1,
+  "title": "(가상) 바람마켓 고객센터",
+  "owner": "person:demo",
+  "sensitivity": "public",
+  "sources": [
+    {
+      "id": "shop_help",
+      "read": [
+        "category",
+        "title",
+        "body"
+      ]
+    },
+    {
+      "id": "shop_terms",
+      "read": [
+        "title",
+        "body"
+      ]
+    }
+  ],
+  "engine": {
+    "kind": "change_impact@1",
+    "fields": {
+      "policy": {
+        "type": "text",
+        "from": "extract",
+        "guide": "고객에게 알릴 정책 내용(반품 기한, 배송비, 적립금 유효기간 등). 한 문장",
+        "keywords": [
+          "반품|환불|배송비|적립금|철회"
+        ]
+      }
+    }
+  },
+  "subjects": {
+    "model": "watchlist"
+  },
+  "alerts": {
+    "rules": [
+      {
+        "on": "field_changed",
+        "fields": [
+          "policy"
+        ]
+      }
+    ],
+    "channels": [
+      "inbox"
+    ],
+    "hold": {
+      "mass_impact": 20,
+      "min_confidence": 0.7
+    }
+  },
+  "budget": {
+    "llm_usd_per_month": 5.0,
+    "on_exceed": "pause_extraction"
+  },
+  "labels": {
+    "fields": {
+      "policy": "정책"
+    }
+  },
+  "dashboard": {
+    "title": "바람마켓 고객센터",
+    "blocks": [
+      {
+        "type": "metric",
+        "what": "open_items"
+      },
+      {
+        "type": "metric",
+        "what": "changed_7d"
+      },
+      {
+        "type": "changes",
+        "days": 30,
+        "fields": [
+          "policy"
+        ]
+      },
+      {
+        "type": "search"
+      },
+      {
+        "type": "sources"
+      }
+    ]
+  },
+  "search": {
+    "embedding": "intfloat/multilingual-e5-small",
+    "public": {
+      "origins": [
+        "https://maru.pusan.dev",
+        "http://localhost:3000"
+      ],
+      "per_minute": 30
+    }
+  }
+}
