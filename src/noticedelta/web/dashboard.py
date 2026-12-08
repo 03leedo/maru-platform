@@ -193,6 +193,17 @@ def _deadlines(session: Session, app: AppDefinition, b: DeadlinesBlock, *, now: 
     return {"field": b.field, "label": _labels(app).get(b.field, b.field), "rows": out}
 
 
+CHANGED_LISTS = ("added", "removed", "modified", "unknown")
+
+
+def _paragraphs(c: dict | None) -> int:
+    """바뀐 문단 수. 수집이 남기는 모양(목록마다 문단 id)이면 바뀐 목록만 더하고, 옛 모양({문단: 종류})은 키 수."""
+    c = c or {}
+    if any(k in c for k in CHANGED_LISTS):
+        return sum(len(c.get(k) or ()) for k in CHANGED_LISTS)
+    return len(c)
+
+
 def _changes(session: Session, app: AppDefinition, b: ChangesBlock, *, now: datetime) -> dict:
     events = _changed_events(session, app, now=now, days=b.days, limit=MAX_ROWS)
     versions = [v for e, _ in events for v in (e.from_version_id, e.to_version_id) if v]
@@ -210,7 +221,7 @@ def _changes(session: Session, app: AppDefinition, b: ChangesBlock, *, now: date
                                "before": _shown(before), "after": _shown(after)})  # fmt: skip
         rows.append({"item_id": item.id, "title": item.title, "url": links.get(item.id),
                      "at": calc._utc(e.created_at).isoformat(),
-                     "paragraphs": len(e.changed_lineages or {}), "fields": fields})  # fmt: skip
+                     "paragraphs": _paragraphs(e.changed_lineages), "fields": fields})  # fmt: skip
     return {"rows": rows}
 
 

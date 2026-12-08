@@ -164,3 +164,11 @@ def test_subscriptions_and_judgments_move_from_profile_to_person(tmp_path):
     command.downgrade(migrate.config(url), "0018")
     fks = sa.inspect(make_engine(url)).get_foreign_keys("judgment")
     assert "profile" in {fk["referred_table"] for fk in fks}
+
+
+def test_change_event_created_at_is_indexed(tmp_path):
+    # 대시보드의 7일 블록이 기간 조건으로 바뀜 기록을 훑지 않게
+    engine = make_engine(f"sqlite:///{tmp_path / 'i.db'}")
+    migrate.upgrade(engine)
+    cols = [i["column_names"] for i in sa.inspect(engine).get_indexes("change_event")]
+    assert ["created_at"] in cols

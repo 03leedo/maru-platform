@@ -244,3 +244,28 @@ def test_change_rows_query_is_limited(db):
     build(db, [{"type": "changes", "days": 7}])
     reads = [q for q in seen if "from change_event" in q]
     assert reads and all(" limit " in q for q in reads)
+
+
+def test_paragraphs_count_changed_lists_in_recorded_shape(db):
+    # 실제 수집(history.record_change)이 남기는 모양: 목록마다 문단 id
+    with db() as s:
+        ev = s.query(models.ChangeEvent).filter_by(item_id="A").one()
+        ev.changed_lineages = {"added": ["p9"], "removed": [], "modified": ["p3", "p7"],
+                               "unknown": [], "unchanged": ["p1", "p2", "p4"]}  # fmt: skip
+        s.commit()
+    rows = build(db, [{"type": "changes", "days": 7}])["blocks"][0]["data"]["rows"]
+    assert rows[0]["paragraphs"] == 3  # 더한 1 + 고친 2, 그대로인 문단은 세지 않는다
+
+
+def test_limit_keeps_every_in_range_row(db, monkeypatch):
+    from noticedelta.web import dashboard
+
+    with db() as s:  # 기간 안 1개를 더하고(B), 경계 밖이지만 넉넉한 아래 경계 안인 줄(C)
+        s.add(models.ChangeEvent(item_id="B", from_version_id=None, to_version_id="Bv1",
+                                 changed_lineages={}, created_at=NOW - timedelta(days=3)))  # fmt: skip
+        s.add(models.ChangeEvent(item_id="C", from_version_id=None, to_version_id="Cv1",
+                                 changed_lineages={}, created_at=NOW - timedelta(days=7, hours=1)))  # fmt: skip
+        s.commit()
+    monkeypatch.setattr(dashboard, "MAX_ROWS", 2)
+    rows = build(db, [{"type": "changes", "days": 7}])["blocks"][0]["data"]["rows"]
+    assert [r["item_id"] for r in rows] == ["A", "B"]
