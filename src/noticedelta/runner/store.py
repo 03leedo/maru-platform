@@ -36,6 +36,9 @@ create table if not exists segments (
 create index if not exists segments_doc on segments (key, version);
 create virtual table if not exists seg_fts using fts5(text, tokenize='trigram');  -- rowid = segments.id
 create table if not exists meta (name text primary key, value text not null);
+create table if not exists seg_vec (  -- 조각 벡터(float32), 모델마다 따로. id = segments.id
+  id integer not null, model text not null, v blob not null, primary key (id, model)
+);
 """
 
 

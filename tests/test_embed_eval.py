@@ -51,3 +51,25 @@ def test_revised_contract_changes_three_places():
     a = {c.strip() for c in old.split("\n\n")}
     b = {c.strip() for c in new.split("\n\n")}
     assert len(b - a) == 3  # 대금 지급, 종료 사유, 새 분쟁 조항(머리+본문이 한 덩어리)
+
+
+class _Fake:
+    model, dim = "fake/2", 2
+
+    def embed(self, texts, *, kind):
+        return [[1.0, 0.0] if ("월급" in t or "급여" in t) else [0.0, 1.0] for t in texts]
+
+
+def test_evaluate_hybrid_with_fake(tmp_path):
+    folder, queries = _corpus(tmp_path)
+    r = embed_eval.evaluate(folder, queries, mode="hybrid", model="fake/2",
+                            db=tmp_path / "h.db", embedder=_Fake())  # fmt: skip
+    assert r["recall_at_5"] == 1.0  # '월급날'을 벡터가 '급여' 조각으로 잇는다
+    assert r["embed_seconds"] >= 0
+
+
+def test_evaluate_keyword_or_counts_any_term(tmp_path):
+    folder, queries = _corpus(tmp_path)
+    queries = [{"q": "말일에 지급 없는낱말", "doc": "a.md", "answers": ["말일에 지급"]}]
+    r = embed_eval.evaluate(folder, queries, mode="keyword_or", model=None, db=tmp_path / "o.db")
+    assert r["recall_at_5"] == 1.0

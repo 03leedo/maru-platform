@@ -17,11 +17,22 @@ import tempfile
 import time
 from pathlib import Path
 
-from noticedelta.runner.search import search
+from noticedelta import embedding
+from noticedelta.runner import vectors
+from noticedelta.runner.search import hybrid, search
 from noticedelta.runner.store import RunnerStore
 from noticedelta.runner.watch import scan
 
 K = 5
+
+
+class _NoVectors:
+    """벡터가 없는 모델: hybrid가 키워드(낱말 OR) 갈래만 쓴다. 임베딩이 더하는 몫을 가르려고 잰다."""
+
+    model, dim = "none", 0
+
+    def embed(self, texts, *, kind):  # pragma: no cover - 벡터가 없어 부르지 않는다
+        return []
 
 
 def _hit(hits, q: dict) -> bool:
@@ -30,19 +41,32 @@ def _hit(hits, q: dict) -> bool:
 
 def evaluate(folder: Path, queries: list[dict], *, mode: str, model: str | None, db: Path,
              embedder=None) -> dict:  # fmt: skip
-    if mode != "keyword":
+    if mode not in ("keyword", "keyword_or", "hybrid"):
         raise ValueError(f"모르는 방식: {mode}")
     store = RunnerStore(db)
     t0 = time.perf_counter()
     scan(folder, store, parser=None)
     index_seconds = time.perf_counter() - t0
+    embed_seconds = 0.0
+    if mode == "hybrid":
+        emb = embedder or embedding.get(model, sensitive=True)
+        emb.embed(["준비"], kind="query")  # 모델 읽기(내려받기)는 시간에서 뺀다
+        t0 = time.perf_counter()
+        vectors.embed_pending(store, emb)
+        embed_seconds = time.perf_counter() - t0
+        find = lambda text: hybrid(store, text, embedder=emb, limit=K).hits  # noqa: E731
+    elif mode == "keyword_or":
+        find = lambda text: hybrid(store, text, embedder=_NoVectors(), limit=K).hits  # noqa: E731
+    else:
+        find = lambda text: search(store, text, limit=K)  # noqa: E731
     found, t1 = 0, time.perf_counter()
     for q in queries:
-        found += _hit(search(store, q["q"], limit=K), q)
+        found += _hit(find(q["q"]), q)
     ms = (time.perf_counter() - t1) * 1000 / max(len(queries), 1)
     store.db.close()
     return {"mode": mode, "model": model, "recall_at_5": found / max(len(queries), 1),
-            "ms_per_query": ms, "index_seconds": index_seconds, "n": len(queries)}  # fmt: skip
+            "ms_per_query": ms, "index_seconds": index_seconds, "embed_seconds": embed_seconds,
+            "n": len(queries)}  # fmt: skip
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -55,16 +79,16 @@ def main(argv: list[str] | None = None) -> int:
     queries = json.loads(args.queries.read_text(encoding="utf-8"))
     runs = []
     for mode in args.modes.split(","):
-        models = [None] if mode == "keyword" else [m for m in args.models.split(",") if m]
+        models = [None] if mode != "hybrid" else [m for m in args.models.split(",") if m]
         for model in models:
             with tempfile.TemporaryDirectory() as tmp:
                 runs.append(evaluate(args.folder, queries, mode=mode, model=model,
                                      db=Path(tmp) / "r.db"))  # fmt: skip
-    print("| 방식 | 모델 | recall@5 | ms/질문 | 색인 초 |")
-    print("|---|---|---|---|---|")
+    print("| 방식 | 모델 | recall@5 | ms/질문 | 색인 초 | 임베딩 초 |")
+    print("|---|---|---|---|---|---|")
     for r in runs:
         print(f"| {r['mode']} | {r['model'] or '-'} | {r['recall_at_5']:.2f} | "
-              f"{r['ms_per_query']:.1f} | {r['index_seconds']:.1f} |")  # fmt: skip
+              f"{r['ms_per_query']:.1f} | {r['index_seconds']:.1f} | {r['embed_seconds']:.1f} |")  # fmt: skip
     return 0
 
 
