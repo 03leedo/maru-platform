@@ -215,6 +215,21 @@ labels:
 - 화면은 떼어 낸 프론트(`web/`)의 `/dashboard`가 그린다. 데이터는 읽기 전용 API `GET /api/apps/<앱>/dashboard`에서 받는다(그 앱의 소유자·관리자만, 링크 토큰을 Bearer로).
 - `dashboard`가 없으면 정의의 해시가 바뀌지 않는다(예전 앱은 그대로).
 
+### 검색 (선택, 2026-12-08)
+
+앱 관리자는 `search` 칸으로 앱 검색을 고른다.
+
+```json
+"search": {
+  "embedding": "intfloat/multilingual-e5-small",
+  "public": {"origins": ["https://shop.example"], "per_minute": 30}
+}
+```
+
+- `embedding`: 키워드와 순위 섞기(RRF)로 합칠 임베딩 모델. 없으면 키워드만. 고를 수 있는 모델은 `noticedelta.embedding.MODELS`(직접 돌리는 모델, 가짜 API 모델). `sensitive` 앱은 바깥 API 모델을 고를 수 없다.
+- `public`: 토큰 없이 부르는 공개 검색(`GET /api/public/apps/<앱>/search?q=`). 앱 관리자가 켜고 켠 판에만 적용된다. `origins`(1~5개, `https://호스트[:포트]`, 개발용 `http://localhost`)에서 온 브라우저 요청만 받는다. 보낸 주소마다 `per_minute`(1~120, 기본 30), 앱 전체로 분당 600번까지. 공개되는 것은 이 앱 출처의 조각 글뿐이다(사람·구독·판정·알림은 나오지 않는다). `sensitive` 앱은 켤 수 없다.
+- `search`가 없으면 정의의 해시가 바뀌지 않는다.
+
 ## 8. 검증 규칙 (앱을 저장하기 전에)
 
 - 출처는 카탈로그에 있고 소유자가 쓸 수 있어야 한다(사용자 출처는 소유자만). `read`의 키는 그 출처가 내는 키여야 한다.
