@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 답과 화면 글은 한국어. 가상 자료만: 쇼핑몰 이름은 "바람마켓(가상)", 실제 회사·상품·다른 회사 약관 글 금지.
-- 공개 검색은 `sensitivity: public` 앱만 켤 수 있다. `sensitive` 앱은 API 임베딩 모델을 고를 수 없다(계획 1 `embedding.get(..., sensitive=True)`).
+- 공개 검색은 **앱 관리자(주인·관리자)가 앱 정의에서 켠다**(운영자 검토 없음, 사용자 결정 2026-12-08). 켠 판에만 적용되고, `sensitive` 앱은 켤 수 없다. 공개되는 것은 그 앱 출처의 조각 글뿐이다(구독자·판정·알림·사람 정보는 어떤 경우에도 나오지 않는다). `sensitive` 앱은 API 임베딩 모델을 고를 수 없다(계획 1 `embedding.get(..., sensitive=True)`).
 - API 임베딩 모델은 가짜(mock)다. 유료 API를 진짜로 켜지 않는다.
 - `search`가 없는 앱(지금 앱 전부)의 내용 해시·동작은 그대로다. NoticeDelta(grant-alerts)는 임베딩을 켜지 않는다.
 - 공개 검색 응답에는 내부 id(사람·토큰·조각 id)를 싣지 않는다. 본문은 지금처럼 `guard()`로 가린 뒤 자른다.
@@ -55,14 +55,14 @@
   - `class SearchSpec(_Strict)`: `embedding: str | None = None` (`embedding.MODELS`의 id), `public: PublicSearch | None = None`.
   - `AppDefinition.search: SearchSpec | None = None` (없으면 해시가 그대로 — `agent`, `dashboard`와 같은 방식).
   - 검증 문제(기존 problems 목록 방식, 길 이름은 `search.…`):
-    - `search.public`: `sensitivity`가 `public`이 아니면 "공개 검색은 공개 등급 앱만 켤 수 있다"
+    - `search.public`: `sensitivity`가 `sensitive`이면 "민감 등급 앱은 공개 검색을 켤 수 없다" (public·personal은 된다)
     - `search.embedding`: 모르는 모델이면 "고를 수 없는 임베딩 모델"; `sensitive` 앱이 바깥 API 모델이면 "sensitive 앱은 외부 모델로 보내지 않는다"
 
-- [ ] **Step 1: Write the failing tests** (grant-alerts 정의를 복사해 고치는 기존 `problems` 도우미를 쓴다): `test_search_absent_keeps_hash`(search 없는 정의 해시 == 기존 해시), `test_public_search_needs_public_app`(personal + public → 문제), `test_public_search_origin_shape`(`"http://evil.test"` → 문제, `"https://maru.pusan.dev"` 통과), `test_sensitive_app_refuses_api_embedding`, `test_unknown_embedding_model`, `test_public_app_with_local_embedding_ok`.
+- [ ] **Step 1: Write the failing tests** (grant-alerts 정의를 복사해 고치는 기존 `problems` 도우미를 쓴다): `test_search_absent_keeps_hash`(search 없는 정의 해시 == 기존 해시), `test_public_search_refused_for_sensitive_app`(sensitive + public → 문제), `test_public_search_allowed_for_personal_app`(grant-alerts에 public만 더해도 통과, 임베딩 없이), `test_public_search_origin_shape`(`"http://evil.test"` → 문제, `"https://maru.pusan.dev"` 통과), `test_sensitive_app_refuses_api_embedding`, `test_unknown_embedding_model`, `test_public_app_with_local_embedding_ok`.
 - [ ] **Step 2: Run** `uv run python -m pytest tests/test_appspec.py -q` — Expected: 새 테스트 FAIL.
 - [ ] **Step 3: Implement**, 그리고 `docs/app-schema.json`을 `AppDefinition.model_json_schema(by_alias=True)`로 다시 쓰고 `docs/app-spec.md`에 `search` 절(칸, 규칙, 예)을 더한다.
 - [ ] **Step 4: Run** `tests/test_appspec.py` 전부 — Expected: PASS(스키마 파일 테스트 포함).
-- [ ] **Step 5: Commit** `feat: 앱 정의 search 칸 — 임베딩 모델과 공개 검색(공개 등급만, 허용 출처·분당 한도)`
+- [ ] **Step 5: Commit** `feat: 앱 정의 search 칸 — 임베딩 모델과 공개 검색(앱 관리자가 켬, 민감 등급 제외, 허용 출처·분당 한도)`
 
 ---
 
@@ -119,7 +119,8 @@
 - [ ] **Step 2: Run** — Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `tests/test_public_search.py tests/test_dashboard_api.py` 그리고 전체 — Expected: PASS.
-- [ ] **Step 5: Commit** `feat: 공개 검색 — 토큰 없이, 허용한 사이트에서만, 주소·앱 한도`
+- [ ] **Step 5: 켤 때 경고**: 앱 정의를 미리 돌려 보는 응답(콘솔이 판을 저장·켜기 전에 보는 것, `app_tools`의 검증/미리보기 결과)에 `search.public`이 새로 켜지면 경고 한 줄 "이 출처 N개(…)의 글을 허용한 사이트에서 누구나 검색할 수 있게 됩니다"를 싣는다. 테스트 `test_enabling_public_search_warns`. 
+- [ ] **Step 6: Commit** `feat: 공개 검색 — 토큰 없이, 허용한 사이트에서만, 주소·앱 한도, 켤 때 경고`
 
 ---
 
