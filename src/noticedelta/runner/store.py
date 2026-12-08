@@ -36,6 +36,9 @@ create table if not exists segments (
 create index if not exists segments_doc on segments (key, version);
 create virtual table if not exists seg_fts using fts5(text, tokenize='trigram');  -- rowid = segments.id
 create table if not exists meta (name text primary key, value text not null);
+create table if not exists seg_vec (  -- 조각 벡터(float32), 모델마다 따로. id = segments.id
+  id integer not null, model text not null, v blob not null, primary key (id, model)
+);
 """
 
 
@@ -91,6 +94,19 @@ class RunnerStore:
             (key,),
         )
         return [Segment(k, t, h, json.loads(loc), o, lin) for k, t, h, loc, o, lin in rows]
+
+    def segments_at(self, key: str, version: int) -> list[Segment]:
+        """그 판의 조각(옛 판도 남아 있다). 바뀐 곳 보기에 쓴다."""
+        rows = self.db.execute(
+            "select kind, text, text_hash, locator, ord, lineage from segments "
+            "where key = ? and version = ? order by ord",
+            (key, version),
+        )
+        return [Segment(k, t, h, json.loads(loc), o, lin) for k, t, h, loc, o, lin in rows]
+
+    def versions_of(self, key: str) -> list[int]:
+        return [r[0] for r in self.db.execute(
+            "select no from versions where key = ? order by no", (key,))]  # fmt: skip
 
     def changes(self, limit: int = 20) -> list[Change]:
         rows = self.db.execute(

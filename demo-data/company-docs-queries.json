@@ -1,0 +1,246 @@
+[
+ {
+  "q": "A사 계약 해지 조건",
+  "doc": "contracts/a-supply-contract.md",
+  "answers": [
+   "계약을 끝낼 수 있다",
+   "계약 종료 사유"
+  ],
+  "exact": false
+ },
+ {
+  "q": "부품 불량이면 어떻게 돼",
+  "doc": "contracts/a-supply-contract.md",
+  "answers": [
+   "무상으로 교환"
+  ],
+  "exact": false
+ },
+ {
+  "q": "부품값은 언제 줘?",
+  "doc": "contracts/a-supply-contract.md",
+  "answers": [
+   "대금을 현금으로",
+   "대금 지급"
+  ],
+  "exact": false
+ },
+ {
+  "q": "기계 고장 나면 몇 시간 만에 와",
+  "doc": "contracts/b-maintenance-contract.md",
+  "answers": [
+   "4시간 안에"
+  ],
+  "exact": false
+ },
+ {
+  "q": "유지보수 계약 자동 갱신",
+  "doc": "contracts/b-maintenance-contract.md",
+  "answers": [
+   "1년 더 이어진다"
+  ],
+  "exact": false
+ },
+ {
+  "q": "설계 프로그램 몇 명까지 쓸 수 있어",
+  "doc": "contracts/c-software-license.md",
+  "answers": [
+   "동시 사용자 50명"
+  ],
+  "exact": false
+ },
+ {
+  "q": "라이선스 감사",
+  "doc": "contracts/c-software-license.md",
+  "answers": [
+   "사용자 수를 확인"
+  ],
+  "exact": false
+ },
+ {
+  "q": "사무실 일찍 빼면 돈 얼마나 내",
+  "doc": "contracts/office-lease.md",
+  "answers": [
+   "위약금"
+  ],
+  "exact": false
+ },
+ {
+  "q": "이사 나갈 때 인테리어 철거",
+  "doc": "contracts/office-lease.md",
+  "answers": [
+   "처음 상태로 돌려놓는다"
+  ],
+  "exact": false
+ },
+ {
+  "q": "택배 중에 제품 깨지면 보상",
+  "doc": "contracts/logistics-contract.md",
+  "answers": [
+   "출고 가격 전액"
+  ],
+  "exact": false
+ },
+ {
+  "q": "배달 늦으면 운임 깎아 주나",
+  "doc": "contracts/logistics-contract.md",
+  "answers": [
+   "운임의 5%"
+  ],
+  "exact": false
+ },
+ {
+  "q": "D사랑 맺은 기밀 계약 기간",
+  "doc": "contracts/nda-d.md",
+  "answers": [
+   "3년 동안 이어진다"
+  ],
+  "exact": false
+ },
+ {
+  "q": "컨설팅 보고서 소유권",
+  "doc": "contracts/consulting-contract.md",
+  "answers": [
+   "저작권은"
+  ],
+  "exact": false
+ },
+ {
+  "q": "청소하는 사람 바꿔 달라고 할 수 있나",
+  "doc": "contracts/cleaning-contract.md",
+  "answers": [
+   "작업자를 바꾼다"
+  ],
+  "exact": false
+ },
+ {
+  "q": "환율 때문에 원가 오른 이야기",
+  "doc": "meetings/2026-09-01-weekly.md",
+  "answers": [
+   "수입 부품값이 4%"
+  ],
+  "exact": false
+ },
+ {
+  "q": "새 센서 판매 가격",
+  "doc": "meetings/2026-09-08-launch.md",
+  "answers": [
+   "출고가는 개당"
+  ],
+  "exact": false
+ },
+ {
+  "q": "해킹 메일 사고 후속 조치",
+  "doc": "meetings/2026-09-15-security.md",
+  "answers": [
+   "비밀번호를 바꾸게",
+   "모의 훈련"
+  ],
+  "exact": false
+ },
+ {
+  "q": "내년 자동화 투자 금액",
+  "doc": "meetings/2026-09-22-budget.md",
+  "answers": [
+   "3라인 자동화"
+  ],
+  "exact": false
+ },
+ {
+  "q": "개발자 채용 몇 명",
+  "doc": "meetings/2026-09-29-hiring.md",
+  "answers": [
+   "펌웨어 개발자 3명"
+  ],
+  "exact": false
+ },
+ {
+  "q": "추운 데서 센서 오작동 원인",
+  "doc": "meetings/2026-10-06-complaints.md",
+  "answers": [
+   "저온 시험을 건너뛴"
+  ],
+  "exact": false
+ },
+ {
+  "q": "월급날",
+  "doc": "hr/payroll.md",
+  "answers": [
+   "매달 25일"
+  ],
+  "exact": false
+ },
+ {
+  "q": "야근 수당 얼마",
+  "doc": "hr/payroll.md",
+  "answers": [
+   "1.5배"
+  ],
+  "exact": false
+ },
+ {
+  "q": "결혼하면 쉬는 날 며칠",
+  "doc": "hr/leave-policy.md",
+  "answers": [
+   "본인 결혼은 5일"
+  ],
+  "exact": false
+ },
+ {
+  "q": "집에서 일하는 날 일주일에 몇 번",
+  "doc": "hr/remote-work.md",
+  "answers": [
+   "일주일에 이틀"
+  ],
+  "exact": false
+ },
+ {
+  "q": "회사 그만두려면 언제 말해야 해",
+  "doc": "hr/resignation.md",
+  "answers": [
+   "30일 전까지 사직서"
+  ],
+  "exact": false
+ },
+ {
+  "q": "제14조 비밀 유지",
+  "doc": "contracts/a-supply-contract.md",
+  "answers": [
+   "밖에 알리지 않는다",
+   "제14조 비밀 유지"
+  ],
+  "exact": true
+ },
+ {
+  "q": "GT-200 출시일",
+  "doc": "meetings/2026-09-08-launch.md",
+  "answers": [
+   "11월 3일"
+  ],
+  "exact": true
+ },
+ {
+  "q": "출장 숙박비",
+  "doc": "hr/travel-expense.md",
+  "answers": [
+   "12만 원"
+  ],
+  "exact": true
+ },
+ {
+  "q": "종합 건강검진",
+  "doc": "hr/benefits.md",
+  "answers": [
+   "종합 건강검진"
+  ],
+  "exact": true
+ },
+ {
+  "q": "자격증 축하금",
+  "doc": "hr/training.md",
+  "answers": [
+   "축하금 20만 원"
+  ],
+  "exact": true
+ }
+]

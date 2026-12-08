@@ -27,6 +27,7 @@ LAYERS: dict[str, list[str]] = {
         "db",
         "document",
         "drift",  # 출처 형식 변화 감시
+        "embedding",  # 임베딩 모델 등록부: 직접 돌리는 모델과 가짜 API 모델
         "events",  # 이벤트 봉투, 타입 등록부, 구독 → 작업 큐
         "flight",  # 비행 기록기: 묶음과 기록, 출력의 정규형과 해시
         "jobs",
