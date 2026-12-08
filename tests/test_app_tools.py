@@ -321,3 +321,15 @@ def test_save_app_gives_a_dashboard_link_without_the_token(tmp_path, monkeypatch
     data = definition(version=2) | {"dashboard": {"blocks": [{"type": "sources"}]}}
     saved = call(factory, gate, sid, "save_app", definition=data)
     assert saved["dashboard_url"] == "https://maru-front.example/dashboard#app=my-deadlines&v=2"
+
+
+def test_enabling_public_search_warns(env):
+    factory, gate, _ = env
+    sid = session(factory, gate, "p1")
+    plain = call(factory, gate, sid, "check_app", definition=definition())
+    assert plain["ok"] and "warnings" not in plain
+    public = {**definition(), "search": {"public": {"origins": ["https://shop.example"]}}}
+    out = call(factory, gate, sid, "check_app", definition=public)
+    assert out["ok"]
+    [w] = out["warnings"]
+    assert "누구나 검색" in w and "https://shop.example" in w and "kstartup" in w

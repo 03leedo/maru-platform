@@ -101,6 +101,18 @@ def owner_only(db: Session, person_id: str | None, args: dict) -> str | None:
     return None
 
 
+def public_search_warning(app: AppDefinition, on: AppDefinition | None) -> str | None:
+    """공개 검색을 새로 켜거나 허용 사이트를 바꾸면, 무엇이 누구에게 열리는지 한 줄로 알린다."""
+    new = app.search.public if app.search else None
+    old = on.search.public if on is not None and on.search else None
+    if new is None or (old is not None and set(old.origins) == set(new.origins)):
+        return None
+    ids = ", ".join(u.id for u in app.sources)
+    return (f"공개 검색을 켜면 이 출처 {len(app.sources)}개({ids})의 글을 "
+            f"{', '.join(new.origins)}에서 누구나 검색할 수 있게 됩니다. "
+            "사람·구독·판정·알림은 나오지 않습니다.")  # fmt: skip
+
+
 def backtest_preview(
     cassettes: Path, factory: Callable[[], Session], *, model: str = "pickle-general"
 ) -> Preview:
@@ -218,7 +230,13 @@ def app_tools(
         if app is not None and (bad := _unknown_tools(app)):
             problems.append(bad)
             app = None
-        return {"ok": app is not None, "problems": problems}
+        out: dict[str, Any] = {"ok": app is not None, "problems": problems}
+        if app is not None:
+            with factory() as s:
+                warning = public_search_warning(app, app_registry.current(s, app.id))
+            if warning:
+                out["warnings"] = [warning]
+        return out
 
     def validate_definition(args: dict) -> str | None:
         if not isinstance(args.get("definition"), dict):

@@ -12,7 +12,6 @@ from pathlib import Path
 
 from noticedelta.embedding import Kind, ModelSpec
 
-
 ROOT = Path(__file__).resolve().parents[3]
 
 

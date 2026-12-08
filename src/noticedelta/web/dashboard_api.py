@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from starlette.middleware.cors import CORSMiddleware
 
-from noticedelta import app_registry, people
+from noticedelta import app_registry, app_search, people
 from noticedelta.agent import SERVER_NAME, source_attribution
 from noticedelta.appspec import AppDefinition
 from noticedelta.db.models import AppDefinitionRow
@@ -38,6 +38,10 @@ PREFIX = "/api/"
 RATE = 120  # 1분에
 WRITE_RATE = 30  # 쓰기는 사람마다 1분에
 SEARCH_LIMIT = 10
+PUBLIC_APP_RATE = (
+    600  # 공개 검색, 앱 하나에 1분에(프록시 뒤라 주소가 하나로 보여도 걸리는 전체 한도)
+)
+MAX_QUERY = 200
 REASONS = {
     413: "본문이 너무 크다",
     415: "쓰기는 JSON 본문(Content-Type: application/json)이나 파일 올리기로 보낸다",
@@ -175,15 +179,41 @@ def _version(
     return (AppDefinition.model_validate(row.body) if row else None), enabled
 
 
+def _safe_urls(hits: list[dict]) -> list[dict]:
+    for h in hits:  # 출처가 준 javascript: 같은 주소는 내지 않는다
+        url = h.get("url") or ""
+        h["url"] = url if url.lower().startswith(("http://", "https://")) else None
+    return hits
+
+
 def attach(app: FastAPI, factory: Callable[[], Session], *, clock: Callable[[], datetime],
            root: Callable[[], Path | None], origins: Collection[str], rate: int | None = None,
-           guard: Guard | None = None) -> None:  # fmt: skip
+           guard: Guard | None = None,
+           embedder_for: app_search.EmbedderFor | None = None) -> None:  # fmt: skip
     """guard를 주면 한도는 그 Guard의 것이다(rate를 함께 주면 무시될 것이므로 받지 않는다)."""
     if guard is not None and rate is not None:
         raise ValueError("guard를 주면 rate는 Guard를 만들 때 준다")
     guard = guard or Guard(factory, clock=clock, rate=RATE if rate is None else rate)
     search = next(t for t in item_tools(factory, attribution=source_attribution)
                   if t.name == "search_chunks").handler  # fmt: skip
+    embedder_for = embedder_for or app_search.default_embedder_for()
+    per_address: dict[int, Limiter] = {}
+    per_app: dict[int, Limiter] = {}
+    lock = threading.Lock()
+
+    def limiter(table: dict[int, Limiter], n: int) -> Limiter:
+        with lock:
+            return table.setdefault(n, Limiter(n))
+
+    def hybrid(definition: AppDefinition, q: str) -> dict:
+        model = definition.search.embedding if definition.search else None
+        embedder = embedder_for(model, definition.sensitivity == "sensitive") if model else None
+        with factory() as s:
+            body = app_search.hybrid_chunks(s, [u.id for u in definition.sources], q,
+                                            embedder=embedder, limit=SEARCH_LIMIT,
+                                            attribution=source_attribution)  # fmt: skip
+        body["hits"] = _safe_urls(body["hits"])
+        return body
 
     def who(request: Request, app_id: str) -> tuple[int, str | None]:
         return guard.check(request, app_id)
@@ -201,6 +231,31 @@ def attach(app: FastAPI, factory: Callable[[], Session], *, clock: Callable[[], 
         body |= {"enabled_version": enabled, "preview": definition.version != enabled}
         return JSONResponse(body, headers={"cache-control": "no-store"})
 
+    @app.get(PREFIX + "public/apps/{app_id}/search")
+    def get_public_search(request: Request, app_id: str, q: str = ""):
+        """토큰 없는 검색(웹사이트용). 앱 관리자가 켠 판의 search.public만 따른다."""
+        if not q.split() or len(q) > MAX_QUERY:
+            return _error(400)
+        with factory() as s:
+            definition = app_registry.current(s, app_id)  # 켠 판만(미리보기 판으로 공개되지 않게)
+        public = definition.search.public if definition and definition.search else None
+        if public is None or definition.sensitivity == "sensitive":
+            return _error(404)
+        origin = request.headers.get("origin", "")
+        if origin not in public.origins:
+            return _error(403, "이 앱이 허용한 사이트에서만 부를 수 있다")
+        address = guard.address(request)
+        if limiter(per_app, PUBLIC_APP_RATE).hit(app_id) or limiter(
+            per_address, public.per_minute
+        ).hit(f"{app_id}|{address}"):
+            return _error(429)
+        body = hybrid(definition, q)
+        hits = [{k: h.get(k) for k in ("title", "where", "text", "url", "source")}
+                for h in body["hits"]]  # fmt: skip
+        out = {"hits": hits, "vectors": body["vectors"], "attribution": body.get("attribution", [])}
+        return JSONResponse(out, headers={"cache-control": "no-store", "vary": "Origin",
+                                          "access-control-allow-origin": origin})  # fmt: skip
+
     @app.get(PREFIX + "apps/{app_id}/search")
     def get_search(request: Request, app_id: str, q: str = "", version: int | None = None):
         status, _ = who(request, app_id)
@@ -212,6 +267,8 @@ def attach(app: FastAPI, factory: Callable[[], Session], *, clock: Callable[[], 
             definition, _ = _version(s, app_id, version)
         if definition is None:
             return _error(404)
+        if definition.search is not None and definition.search.embedding:
+            return JSONResponse(hybrid(definition, q), headers={"cache-control": "no-store"})
         # 이 앱이 읽는 출처 안에서만 찾는다
         results = [search(query=q, source=u.id, limit=SEARCH_LIMIT) for u in definition.sources]
         body = merge_hits(results, q.split(), limit=SEARCH_LIMIT)
