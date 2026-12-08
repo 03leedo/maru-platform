@@ -210,3 +210,37 @@ def test_change_rows_are_capped(db, monkeypatch):
     monkeypatch.setattr(dashboard, "MAX_ROWS", 0)
     out = build(db, [{"type": "changes", "days": 7}])
     assert out["blocks"][0]["data"]["rows"] == []
+
+
+def _statements(factory):
+    import sqlalchemy as sa
+
+    seen: list[str] = []
+    engine = factory.kw["bind"]
+    sa.event.listen(engine, "before_cursor_execute", lambda *a: seen.append(a[2].lower()))
+    return seen
+
+
+def test_changed_metric_reads_item_ids_not_event_rows(db):
+    # 7일 숫자 하나에 바뀜 기록 전체(변경 내용 JSON 포함)를 읽어 오지 않는다
+    seen = _statements(db)
+    out = build(db, [{"type": "metric", "what": "changed_7d"}])
+    assert out["blocks"][0]["data"]["value"] == 1
+    reads = [q for q in seen if "change_event" in q]
+    assert reads and not any("changed_lineages" in q for q in reads)
+
+
+def test_changed_metric_boundary_is_exact(db):
+    with db() as s:  # 7일 하고 1시간 전: 넉넉한 아래 경계 안이지만 기간 밖
+        s.add(models.ChangeEvent(item_id="B", from_version_id=None, to_version_id="Bv1",
+                                 changed_lineages={}, created_at=NOW - timedelta(days=7, hours=1)))  # fmt: skip
+        s.commit()
+    out = build(db, [{"type": "metric", "what": "changed_7d"}])
+    assert out["blocks"][0]["data"]["value"] == 1
+
+
+def test_change_rows_query_is_limited(db):
+    seen = _statements(db)
+    build(db, [{"type": "changes", "days": 7}])
+    reads = [q for q in seen if "from change_event" in q]
+    assert reads and all(" limit " in q for q in reads)

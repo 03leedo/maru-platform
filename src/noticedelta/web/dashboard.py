@@ -130,15 +130,32 @@ def _shown(value: Any) -> str:
     return "" if value is None else calc.show(value)
 
 
-def _changed_events(session: Session, app: AppDefinition, *, now: datetime, days: int):
+def _changed_events(session: Session, app: AppDefinition, *, now: datetime, days: int, limit: int):
+    """기간 안의 바뀜 기록을 최근 순으로 limit개까지. 넉넉한 아래 경계로 읽고 정확한 경계로 거른다.
+
+    최근 순이라 경계 밖 줄은 기간 안 줄을 다 지난 뒤에만 나온다. 그래서 limit으로 자른 뒤 걸러도 빠지는 줄이 없다.
+    """
     since = calc._utc(now) - timedelta(days=days)
     rows = session.execute(
         sa.select(ChangeEvent, Item)
         .join(Item, Item.id == ChangeEvent.item_id)
         .where(_in_sources(app), ChangeEvent.created_at >= _naive_floor(since))
         .order_by(ChangeEvent.created_at.desc(), ChangeEvent.id)
+        .limit(limit)
     ).all()
     return [(e, i) for e, i in rows if calc._utc(e.created_at) >= since]
+
+
+def _changed_count(session: Session, app: AppDefinition, *, now: datetime, days: int) -> int:
+    """기간 안에 바뀐 항목 수. 항목마다 마지막 바뀐 시각 하나만 읽는다(바뀜 기록 전체를 읽지 않는다)."""
+    since = calc._utc(now) - timedelta(days=days)
+    last = session.execute(
+        sa.select(ChangeEvent.item_id, sa.func.max(ChangeEvent.created_at))
+        .join(Item, Item.id == ChangeEvent.item_id)
+        .where(_in_sources(app), ChangeEvent.created_at >= _naive_floor(since))
+        .group_by(ChangeEvent.item_id)
+    ).all()
+    return sum(1 for _, at in last if calc._utc(at) >= since)
 
 
 def _metric(session: Session, app: AppDefinition, b: MetricBlock, *, now: datetime) -> dict:
@@ -147,7 +164,7 @@ def _metric(session: Session, app: AppDefinition, b: MetricBlock, *, now: dateti
             sa.select(sa.func.count()).select_from(Item).where(front._open_in(app))
         )
     elif b.what == "changed_7d":
-        value = len({i.id for _, i in _changed_events(session, app, now=now, days=7)})
+        value = _changed_count(session, app, now=now, days=7)
     elif b.what == "alerts_7d":
         value = sum(calc.alerts_by_day(session, [app.id], now=now, days=7).per_app[app.id])
     else:
@@ -177,7 +194,7 @@ def _deadlines(session: Session, app: AppDefinition, b: DeadlinesBlock, *, now: 
 
 
 def _changes(session: Session, app: AppDefinition, b: ChangesBlock, *, now: datetime) -> dict:
-    events = _changed_events(session, app, now=now, days=b.days)[:MAX_ROWS]
+    events = _changed_events(session, app, now=now, days=b.days, limit=MAX_ROWS)
     versions = [v for e, _ in events for v in (e.from_version_id, e.to_version_id) if v]
     values = _values(session, app, versions, b.fields)
     labels = _labels(app)
