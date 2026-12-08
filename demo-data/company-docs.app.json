@@ -1,0 +1,78 @@
+{
+  "kind": "app",
+  "id": "company-docs",
+  "version": 1,
+  "title": "(가상) 가람테크 사내 문서 도우미",
+  "owner": "person:demo",
+  "sensitivity": "personal",
+  "sources": [
+    {
+      "id": "garam_docs",
+      "read": [
+        "title",
+        "body"
+      ]
+    }
+  ],
+  "engine": {
+    "kind": "change_impact@1",
+    "fields": {
+      "rule": {
+        "type": "text",
+        "from": "extract",
+        "guide": "사내 규정·계약에서 바뀐 조건(계약 해지, 휴가, 보안 등). 한 문장",
+        "keywords": [
+          "계약|해지|휴가|보안|규정"
+        ]
+      }
+    }
+  },
+  "subjects": {
+    "model": "watchlist"
+  },
+  "alerts": {
+    "rules": [
+      {
+        "on": "field_changed",
+        "fields": [
+          "rule"
+        ]
+      }
+    ],
+    "channels": [
+      "inbox"
+    ],
+    "hold": {
+      "mass_impact": 20,
+      "min_confidence": 0.7
+    }
+  },
+  "budget": {
+    "llm_usd_per_month": 5.0,
+    "on_exceed": "pause_extraction"
+  },
+  "labels": {
+    "fields": {
+      "rule": "규정"
+    }
+  },
+  "dashboard": {
+    "title": "가람테크 사내 문서 (러너)",
+    "blocks": [
+      {
+        "type": "metric",
+        "what": "changed_7d"
+      },
+      {
+        "type": "changes",
+        "days": 30,
+        "fields": [
+          "rule"
+        ]
+      },
+      {
+        "type": "sources"
+      }
+    ]
+  }
+}

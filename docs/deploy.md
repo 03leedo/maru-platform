@@ -60,7 +60,7 @@ Caddy의 자동 HTTPS는 밖에서 80/443으로 들어와야 인증서를 받는
 ## 처음 띄우기
 
 ```bash
-sudo git clone https://github.com/03leedo/noticedelta /opt/noticedelta
+sudo git clone https://github.com/03leedo/maru-platform /opt/noticedelta
 cd /opt/noticedelta
 sudo bash deploy/setup.sh
 sudo -u noticedelta cp .env.example .env    # 그리고 아래 값을 채운다
