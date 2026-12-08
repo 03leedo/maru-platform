@@ -26,9 +26,9 @@
 ### Task 1: seed_talk
 **Files:** Create `src/noticedelta/talk_demo.py`, `scripts/seed_talk.py`, `demo-data/company-docs.app.json`. Test `tests/test_talk_demo.py`. `tests/test_layers.py`에 `talk_demo`를 앱 층으로.
 
-**Interfaces:** `seed_talk(session, *, root: Path, now: datetime, new_link: bool = False) -> dict` → `{"owner": person_id, "token": str | None, "sources": {id: drops}, "apps": [id@version]}`. `token`은 사람을 새로 만들었거나 `new_link`일 때만.
+**Interfaces:** `seed_talk(session, *, root: Path, now: datetime, owner_token: str | None = None) -> dict` → `{"owner": person_id, "token": str | None, "sources": {id: drops}, "apps": [id@version]}`. `token`은 사람을 새로 만들 때만. 다시 돌릴 때는 `TALK_OWNER_TOKEN`으로 소유자를 밝힌다.
 
-- [ ] 실패하는 테스트: 처음 돌리면 토큰이 나오고 출처 둘·판 둘·켠 앱 둘. 두 번째는 토큰 None, 개수 그대로. 남의 출처면 `SourceTaken`. `new_link`면 같은 사람에게 새 토큰.
+- [ ] 실패하는 테스트: 처음 돌리면 토큰이 나오고 출처 둘·판 둘·켠 앱 둘. 두 번째는 토큰 None, 개수 그대로. 남의 출처면 `SourceTaken`. 남의 앱·거둔 출처·틀린 토큰도 멈춘다.
 - [ ] 구현, 통과, 커밋.
 
 ### Task 2: 서버에서 돌리기 (사용자)
