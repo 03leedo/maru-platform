@@ -46,3 +46,20 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run build
+  deploy:
+    # main의 시험이 통과하면 서버에 배포 신호를 보낸다(docs/deploy.md "자동 배포").
+    # 비밀값은 서명 열쇠 하나뿐이다. 새어도 origin/main에 있는 커밋을 다시 배포하는 것밖에 못 한다.
+    needs: [test, web]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 배포 신호
+        env:
+          SECRET: ${{ secrets.DEPLOY_HOOK_SECRET }}
+          URL: ${{ vars.DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$SECRET" ] || [ -z "$URL" ]; then echo "배포 신호를 설정하지 않았다"; exit 0; fi
+          body=$(printf '{"sha":"%s","at":%s}' "$GITHUB_SHA" "$(date +%s)")
+          sig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/^.*= //')
+          curl -fsS --max-time 20 -X POST "$URL" -H "content-type: application/json" \
+            -H "x-deploy-signature: sha256=$sig" --data "$body"

@@ -143,11 +143,46 @@ sudo -u noticedelta .venv/bin/python scripts/worker.py --backfill
 | 로그 | `journalctl -u noticedelta-collect -n 100` |
 | 작업 큐 | `sudo -u noticedelta .venv/bin/python scripts/worker.py --status` |
 | 지표 | `curl -H "Authorization: Bearer $TOKEN" https://<도메인>/metrics` |
-| 업데이트 | `sudo -u noticedelta git pull && sudo -u noticedelta /usr/local/bin/uv sync --no-dev --extra postgres --extra web && sudo systemctl restart noticedelta-web` |
+| 업데이트 | 자동(아래 "자동 배포"). 손으로는 `sudo /usr/local/sbin/noticedelta-autodeploy` |
 | 규칙을 바꾼 뒤 다시 계산 | 정규화·묶기 규칙이 바뀌면 원문에서 DB를 다시 만든다. SQLite는 `scripts/rebuild.py`, PostgreSQL은 DB를 새로 만들고 `scripts/worker.py`. 라벨이 있으면 끊기므로 먼저 확인한다 |
 | 복원 | `docker exec -i noticedelta-postgres-1 pg_restore -U noticedelta -d noticedelta --clean < db-YYYYMMDD.dump` |
 
 DB 마이그레이션은 스크립트가 시작할 때 저절로 올라간다(`noticedelta.config.open_db`). systemd는 `uv run` 대신 `.venv/bin/python`을 바로 부른다. `uv run`은 실행할 때마다 잠금 파일과 환경을 다시 확인해서, 서비스가 uv와 네트워크 상태에 기대게 되기 때문이다.
+
+## 자동 배포
+
+main에 머지하고 CI가 통과하면 서버가 스스로 새 판을 깐다. 서버를 주기적으로 묻지 않고, SSH 키나 sudo 비밀번호를 GitHub에 두지 않는다.
+
+```
+main에 머지 → CI(test, web) 통과 → deploy 잡이 서명한 POST /api/deploy-hook
+  → 웹(noticedelta 계정)이 서명·시각을 보고 data/deploy-request에 커밋 id를 적는다
+  → noticedelta-deploy.path(root)가 파일이 바뀐 것을 보고 deploy/autodeploy.sh를 부른다
+```
+
+`autodeploy.sh`가 하는 일:
+- 신호의 커밋, 곧 CI를 통과한 그 커밋을 깐다. origin/main에 없는 커밋이면 거절하고, 이미 깐 것보다 옛 커밋이면 그냥 둔다. 손으로 부르면(신호 없음) origin/main을 깐다.
+- 수집 타이머를 멈추고, 도는 수집이 끝나기를 기다린다(최대 3시간). 끝나면 타이머를 다시 켠다.
+- 서버 사본에 커밋하지 않은 수정이 있거나 원격과 갈라졌으면 멈춘다.
+- 의존성을 깔고, `infra/parser/`가 바뀌었으면 파서 이미지를, `deploy/systemd/`가 바뀌었으면 유닛을 다시 깐다.
+- 웹을 다시 띄우고 `/api/site`를 본다. 설치나 확인이 실패하면 마지막으로 잘 깐 커밋(`/var/lib/noticedelta-deploy/deployed`)으로 되돌린다. DB 마이그레이션은 되돌리지 않는다.
+- 배포하는 동안 새 신호가 오면 끝난 뒤 한 번 더 돈다.
+- systemd는 root 소유 자리의 `/usr/local/sbin/noticedelta-autodeploy`를 부른다. 잘 깐 뒤 그 판의 스크립트를 그 자리에 다시 깐다.
+
+비밀값은 서명 열쇠 하나뿐이다. 새어도 할 수 있는 일은 origin/main에 이미 있는 커밋을 다시 배포하는 것이다. 신호는 5분이 지나면 받지 않는다.
+
+켜기(한 번):
+1. 긴 무작위 값을 만든다. 서버 `.env`의 `NOTICEDELTA_DEPLOY_SECRET`과 GitHub 비밀값 `DEPLOY_HOOK_SECRET`에 같은 값을 넣는다.
+2. GitHub 변수 `DEPLOY_HOOK_URL`에 `https://<백엔드 주소>/api/deploy-hook`을 넣는다.
+3. 서버에서:
+
+```bash
+sudo cp deploy/systemd/noticedelta-deploy.* /etc/systemd/system/ && sudo systemctl daemon-reload
+sudo install -m 755 deploy/autodeploy.sh /usr/local/sbin/noticedelta-autodeploy
+sudo systemctl enable --now noticedelta-deploy.path
+sudo systemctl restart noticedelta-web
+```
+
+기록은 `journalctl -u noticedelta-deploy -n 50`으로 본다.
 
 ## 보안에서 정한 것
 

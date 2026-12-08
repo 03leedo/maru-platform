@@ -1,0 +1,13 @@
+[Unit]
+Description=NoticeDelta 자동 배포 (신호의 커밋 깔기, 실패하면 되돌리기)
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/noticedelta
+# root 소유 자리의 스크립트를 부른다. 저장소 안 deploy/autodeploy.sh는 noticedelta 계정이 고칠 수 있는 곳이라
+# 바로 부르지 않는다. 잘 깐 뒤 스크립트가 그 판의 자신을 이 자리에 다시 깐다(setup.sh가 처음 깐다).
+ExecStart=/usr/local/sbin/noticedelta-autodeploy
+StateDirectory=noticedelta-deploy
+# 수집이 끝나기를 최대 3시간 기다린 뒤 배포한다
+TimeoutStartSec=4h
