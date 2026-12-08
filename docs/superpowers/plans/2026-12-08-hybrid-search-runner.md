@@ -84,18 +84,22 @@
 ```python
 from noticedelta import embedding
 
+
 def test_registry_has_local_and_mock_api_models():
     providers = {m.provider for m in embedding.MODELS.values()}
     assert providers == {"local", "gemini", "openai", "voyage", "pickle"}
     assert embedding.MODELS["BAAI/bge-m3"].dim == 1024
 
+
 def test_sensitive_refuses_external_models():
     with pytest.raises(embedding.NotAllowed):
         embedding.get("openai/text-embedding-3-small", sensitive=True)
 
+
 def test_sensitive_allows_local_without_loading_model():
     e = embedding.get("intfloat/multilingual-e5-small", sensitive=True)
     assert e.dim == 384  # 만들기만 해서는 모델을 내려받지 않는다(첫 embed 때 읽는다)
+
 
 def test_mock_is_deterministic_unit_and_sized():
     e = embedding.get("gemini/gemini-embedding-001", sensitive=False)
@@ -103,6 +107,7 @@ def test_mock_is_deterministic_unit_and_sized():
     assert a == b and len(a[0]) == 3072
     assert abs(sum(x * x for x in a[0]) - 1) < 1e-6
     assert e.embed(["다른 글"], kind="query") != a
+
 
 def test_unknown_model():
     with pytest.raises(KeyError):
