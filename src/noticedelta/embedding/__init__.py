@@ -33,6 +33,7 @@ class ModelSpec:
     hf_source: str | None = None
     pooling: str = "mean"  # mean | cls
     model_file: str = "onnx/model.onnx"
+    additional_files: tuple[str, ...] = ()  # 큰 ONNX의 따로 둔 가중치
 
     @property
     def external(self) -> bool:
@@ -50,7 +51,7 @@ _SPECS = [
     ModelSpec("intfloat/multilingual-e5-base", "local", 768, "e5-base(직접)",
               hf_source="intfloat/multilingual-e5-base", **_E5),
     ModelSpec("BAAI/bge-m3", "local", 1024, "bge-m3(직접)", hf_source="BAAI/bge-m3",
-              pooling="cls"),
+              pooling="cls", additional_files=("onnx/model.onnx_data",)),
     ModelSpec("gemini/gemini-embedding-001", "gemini", 3072, "Gemini(가짜)"),
     ModelSpec("openai/text-embedding-3-small", "openai", 1536, "GPT small(가짜)"),
     ModelSpec("openai/text-embedding-3-large", "openai", 3072, "GPT large(가짜)"),

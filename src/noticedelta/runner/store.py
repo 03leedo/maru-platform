@@ -95,6 +95,19 @@ class RunnerStore:
         )
         return [Segment(k, t, h, json.loads(loc), o, lin) for k, t, h, loc, o, lin in rows]
 
+    def segments_at(self, key: str, version: int) -> list[Segment]:
+        """그 판의 조각(옛 판도 남아 있다). 바뀐 곳 보기에 쓴다."""
+        rows = self.db.execute(
+            "select kind, text, text_hash, locator, ord, lineage from segments "
+            "where key = ? and version = ? order by ord",
+            (key, version),
+        )
+        return [Segment(k, t, h, json.loads(loc), o, lin) for k, t, h, loc, o, lin in rows]
+
+    def versions_of(self, key: str) -> list[int]:
+        return [r[0] for r in self.db.execute(
+            "select no from versions where key = ? order by no", (key,))]  # fmt: skip
+
     def changes(self, limit: int = 20) -> list[Change]:
         rows = self.db.execute(
             "select key, no, added, removed, modified, seen_at from versions "

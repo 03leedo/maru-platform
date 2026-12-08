@@ -44,6 +44,13 @@ def evaluate(folder: Path, queries: list[dict], *, mode: str, model: str | None,
     if mode not in ("keyword", "keyword_or", "hybrid"):
         raise ValueError(f"모르는 방식: {mode}")
     store = RunnerStore(db)
+    try:
+        return _run(store, folder, queries, mode=mode, model=model, embedder=embedder)
+    finally:
+        store.db.close()
+
+
+def _run(store, folder, queries, *, mode, model, embedder) -> dict:
     t0 = time.perf_counter()
     scan(folder, store, parser=None)
     index_seconds = time.perf_counter() - t0
@@ -63,7 +70,6 @@ def evaluate(folder: Path, queries: list[dict], *, mode: str, model: str | None,
     for q in queries:
         found += _hit(find(q["q"]), q)
     ms = (time.perf_counter() - t1) * 1000 / max(len(queries), 1)
-    store.db.close()
     return {"mode": mode, "model": model, "recall_at_5": found / max(len(queries), 1),
             "ms_per_query": ms, "index_seconds": index_seconds, "embed_seconds": embed_seconds,
             "n": len(queries)}  # fmt: skip
@@ -77,18 +83,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--models", default="")
     args = ap.parse_args(argv)
     queries = json.loads(args.queries.read_text(encoding="utf-8"))
-    runs = []
+    print("| 방식 | 모델 | recall@5 | ms/질문 | 색인 초 | 임베딩 초 |")
+    print("|---|---|---|---|---|---|", flush=True)
     for mode in args.modes.split(","):
         models = [None] if mode != "hybrid" else [m for m in args.models.split(",") if m]
         for model in models:
             with tempfile.TemporaryDirectory() as tmp:
-                runs.append(evaluate(args.folder, queries, mode=mode, model=model,
-                                     db=Path(tmp) / "r.db"))  # fmt: skip
-    print("| 방식 | 모델 | recall@5 | ms/질문 | 색인 초 | 임베딩 초 |")
-    print("|---|---|---|---|---|---|")
-    for r in runs:
-        print(f"| {r['mode']} | {r['model'] or '-'} | {r['recall_at_5']:.2f} | "
-              f"{r['ms_per_query']:.1f} | {r['index_seconds']:.1f} | {r['embed_seconds']:.1f} |")  # fmt: skip
+                r = evaluate(args.folder, queries, mode=mode, model=model,
+                             db=Path(tmp) / "r.db")  # fmt: skip
+            print(f"| {r['mode']} | {r['model'] or '-'} | {r['recall_at_5']:.2f} | "
+              f"{r['ms_per_query']:.1f} | {r['index_seconds']:.1f} | {r['embed_seconds']:.1f} |", flush=True)  # fmt: skip
     return 0
 
 

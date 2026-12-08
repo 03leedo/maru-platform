@@ -34,6 +34,7 @@ class FastEmbedder:
                 sources=ModelSource(hf=self.spec.hf_source or self.spec.id),
                 dim=self.spec.dim,
                 model_file=self.spec.model_file,
+                additional_files=list(self.spec.additional_files) or None,
             )
         self._m = TextEmbedding(self.spec.id)
         return self._m
