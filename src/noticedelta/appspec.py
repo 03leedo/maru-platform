@@ -224,6 +224,23 @@ class DashboardSpec(_Strict):
     blocks: list[Block] = Field(min_length=1, max_length=MAX_BLOCKS)
 
 
+_ORIGIN = r"^(https://[a-z0-9.-]+(:\d{1,5})?|http://(localhost|127\.0\.0\.1)(:\d{1,5})?)$"
+
+
+class PublicSearch(_Strict):
+    """토큰 없이 부르는 검색(웹사이트용). 앱 관리자가 켜고, 켠 판에만 적용된다."""
+
+    origins: list[Annotated[str, Field(pattern=_ORIGIN)]] = Field(min_length=1, max_length=5)
+    per_minute: int = Field(default=30, ge=1, le=120)  # 보낸 주소마다
+
+
+class SearchSpec(_Strict):
+    """앱 검색. embedding: 키워드와 섞을 임베딩 모델(없으면 키워드만). public: 공개 검색."""
+
+    embedding: str | None = None
+    public: PublicSearch | None = None
+
+
 class AppDefinition(_Strict):
     kind: Literal["app"]
     id: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{1,62}$")]
@@ -239,6 +256,7 @@ class AppDefinition(_Strict):
     labels: Labels = Labels()
     agent: AgentUse | None = None  # 기본값이라 내용 해시에 들어가지 않는다(기존 앱의 해시는 그대로)
     dashboard: DashboardSpec | None = None  # 위와 같다: 비어 있으면 해시가 그대로
+    search: SearchSpec | None = None  # 위와 같다
 
     # --- 엔진이 쓰는 모양 ---
 
@@ -560,6 +578,28 @@ def _meaning_problems(
             )
         )
     p.extend(_dashboard_problems(app))
+    p.extend(_search_problems(app))
+    return p
+
+
+def _search_problems(app: AppDefinition) -> list[Problem]:
+    from noticedelta import embedding
+
+    if app.search is None:
+        return []
+    p: list[Problem] = []
+    model = app.search.embedding
+    if model is not None:
+        spec = embedding.MODELS.get(model)
+        if spec is None:
+            p.append(Problem("search.embedding", f"고를 수 없는 임베딩 모델: {model}",
+                             f"고를 수 있는 모델: {_names(embedding.MODELS)}"))  # fmt: skip
+        elif spec.external and app.sensitivity == "sensitive":
+            p.append(Problem("search.embedding", "sensitive 앱은 외부 모델로 보내지 않는다",
+                             "직접 돌리는 모델(e5-small, e5-base, bge-m3)을 고른다"))  # fmt: skip
+    if app.search.public is not None and app.sensitivity == "sensitive":
+        p.append(Problem("search.public", "민감 등급 앱은 공개 검색을 켤 수 없다",
+                         "민감 자료는 러너 안에서만 찾는다"))  # fmt: skip
     return p
 
 

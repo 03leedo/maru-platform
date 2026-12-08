@@ -723,6 +723,34 @@
       "title": "PromptSpec",
       "type": "object"
     },
+    "PublicSearch": {
+      "additionalProperties": false,
+      "description": "토큰 없이 부르는 검색(웹사이트용). 앱 관리자가 켜고, 켠 판에만 적용된다.",
+      "properties": {
+        "origins": {
+          "items": {
+            "pattern": "^(https://[a-z0-9.-]+(:\\d{1,5})?|http://(localhost|127\\.0\\.0\\.1)(:\\d{1,5})?)$",
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Origins",
+          "type": "array"
+        },
+        "per_minute": {
+          "default": 30,
+          "maximum": 120,
+          "minimum": 1,
+          "title": "Per Minute",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "origins"
+      ],
+      "title": "PublicSearch",
+      "type": "object"
+    },
     "SearchBlock": {
       "additionalProperties": false,
       "description": "이 앱 출처 안의 조각 검색창(인용 위치와 원문 링크).",
@@ -760,6 +788,37 @@
         "type"
       ],
       "title": "SearchBlock",
+      "type": "object"
+    },
+    "SearchSpec": {
+      "additionalProperties": false,
+      "description": "앱 검색. embedding: 키워드와 섞을 임베딩 모델(없으면 키워드만). public: 공개 검색.",
+      "properties": {
+        "embedding": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Embedding"
+        },
+        "public": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PublicSearch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "SearchSpec",
       "type": "object"
     },
     "SourceUse": {
@@ -951,6 +1010,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/DashboardSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "search": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SearchSpec"
         },
         {
           "type": "null"

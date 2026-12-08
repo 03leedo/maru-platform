@@ -51,6 +51,8 @@ k3s(쿠버네티스)·Terraform으로 올리는 구성은 [deploy-k3s.md](deploy
 
 2. `.env`에 `NOTICEDELTA_PARSER_MEMORY=512m`을 넣고 워커를 다시 띄운다. 큰 HWP가 512MB를 넘으면 그 파일만 파싱 실패로 남고 나머지는 돈다.
 
+임베딩(앱 정의의 `search.embedding`, 2026-12-08): `uv sync`에 `--extra embed`가 들어간다. 검색에 임베딩을 켠 앱이 있을 때만 모델을 읽는다. 처음 한 번 모델을 받는다(`multilingual-e5-small` 약 0.5 GB, `~/.cache`가 아니라 fastembed 캐시). 웹(질문 임베딩)과 수집 뒤 `scripts/embed_apps.py`(조각 임베딩)가 각자 모델을 읽으므로 둘이 겹치면 1 GB 가까이 쓴다. 2 GB VM에서는 켠 뒤 `free -m`과 `journalctl -u noticedelta-web`으로 메모리를 확인한다. 임베딩을 켠 앱이 없으면 아무것도 읽지 않는다.
+
 ### Cloudflare Tunnel (들어오는 80/443이 막힐 때)
 
 Caddy의 자동 HTTPS는 밖에서 80/443으로 들어와야 인증서를 받는다. 막혀 있으면 Caddy를 쓰지 않고, Tunnel(`cloudflared`)이 `http://127.0.0.1:8000`(웹)을 바로 가리키게 한다. HTTPS는 Cloudflare가 맡는다. 이때는 `.env`의 `SITE_ADDRESS`를 비우고, 도메인을 Cloudflare DNS에 둬야 한다.

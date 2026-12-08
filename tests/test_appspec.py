@@ -205,3 +205,61 @@ def test_reads_change_only_for_keys_or_attachments_the_app_reads():
     assert not APP.reads_change("kstartup", [], attachments=True)  # 첨부를 읽지 않는 출처
     assert APP.reads_change("kstartup", None)  # 무엇이 바뀌었는지 모르면 받는다
     assert not APP.reads_change("other", None)  # 읽지 않는 출처
+
+
+# --- search 칸: 임베딩 모델과 공개 검색 ---
+
+
+def _with(change):
+    data = copy.deepcopy(BASE)
+    change(data)
+    return check_app(data)
+
+
+def test_search_absent_keeps_hash():
+    data = copy.deepcopy(BASE)
+    data["search"] = None
+    assert (
+        AppDefinition.model_validate(data).content_hash()
+        == AppDefinition.model_validate(BASE).content_hash()
+    )
+
+
+def test_public_search_allowed_for_personal_app():
+    app, found = _with(
+        lambda d: d.update(search={"public": {"origins": ["https://maru.pusan.dev"]}})
+    )
+    assert found == [] and app.search.public.per_minute == 30
+    assert app.content_hash() != AppDefinition.model_validate(BASE).content_hash()
+
+
+def test_public_search_refused_for_sensitive_app():
+    found = problems(lambda d: d.update(
+        sensitivity="sensitive", search={"public": {"origins": ["https://maru.pusan.dev"]}}))  # fmt: skip
+    assert any("search.public" in p and "민감 등급" in p for p in found), found
+
+
+def test_public_search_origin_shape():
+    for bad in ("http://evil.test", "https://maru.pusan.dev/shop", "maru.pusan.dev"):
+        found = problems(lambda d, bad=bad: d.update(search={"public": {"origins": [bad]}}))
+        assert any("search.public.origins" in p for p in found), (bad, found)
+    app, found = _with(lambda d: d.update(search={"public": {"origins": [
+        "https://maru.pusan.dev", "http://localhost:3000"]}}))  # fmt: skip
+    assert found == []
+
+
+def test_unknown_embedding_model():
+    found = problems(lambda d: d.update(search={"embedding": "nope/model"}))
+    assert any("search.embedding" in p and "고를 수 없는" in p for p in found), found
+
+
+def test_local_embedding_ok_and_api_mock_ok_for_personal():
+    for model in ("intfloat/multilingual-e5-small", "openai/text-embedding-3-small"):
+        app, found = _with(lambda d, m=model: d.update(search={"embedding": m}))
+        assert found == [] and app.search.embedding == model
+
+
+def test_sensitive_app_refuses_api_embedding():
+    found = problems(lambda d: d.update(
+        sensitivity="sensitive", search={"embedding": "gemini/gemini-embedding-001"}))  # fmt: skip
+    assert any("search.embedding" in p and "외부 모델" in p for p in found), found

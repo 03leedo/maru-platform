@@ -101,6 +101,25 @@ def owner_only(db: Session, person_id: str | None, args: dict) -> str | None:
     return None
 
 
+def public_search_warning(app: AppDefinition, on: AppDefinition | None) -> str | None:
+    """공개 검색을 새로 켜거나, 허용 사이트나 출처를 바꾸면 무엇이 누구에게 열리는지 한 줄로 알린다."""
+    new = app.search.public if app.search else None
+    old = on.search.public if on is not None and on.search else None
+    if new is None:
+        return None
+    sources = [u.id for u in app.sources]
+    if old is not None:
+        added = [s for s in sources if s not in {u.id for u in on.sources}]
+        if set(old.origins) == set(new.origins):
+            if not added:
+                return None
+            return (f"공개 검색이 켜진 앱에 출처 {len(added)}개({', '.join(added)})를 더하면 그 글도 "
+                    f"{', '.join(new.origins)}에서 누구나 검색할 수 있게 됩니다.")  # fmt: skip
+    return (f"공개 검색을 켜면 이 출처 {len(sources)}개({', '.join(sources)})의 글을 "
+            f"{', '.join(new.origins)}에서 누구나 검색할 수 있게 됩니다. "
+            "사람·구독·판정·알림은 나오지 않습니다.")  # fmt: skip
+
+
 def backtest_preview(
     cassettes: Path, factory: Callable[[], Session], *, model: str = "pickle-general"
 ) -> Preview:
@@ -218,7 +237,13 @@ def app_tools(
         if app is not None and (bad := _unknown_tools(app)):
             problems.append(bad)
             app = None
-        return {"ok": app is not None, "problems": problems}
+        out: dict[str, Any] = {"ok": app is not None, "problems": problems}
+        if app is not None:
+            with factory() as s:
+                warning = public_search_warning(app, app_registry.current(s, app.id))
+            if warning:
+                out["warnings"] = [warning]
+        return out
 
     def validate_definition(args: dict) -> str | None:
         if not isinstance(args.get("definition"), dict):
@@ -265,6 +290,7 @@ def app_tools(
             if not new and app_registry.OWNER not in app_registry.roles_of(s, app.id, person):
                 raise PermissionError(f"{app.id}의 소유자만 판을 더한다")
             created = s.get(AppDefinitionRow, (app.id, app.version)) is None
+            warning = public_search_warning(app, app_registry.current(s, app.id))
             app_registry.register(s, app, at=now())  # 같은 판·다른 내용이면 VersionConflict
             if new and person is not None:
                 app_registry.add_member(s, app.id, person, app_registry.OWNER, at=now())
@@ -276,6 +302,8 @@ def app_tools(
             "content_hash": app.content_hash(),
             "next": "preview_app으로 켠 판과 비교한 뒤 enable_app으로 켠다(소유자의 확인을 받는다)",
         }
+        if warning:  # 켜기 전에 소유자가 보게 저장 응답에도 싣는다
+            out["warnings"] = [warning]
         if front_url and app.dashboard is not None:
             out["dashboard_url"] = (
                 f"{front_url.rstrip('/')}/dashboard#{urlencode({'app': app.id, 'v': app.version})}"

@@ -172,3 +172,16 @@ def test_change_event_created_at_is_indexed(tmp_path):
     migrate.upgrade(engine)
     cols = [i["column_names"] for i in sa.inspect(engine).get_indexes("change_event")]
     assert ["created_at"] in cols
+
+
+def test_segment_vector_table_up_and_down(tmp_path):
+    from alembic import command
+
+    url = f"sqlite:///{tmp_path / 'v.db'}"
+    engine = make_engine(url)
+    migrate.upgrade(engine)
+    cols = {c["name"] for c in sa.inspect(engine).get_columns("segment_vector")}
+    assert cols == {"segment_id", "model", "v"}
+    assert diffs(engine) == []
+    command.downgrade(migrate.config(url), "0025")
+    assert "segment_vector" not in sa.inspect(make_engine(url)).get_table_names()

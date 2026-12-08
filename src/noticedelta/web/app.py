@@ -107,6 +107,7 @@ def create_app(
     api_write_rate: int = 30,
     deploy_secret: str | None = None,
     deploy_trigger: Path | None = None,
+    embedder_for: Callable[[str, bool], object] | None = None,
 ) -> FastAPI:
     """cipher: 개인정보 금고의 열쇠. 없으면 NOTICEDELTA_VAULT_KEY, 그것도 없으면 개발용 열쇠 파일.
 
@@ -161,7 +162,7 @@ def create_app(
         session_factory, clock=now, rate=api_rate, write_rate=api_write_rate
     )  # /api/ 전체가 한 한도(쓰기는 더 낮게)
     dashboard_api.attach(app, session_factory, clock=now, root=snapshot_runs,
-                         origins=front_origins, guard=guard)  # fmt: skip
+                         origins=front_origins, guard=guard, embedder_for=embedder_for)  # fmt: skip
 
     common = {
         "GROUPS": GROUPS,
