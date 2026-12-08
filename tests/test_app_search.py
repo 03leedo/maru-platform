@@ -4,6 +4,7 @@ import math
 from datetime import UTC, datetime
 
 import pytest
+import sqlalchemy as sa
 from sqlalchemy.orm import sessionmaker
 
 from noticedelta import app_search, vector_index
@@ -182,10 +183,80 @@ def test_fill_apps_skips_when_embedder_unavailable(factory):
         assert app_search.fill_apps(s, lambda m, sens: None) == {}
 
 
-def test_embed_apps_script_skips_without_fastembed(monkeypatch):
+class Boom(Fake):
+    def embed(self, texts, *, kind):
+        raise RuntimeError("모델을 읽지 못했다")
+
+
+class Recorder(Fake):
+    def __init__(self):
+        super().__init__()
+        self.queries = []
+
+    def embed(self, texts, *, kind):
+        if kind == "query":
+            self.queries.extend(texts)
+        return super().embed(texts, kind=kind)
+
+
+def test_hybrid_chunks_falls_back_to_keywords_when_embedder_fails(factory):
+    with factory() as s:
+        vector_index.embed_sources(s, ["shop_help"], Fake())  # 벡터는 있는데 질문을 못 읽는다
+        r = app_search.hybrid_chunks(s, ["shop_help"], "당일 출고", embedder=Boom())
+    assert r["vectors"] is False and r["hits"][0]["item_id"] == "faq-2"
+
+
+def test_hybrid_chunks_embeds_the_whole_query(factory):
+    rec = Recorder()
+    q = "주문한 지 일주일이 지났는데 아직 택배가 안 왔어요"
+    with factory() as s:
+        vector_index.embed_sources(s, ["shop_help"], rec)
+        app_search.hybrid_chunks(s, ["shop_help"], q, embedder=rec)
+    assert rec.queries == [q]
+
+
+def test_keyword_pool_ranks_before_cutting(factory):
+    with factory() as s:
+        for i in range(260):
+            add_item(s, "other", f"o-{i:03}", [[f"주문 안내 {i}"]])
+        add_item(s, "other", "z-best", [["주문 취소 환불은 마이페이지에서"]])
+        s.flush()
+        s.execute(sa.update(models.SegmentRow).where(models.SegmentRow.lineage_id == "z-best-0")
+                  .values(id="z" * 32))  # id 순으로 가장 뒤  # fmt: skip
+        s.commit()
+        r = app_search.hybrid_chunks(s, ["other"], "주문 취소 환불", embedder=None)
+    assert r["hits"][0]["item_id"] == "z-best"
+
+
+def test_fill_apps_keeps_other_apps_when_one_fails(factory):
+    from noticedelta import app_registry
+
+    at = datetime(2026, 12, 8, tzinfo=UTC)
+    fake = Fake()
+    with factory() as s:
+        for a in (_app("bad", ["other"], {"embedding": "BAAI/bge-m3"}),
+                  _app("shop", ["shop_help"], {"embedding": "intfloat/multilingual-e5-small"})):  # fmt: skip
+            app_registry.register(s, a, at=at)
+            app_registry.enable(s, a.id, 1, at=at)
+        s.commit()
+        done = app_search.fill_apps(s, lambda m, sens: Boom() if m == "BAAI/bge-m3" else fake)
+    assert done == {"shop": 3}
+    with factory() as s:  # 새 세션에서도 남아 있다(앱마다 커밋)
+        assert vector_index.count(s, ["shop_help"], fake.model) == 3
+
+
+def test_embed_apps_script_fills_mock_models_without_fastembed(factory, monkeypatch):
     import importlib.util
     from pathlib import Path
 
+    from noticedelta import app_registry
+
+    at = datetime(2026, 12, 8, tzinfo=UTC)
+    with factory() as s:
+        a = _app("shop", ["shop_help"], {"embedding": "openai/text-embedding-3-small"})
+        app_registry.register(s, a, at=at)
+        app_registry.enable(s, a.id, 1, at=at)
+        s.commit()
     spec = importlib.util.spec_from_file_location(
         "embed_apps", Path(__file__).resolve().parents[1] / "scripts" / "embed_apps.py"
     )
@@ -195,5 +266,5 @@ def test_embed_apps_script_skips_without_fastembed(monkeypatch):
     monkeypatch.setattr(importlib.util, "find_spec",
                         lambda n, *a: None if n == "fastembed" else real(n, *a))  # fmt: skip
     lines = []
-    assert mod.main([], out=lines.append) == 0
-    assert "fastembed가 없어" in lines[0]
+    assert mod.main([], factory=factory, out=lines.append) == 0
+    assert "shop 3개" in lines[-1]

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 
 import sqlalchemy as sa
@@ -18,13 +19,16 @@ from noticedelta.embedding import Embedder
 from noticedelta.item_tools import MAX_TERMS, NEUTRALIZED, _around, _like, _where
 from noticedelta.tooling import guard
 
+log = logging.getLogger(__name__)
+
 
 def _keyword_ids(session: Session, source_ids: Sequence[str], terms: list[str], *,
                  pool: int) -> list[str]:  # fmt: skip
-    q = vector_index.current_segments(source_ids).where(
-        sa.or_(*(SegmentRow.text.ilike(_like(t), escape="\\") for t in terms))
-    )
-    rows = session.execute(q.order_by(SegmentRow.id).limit(pool * 5)).all()
+    hits = [SegmentRow.text.ilike(_like(t), escape="\\") for t in terms]
+    matched = sum((sa.case((h, 1), else_=0) for h in hits), sa.literal(0))
+    q = vector_index.current_segments(source_ids).where(sa.or_(*hits))
+    # 맞은 낱말 수로 먼저 줄 세운 뒤 자른다(id 순으로 자르면 가장 잘 맞는 조각이 빠질 수 있다)
+    rows = session.execute(q.order_by(matched.desc(), SegmentRow.id).limit(pool * 5)).all()
     words = [t.lower() for t in terms]
 
     def score(seg: SegmentRow) -> tuple[int, int]:
@@ -44,8 +48,11 @@ def hybrid_chunks(session: Session, source_ids: Sequence[str], query: str, *,
     kw = _keyword_ids(session, source_ids, terms, pool=pool)
     vec = []
     if embedder is not None:
-        vec = [sid for sid, _ in vector_index.nearest(session, source_ids, embedder,
-                                                      " ".join(terms), limit=pool)]  # fmt: skip
+        try:  # 모델을 못 읽으면(내려받기 실패, 메모리 부족) 키워드로만 답한다
+            vec = [sid for sid, _ in vector_index.nearest(session, source_ids, embedder,
+                                                          query, limit=pool)]  # fmt: skip
+        except Exception:
+            log.exception("임베딩 검색 실패(%s): 키워드로만 찾는다", embedder.model)
     score: dict[str, float] = {}
     for ranked in (kw, vec):
         for rank, sid in enumerate(ranked, start=1):
@@ -88,7 +95,9 @@ EmbedderFor = Callable[
 
 
 def fill_apps(session: Session, embedder_for: EmbedderFor) -> dict[str, int]:
-    """켠 판에 search.embedding이 있는 앱마다 그 출처의 빠진 벡터를 채운다. {앱 id: 넣은 수}."""
+    """켠 판에 search.embedding이 있는 앱마다 그 출처의 빠진 벡터를 채운다. {앱 id: 넣은 수}.
+
+    앱마다 커밋한다. 한 앱이 실패해도(모델을 못 읽음) 다른 앱의 벡터는 남는다."""
     from noticedelta import app_registry
 
     done: dict[str, int] = {}
@@ -99,7 +108,13 @@ def fill_apps(session: Session, embedder_for: EmbedderFor) -> dict[str, int]:
         embedder = embedder_for(model, app.sensitivity == "sensitive")
         if embedder is None:
             continue
-        done[app.id] = vector_index.embed_sources(session, [u.id for u in app.sources], embedder)
+        try:
+            done[app.id] = vector_index.embed_sources(session, [u.id for u in app.sources],
+                                                      embedder)  # fmt: skip
+            session.commit()
+        except Exception:
+            session.rollback()
+            log.exception("%s 임베딩 실패(%s)", app.id, model)
     return done
 
 

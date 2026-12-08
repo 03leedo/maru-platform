@@ -333,3 +333,26 @@ def test_enabling_public_search_warns(env):
     assert out["ok"]
     [w] = out["warnings"]
     assert "누구나 검색" in w and "https://shop.example" in w and "kstartup" in w
+
+
+def test_adding_a_source_to_a_public_app_warns_on_save(env):
+    factory, gate, _ = env
+    sid = session(factory, gate, "p1")
+    full = {**definition(), "search": {"public": {"origins": ["https://shop.example"]}}}
+    first, *rest = full["sources"]
+    added = [u["id"] for u in rest]
+    v1 = {**full, "sources": [first]}
+    saved = call(factory, gate, sid, "save_app", definition=v1)
+    assert saved.get("ok"), saved
+    assert "누구나 검색" in saved["warnings"][0]
+    with factory() as s:
+        app_registry.enable(s, "my-deadlines", 1, at=T0)
+        s.commit()
+    v2 = {**full, "version": 2}
+    out = call(factory, gate, sid, "check_app", definition=v2)
+    assert out["ok"], out
+    [w] = out["warnings"]
+    assert added and all(a in w for a in added) and first["id"] not in w
+    same = call(factory, gate, sid, "check_app", definition={**v1, "version": 2})
+    assert "warnings" not in same
+    assert added[0] in call(factory, gate, sid, "save_app", definition=v2)["warnings"][0]

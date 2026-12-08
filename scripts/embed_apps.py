@@ -2,7 +2,8 @@
 
     uv run --extra embed python scripts/embed_apps.py
 
-fastembed가 없으면(--extra embed 없이 깐 서버) 한 줄 알리고 끝낸다. 그 앱은 키워드로만 찾는다.
+fastembed가 없으면(--extra embed 없이 깐 서버) 직접 돌리는 모델의 앱은 건너뛰고(키워드로만 찾는다)
+API 모델(지금은 가짜)의 앱만 채운다.
 """
 
 from __future__ import annotations
@@ -20,10 +21,7 @@ from noticedelta.config import load_env, open_db  # noqa: E402
 
 def main(argv: list[str] | None = None, *, factory=None, embedder_for=None, out=print) -> int:
     if embedder_for is None and importlib.util.find_spec("fastembed") is None:
-        out(
-            "fastembed가 없어 임베딩을 건너뜁니다(uv sync --extra embed). 앱 검색은 키워드로만 합니다."
-        )
-        return 0
+        out("fastembed가 없어 직접 돌리는 모델은 건너뜁니다(uv sync --extra embed).")
     if factory is None:
         load_env()
         _, factory = open_db()

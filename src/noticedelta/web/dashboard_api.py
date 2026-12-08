@@ -41,6 +41,7 @@ SEARCH_LIMIT = 10
 PUBLIC_APP_RATE = (
     600  # 공개 검색, 앱 하나에 1분에(프록시 뒤라 주소가 하나로 보여도 걸리는 전체 한도)
 )
+PUBLIC_ADDRESS_RATE = 240  # 공개 검색, 주소 하나가 1분에(거절도 센다. DB를 읽기 전에 본다)
 MAX_QUERY = 200
 REASONS = {
     413: "본문이 너무 크다",
@@ -60,6 +61,15 @@ class Limiter:
         self.rate = rate
         self.calls: dict[str, deque[float]] = {}
         self.lock = threading.Lock()
+        self.swept = time.monotonic()
+
+    def _sweep(self, now: float) -> None:
+        """1분에 한 번, 다시 오지 않은 키를 지운다(토큰 없는 공개 검색은 주소가 끝없이 늘 수 있다)."""
+        if now - self.swept < 60:
+            return
+        self.swept = now
+        for key in [k for k, seen in self.calls.items() if not seen or now - seen[-1] > 60]:
+            del self.calls[key]
 
     def _count(self, key: str, now: float) -> int:
         seen = self.calls.get(key)
@@ -79,6 +89,7 @@ class Limiter:
         """한 번 센다. 이미 찼으면 세지 않고 참."""
         with self.lock:
             now = time.monotonic()
+            self._sweep(now)
             if self._count(key, now) >= self.rate:
                 return True
             self.calls.setdefault(key, deque()).append(now)
@@ -101,8 +112,9 @@ class ApiCors:
             await self.app(scope, receive, send)
 
 
-def error(status: int, message: str | None = None) -> JSONResponse:
-    headers = {"cache-control": "no-store"}
+def error(status: int, message: str | None = None, *,
+          extra: dict[str, str] | None = None) -> JSONResponse:  # fmt: skip
+    headers = {"cache-control": "no-store", **(extra or {})}
     if status == 401:
         headers["www-authenticate"] = f'Bearer realm="{SERVER_NAME}"'
     return JSONResponse({"error": message or REASONS[status]}, status_code=status, headers=headers)
@@ -234,8 +246,9 @@ def attach(app: FastAPI, factory: Callable[[], Session], *, clock: Callable[[], 
     @app.get(PREFIX + "public/apps/{app_id}/search")
     def get_public_search(request: Request, app_id: str, q: str = ""):
         """토큰 없는 검색(웹사이트용). 앱 관리자가 켠 판의 search.public만 따른다."""
-        if not q.split() or len(q) > MAX_QUERY:
-            return _error(400)
+        address = guard.address(request)
+        if limiter(per_address, PUBLIC_ADDRESS_RATE).hit(f"*|{address}"):
+            return _error(429)  # 아무 앱이나 마구 부르는 주소(거절될 요청도 센다)
         with factory() as s:
             definition = app_registry.current(s, app_id)  # 켠 판만(미리보기 판으로 공개되지 않게)
         public = definition.search.public if definition and definition.search else None
@@ -244,17 +257,24 @@ def attach(app: FastAPI, factory: Callable[[], Session], *, clock: Callable[[], 
         origin = request.headers.get("origin", "")
         if origin not in public.origins:
             return _error(403, "이 앱이 허용한 사이트에서만 부를 수 있다")
-        address = guard.address(request)
-        if limiter(per_app, PUBLIC_APP_RATE).hit(app_id) or limiter(
-            per_address, public.per_minute
-        ).hit(f"{app_id}|{address}"):
-            return _error(429)
+        cors = {
+            "vary": "Origin",
+            "access-control-allow-origin": origin,
+        }  # 사이트가 거절 이유를 읽게
+        if not q.split() or len(q) > MAX_QUERY:
+            return _error(400, extra=cors)
+        mine, everyone = limiter(per_address, public.per_minute), limiter(per_app, PUBLIC_APP_RATE)
+        key = f"{app_id}|{address}"
+        with lock:  # 둘 다 여유가 있을 때만 둘 다 센다(한 주소의 거절이 앱 한도를 채우지 않게)
+            if mine.full(key) or everyone.full(app_id):
+                return _error(429, extra=cors)
+            mine.hit(key)
+            everyone.hit(app_id)
         body = hybrid(definition, q)
         hits = [{k: h.get(k) for k in ("title", "where", "text", "url", "source")}
                 for h in body["hits"]]  # fmt: skip
         out = {"hits": hits, "vectors": body["vectors"], "attribution": body.get("attribution", [])}
-        return JSONResponse(out, headers={"cache-control": "no-store", "vary": "Origin",
-                                          "access-control-allow-origin": origin})  # fmt: skip
+        return JSONResponse(out, headers={"cache-control": "no-store", **cors})
 
     @app.get(PREFIX + "apps/{app_id}/search")
     def get_search(request: Request, app_id: str, q: str = "", version: int | None = None):
