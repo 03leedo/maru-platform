@@ -96,6 +96,7 @@ LAYERS: dict[str, list[str]] = {
         "agent",
         "app_tools",
         "demo",
+        "talk_demo",  # 발표용 서버 데모(쇼핑몰·사내 문서 앱과 데모 소유자)
         "gateway_pilot",
         "pipeline",
         "replay",
