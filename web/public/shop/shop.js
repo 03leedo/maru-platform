@@ -33,7 +33,10 @@
     hits.forEach(function (h) {
       var li = el("li");
       li.appendChild(el("h2", h.title || ""));
-      li.appendChild(el("p", h.text || ""));
+      // 조각 글은 제목으로 시작하므로 화면에서는 한 번만 보인다.
+      var body = h.text || "";
+      if (h.title && body.indexOf(h.title) === 0) body = body.slice(h.title.length).trim();
+      li.appendChild(el("p", body));
       var from = el("p", "", "from");
       from.appendChild(el("b", "근거 "));
       from.appendChild(document.createTextNode(SOURCES[h.source] || "고객센터 자료"));
