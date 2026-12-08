@@ -109,21 +109,64 @@ def test_run_binds_loopback_only(tmp_path):
         server.server_close()
 
 
-def test_cli_serve_prints_loopback_url(tmp_path, monkeypatch):
-    from noticedelta.runner import cli
-
-    _store(tmp_path).db.close()
-    seen = {}
-    monkeypatch.setattr(cli.serve, "run", lambda store, *, port, embedder: seen.update(port=port))
-    lines = []
-    assert cli.main(["serve", "--db", str(tmp_path / "r.db"), "--port", "8790"],
-                    out=lines.append) == 0  # fmt: skip
-    assert seen == {"port": 8790}
-    assert "http://127.0.0.1:8790" in lines[0]
-
-
 def test_cli_serve_needs_db(tmp_path):
     from noticedelta.runner import cli
 
     lines = []
     assert cli.main(["serve", "--db", str(tmp_path / "없음.db")], out=lines.append) == 2
+
+
+def test_serve_notes_partial_embedding(tmp_path):
+    s, fake = _store(tmp_path), FakeEmbedder()
+    vectors.embed_pending(s, fake)
+    put(s, "새.md", ["새 문서 조각"])
+    code, page = _get(s, "/", {"q": "해지"}, embedder=fake)
+    assert code == 200 and "1개 조각은 아직 임베딩 전" in page
+
+
+def test_server_is_single_threaded(tmp_path):
+    from socketserver import ThreadingMixIn
+
+    server = serve.make_server(_store(tmp_path), port=0, embedder=None)
+    try:
+        assert not isinstance(
+            server, ThreadingMixIn
+        )  # sqlite 연결 하나, 모델 하나를 나눠 쓰지 않게
+    finally:
+        server.server_close()
+
+
+def test_cli_serve_port_in_use(tmp_path, monkeypatch):
+    from noticedelta.runner import cli
+
+    _store(tmp_path).db.close()
+
+    def busy(*a, **k):
+        raise OSError("in use")
+
+    monkeypatch.setattr(cli.serve, "make_server", busy)
+    lines = []
+    assert cli.main(["serve", "--db", str(tmp_path / "r.db")], out=lines.append) == 2
+    assert "8765" in lines[0] and "쓰고 있습니다" in lines[0]
+
+
+def test_cli_serve_ctrl_c_is_clean(tmp_path, monkeypatch):
+    from noticedelta.runner import cli
+
+    _store(tmp_path).db.close()
+
+    class Fake:
+        server_address = ("127.0.0.1", 8790)
+        closed = False
+
+        def serve_forever(self):
+            raise KeyboardInterrupt
+
+        def server_close(self):
+            Fake.closed = True
+
+    monkeypatch.setattr(cli.serve, "make_server", lambda *a, **k: Fake())
+    lines = []
+    assert cli.main(["serve", "--db", str(tmp_path / "r.db"), "--port", "8790"],
+                    out=lines.append) == 0  # fmt: skip
+    assert "http://127.0.0.1:8790" in lines[0] and Fake.closed

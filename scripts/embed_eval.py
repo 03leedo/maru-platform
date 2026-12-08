@@ -19,7 +19,7 @@ from pathlib import Path
 
 from noticedelta import embedding
 from noticedelta.runner import vectors
-from noticedelta.runner.search import hybrid, search
+from noticedelta.runner.search import CLIP, hybrid, search
 from noticedelta.runner.store import RunnerStore
 from noticedelta.runner.watch import scan
 
@@ -35,8 +35,20 @@ class _NoVectors:
         return []
 
 
-def _hit(hits, q: dict) -> bool:
-    return any(h.doc == q["doc"] and any(a in h.text for a in q["answers"]) for h in hits[:K])
+def _full(store: RunnerStore, h) -> str:
+    """Hit.text는 화면용으로 잘려 있다. 정답은 조각 원문에서 찾는다."""
+    if len(h.text) <= CLIP:
+        return h.text
+    row = store.db.execute(
+        "select text from segments where key = ? and version = ? and substr(text, 1, ?) = ?",
+        (h.doc, h.version, CLIP, h.text[:CLIP]),
+    ).fetchone()
+    return row[0] if row else h.text
+
+
+def _hit(store: RunnerStore, hits, q: dict) -> bool:
+    return any(h.doc == q["doc"] and any(a in _full(store, h) for a in q["answers"])
+               for h in hits[:K])  # fmt: skip
 
 
 def evaluate(folder: Path, queries: list[dict], *, mode: str, model: str | None, db: Path,
@@ -68,7 +80,7 @@ def _run(store, folder, queries, *, mode, model, embedder) -> dict:
         find = lambda text: search(store, text, limit=K)  # noqa: E731
     found, t1 = 0, time.perf_counter()
     for q in queries:
-        found += _hit(find(q["q"]), q)
+        found += _hit(store, find(q["q"]), q)
     ms = (time.perf_counter() - t1) * 1000 / max(len(queries), 1)
     return {"mode": mode, "model": model, "recall_at_5": found / max(len(queries), 1),
             "ms_per_query": ms, "index_seconds": index_seconds, "embed_seconds": embed_seconds,
@@ -82,10 +94,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--modes", default="keyword")
     ap.add_argument("--models", default="")
     args = ap.parse_args(argv)
+    modes = args.modes.split(",")
+    if "hybrid" in modes and not [m for m in args.models.split(",") if m]:
+        ap.error("hybrid에는 --models가 필요합니다(예: intfloat/multilingual-e5-small)")
     queries = json.loads(args.queries.read_text(encoding="utf-8"))
     print("| 방식 | 모델 | recall@5 | ms/질문 | 색인 초 | 임베딩 초 |")
     print("|---|---|---|---|---|---|", flush=True)
-    for mode in args.modes.split(","):
+    for mode in modes:
         models = [None] if mode != "hybrid" else [m for m in args.models.split(",") if m]
         for model in models:
             with tempfile.TemporaryDirectory() as tmp:

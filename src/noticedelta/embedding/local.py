@@ -5,6 +5,7 @@ fastembed 기본 목록에 없는 모델(e5-small, bge-m3 등)은 Hugging Face�
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Sequence
 
 from noticedelta.embedding import Kind, ModelSpec
@@ -16,8 +17,13 @@ class FastEmbedder:
         self.model = spec.id
         self.dim = spec.dim
         self._m = None
+        self._lock = threading.Lock()  # 모델(수 GB)을 한 번만 읽는다
 
     def _load(self):
+        with self._lock:
+            return self._load_locked()
+
+    def _load_locked(self):
         if self._m is not None:
             return self._m
         try:

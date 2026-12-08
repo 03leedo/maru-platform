@@ -19,6 +19,7 @@ NOTICEDELTA_RUNNER_URL과 NOTICEDELTA_RUNNER_TOKEN이 있으면 훑기마다 마
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -55,12 +56,15 @@ def _parser(text_only: bool) -> Parser | None:
 def _embedder(model: str) -> tuple[embedding.Embedder | None, str | None]:
     """러너는 늘 민감 자료로 본다. 고를 수 없는 모델이면 (None, 알릴 글)."""
     try:
-        return embedding.get(model, sensitive=True), None
+        emb = embedding.get(model, sensitive=True)
     except KeyError:
         local = ", ".join(m.id for m in embedding.MODELS.values() if not m.external)
         return None, f"모르는 모델입니다: {model}. 고를 수 있는 모델: {local}"
     except embedding.NotAllowed as e:
         return None, str(e)
+    if importlib.util.find_spec("fastembed") is None:  # 직접 돌리는 모델은 첫 embed 때 읽는다
+        return None, f"직접 돌리는 모델({model})에는 fastembed가 필요합니다: uv sync --extra embed"
+    return emb, None
 
 
 def main(argv: Sequence[str] | None = None, *, out: Callable[[str], None] = print,
@@ -98,8 +102,19 @@ def main(argv: Sequence[str] | None = None, *, out: Callable[[str], None] = prin
         out(f"러너 DB가 없습니다: {args.db}")  # 오타 난 경로에 빈 DB를 만들지 않는다
         return 2
     if args.cmd == "serve":
-        out(f"러너 화면: http://127.0.0.1:{args.port} (이 기계에서만 열립니다. 멈추려면 Ctrl+C)")
-        serve.run(RunnerStore(args.db), port=args.port, embedder=emb)
+        try:
+            server = serve.make_server(RunnerStore(args.db), port=args.port, embedder=emb)
+        except OSError:
+            out(f"포트 {args.port}를 다른 프로그램이 쓰고 있습니다. --port로 다른 포트를 고르세요.")
+            return 2
+        port = server.server_address[1]
+        out(f"러너 화면: http://127.0.0.1:{port} (이 기계에서만 열립니다. 멈추려면 Ctrl+C)")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
         return 0
     if args.cmd == "embed":
         store = RunnerStore(args.db)
@@ -139,8 +154,6 @@ def main(argv: Sequence[str] | None = None, *, out: Callable[[str], None] = prin
         try:
             r = scan(args.folder, store, parser=parser,
                      verify=args.cmd == "watch" and n > 0 and n % VERIFY_EVERY == 0)  # fmt: skip
-            if emb is not None:
-                vectors.embed_pending(store, emb)
         except Exception as e:  # noqa: BLE001 — 지켜보기는 다음 훑기에 다시 해 본다
             r = None
             failed = f"이번 훑기 실패({type(e).__name__}). 다음 훑기에 다시 해 봅니다"
@@ -153,6 +166,15 @@ def main(argv: Sequence[str] | None = None, *, out: Callable[[str], None] = prin
                 linked = None  # 끊긴 러너는 더 보내지 않는다
         else:
             said = None
+        embed_note = None
+        if (
+            r is not None and emb is not None
+        ):  # 임베딩이 안 돼도 훑기는 성공이다(키워드 검색은 된다)
+            try:
+                vectors.embed_pending(store, emb)
+            except Exception as e:  # noqa: BLE001
+                embed_note = (f"새 조각을 임베딩하지 못했습니다({type(e).__name__}). "
+                              "키워드 검색은 됩니다. 다음 훑기에 다시 해 봅니다")  # fmt: skip
         if r is None:
             if said:
                 out(said)
@@ -164,6 +186,8 @@ def main(argv: Sequence[str] | None = None, *, out: Callable[[str], None] = prin
                 f"지금 문서 {s['documents']}개, 조각 {s['segments']}개.{note}")  # fmt: skip
             if said:
                 out(said)
+        if embed_note:
+            out(embed_note)
         n += 1
         if args.cmd == "scan" or (rounds is not None and n >= rounds):
             return 0

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import html
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from noticedelta.embedding import Embedder
 from noticedelta.runner import vectors
@@ -100,6 +100,8 @@ def _search(store, q: str, embedder) -> str:
         hits = r.hits
         note = (f"키워드와 임베딩({embedder.model})을 섞어 찾았습니다." if r.used_vectors
                 else "이 모델의 임베딩이 아직 없어 키워드로만 찾았습니다.")  # fmt: skip
+        if r.used_vectors and r.missing:
+            note += f" {r.missing}개 조각은 아직 임베딩 전이라 키워드로만 찾습니다(runner embed)."
     if not hits:
         return (
             form + f'<p class="note">{_e(note)}</p><div class="empty">찾은 조각이 없습니다.</div>'
@@ -163,7 +165,9 @@ def handle(store: RunnerStore, method: str, path: str, query: dict[str, str], ho
 
 
 def make_server(store: RunnerStore, *, port: int = 8765, embedder: Embedder | None
-                ) -> ThreadingHTTPServer:  # fmt: skip
+                ) -> HTTPServer:  # fmt: skip
+    """요청을 하나씩 받는다: 한 사람이 쓰는 화면이고, sqlite 연결과 모델 하나를 스레드끼리 나누지 않는다."""
+
     class Handler(BaseHTTPRequestHandler):
         def _reply(self, method: str) -> None:
             url = urllib.parse.urlsplit(self.path)
@@ -190,7 +194,7 @@ def make_server(store: RunnerStore, *, port: int = 8765, embedder: Embedder | No
         def log_message(self, *args):  # 질문 글이 터미널 기록에 남지 않게
             pass
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return HTTPServer(("127.0.0.1", port), Handler)
 
 
 def run(store: RunnerStore, *, port: int = 8765, embedder: Embedder | None) -> None:

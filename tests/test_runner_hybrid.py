@@ -147,3 +147,44 @@ def test_watch_with_model_embeds_each_round(tmp_path, monkeypatch):
                 out=lambda _: None, sleep=lambda _: None, rounds=1)  # fmt: skip
     assert code == 0
     assert vectors.count(RunnerStore(db), "fake/3") >= 1
+
+
+class _Broken(FakeEmbedder):
+    def embed(self, texts, *, kind):
+        raise RuntimeError("fastembed가 없습니다")
+
+
+def test_watch_embed_failure_keeps_scan_summary(tmp_path, monkeypatch):
+    from noticedelta.runner import cli
+
+    monkeypatch.setattr(cli, "_embedder", lambda model: (_Broken(), None))
+    folder = tmp_path / "f"
+    folder.mkdir()
+    (folder / "a.md").write_text("글\n", encoding="utf-8")
+    lines = []
+    main(["watch", str(folder), "--db", str(tmp_path / "w.db"), "--text-only", "--model", "x"],
+         out=lines.append, sleep=lambda _: None, rounds=1)  # fmt: skip
+    assert any(line.startswith("새 문서 1") for line in lines)
+    assert any("임베딩하지 못했습니다" in line for line in lines)
+    assert not any("훑기 실패" in line for line in lines)
+
+
+def test_cli_local_model_without_fastembed(tmp_path, monkeypatch):
+    import importlib.util
+
+    _store(tmp_path).db.close()
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a: None if name == "fastembed" else real(name, *a))  # fmt: skip
+    lines = []
+    code = main(["embed", "--db", str(tmp_path / "r.db"), "--model", "BAAI/bge-m3"],
+                out=lines.append)  # fmt: skip
+    assert code == 2 and "uv sync --extra embed" in lines[0]
+
+
+def test_hybrid_reports_unembedded_segments(tmp_path):
+    s, fake = _store(tmp_path), FakeEmbedder()
+    vectors.embed_pending(s, fake)
+    put(s, "새.md", ["새 문서 조각"])
+    r = hybrid(s, "해지", embedder=fake)
+    assert r.used_vectors is True and r.missing == 1

@@ -55,6 +55,7 @@ def search(store: RunnerStore, query: str, *, limit: int = 10) -> list[Hit]:
 class HybridResult:
     hits: list[Hit]
     used_vectors: bool  # False: 이 모델 벡터가 없어 키워드로만 찾았다
+    missing: int = 0  # 지금 판 조각 가운데 이 모델 벡터가 없는 수(키워드로만 잡힌다)
 
 
 def keyword_ids(store: RunnerStore, query: str, *, limit: int) -> list[int]:
@@ -88,6 +89,7 @@ def hybrid(store: RunnerStore, query: str, *, embedder: Embedder, limit: int = 1
     q = " ".join(query.split())
     if not q:
         return HybridResult([], False)
+    missing = store.summary()["segments"] - vectors.count(store, embedder.model)
     kw = keyword_ids(store, q, limit=pool)
     vec = [sid for sid, _ in vectors.nearest(store, embedder, q, limit=pool)]
     score: dict[int, float] = {}
@@ -105,4 +107,4 @@ def hybrid(store: RunnerStore, query: str, *, embedder: Embedder, limit: int = 1
     } if top else {}  # fmt: skip
     hits = [Hit(rows[s][0], rows[s][1], rows[s][2], _clip(rows[s][3]), json.loads(rows[s][4]))
             for s in top]  # fmt: skip
-    return HybridResult(hits, bool(vec))
+    return HybridResult(hits, bool(vec), missing)

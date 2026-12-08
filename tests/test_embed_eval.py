@@ -73,3 +73,22 @@ def test_evaluate_keyword_or_counts_any_term(tmp_path):
     queries = [{"q": "말일에 지급 없는낱말", "doc": "a.md", "answers": ["말일에 지급"]}]
     r = embed_eval.evaluate(folder, queries, mode="keyword_or", model=None, db=tmp_path / "o.db")
     assert r["recall_at_5"] == 1.0
+
+
+def test_hit_uses_full_text_beyond_clip(tmp_path):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    (folder / "long.md").write_text("가" * 450 + " 정답낱말 계약\n", encoding="utf-8")
+    queries = [{"q": "계약", "doc": "long.md", "answers": ["정답낱말"]}]
+    r = embed_eval.evaluate(folder, queries, mode="keyword_or", model=None, db=tmp_path / "l.db")
+    assert r["recall_at_5"] == 1.0
+
+
+def test_hybrid_mode_needs_models(tmp_path, capsys):
+    import pytest
+
+    folder, queries = _corpus(tmp_path)
+    q = tmp_path / "q.json"
+    q.write_text(json.dumps(queries, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        embed_eval.main([str(folder), str(q), "--modes", "keyword,hybrid"])
