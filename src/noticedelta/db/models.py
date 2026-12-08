@@ -385,7 +385,9 @@ class ChangeEvent(Base):
     to_version_id: Mapped[str] = mapped_column(sa.String(32))
     changed_lineages: Mapped[dict] = mapped_column(JSONType, default=dict)
     matcher_version: Mapped[str] = mapped_column(sa.String(32), default="")
-    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), default=now, index=True
+    )  # 대시보드 7일 블록이 기간으로 찾는다
 
 
 class LabelRow(Base):
