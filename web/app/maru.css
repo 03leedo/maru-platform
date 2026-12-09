@@ -725,7 +725,7 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
 .tk-screen:has(.tk-why) { display: flex; flex-direction: column; }
 .tk-why { margin: 0; padding: 6px 12px; background: #FFE7BF; color: #6B4100; font-size: 13px; font-weight: 700; }
 .tk-why + .tk-shot { flex: 1; min-height: 0; height: auto; }
-.tk-static { height: 100%; overflow: auto; padding: 36px; display: flex; flex-direction: column; justify-content: center; }
+.tk-static { height: 100%; overflow: auto; padding: 36px; display: flex; flex-direction: column; justify-content: safe center; }
 
 .tk-problem { display: grid; gap: 14px; }
 .tk-pipes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -738,10 +738,29 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
 .tk-one span { background: rgba(255, 255, 255, .16); color: #fff; }
 .tk-one em { margin-left: auto; font-style: normal; font-weight: 800; background: #fff; color: var(--band); padding: 6px 14px; border-radius: 999px; }
 
-.tk-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.tk-numbers > div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
-.tk-numbers b { display: block; font-size: 36px; letter-spacing: -0.02em; color: var(--primary); line-height: 1.2; }
-.tk-numbers p { margin: 4px 0 0; color: var(--soft); font-size: 14px; line-height: 1.55; }
+.tk-cover { display: grid; gap: 14px; max-width: 920px; }
+.tk-cover-name { margin: 0; font-size: 72px; font-weight: 900; letter-spacing: -0.04em; color: var(--band); line-height: 1; }
+.tk-cover-line { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+.tk-cover-sub { margin: 0 0 18px; font-size: 18px; line-height: 1.6; color: var(--soft); }
+.tk-cover-apps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tk-cover-apps li { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--band); border-radius: 12px; padding: 14px 16px; color: var(--soft); font-size: 14px; line-height: 1.5; }
+.tk-cover-apps b { display: block; color: var(--ink); font-size: 17px; margin-bottom: 2px; }
+
+.tk-make { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+.tk-flow { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; gap: 12px; }
+.tk-flow li { counter-increment: step; position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 16px 62px; color: var(--soft); font-size: 15px; line-height: 1.55; }
+.tk-flow li::before { content: counter(step); position: absolute; left: 18px; top: 16px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--band); color: #fff; font-weight: 800; }
+.tk-flow b { display: block; color: var(--ink); font-size: 17px; margin-bottom: 2px; }
+.tk-def { margin: 0; border-radius: 14px; overflow: hidden; background: #14203B; }
+.tk-def figcaption { padding: 10px 16px; font-size: 13px; font-weight: 700; color: #B9C6E4; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+.tk-def pre { margin: 0; padding: 14px 16px; overflow: auto; font-size: 13px; line-height: 1.6; color: #E6ECF8; background: transparent; border: 0; white-space: pre-wrap; }
+.tk-def code { background: transparent; color: inherit; padding: 0; font-size: inherit; font-family: ui-monospace, "Cascadia Mono", Consolas, "SUIT", "Malgun Gothic", monospace; }
+
+.tk-wrap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.tk-wrap section { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+.tk-wrap h2 { margin: 0 0 10px; font-size: 18px; color: var(--ink); }
+.tk-wrap section ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--soft); font-size: 15px; line-height: 1.55; }
+.tk-wrap section:first-child { border-top: 3px solid var(--band); }
 .tk-dont { grid-column: 1 / -1; list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .tk-dont li { border-top: 3px solid var(--fix-fill); background: var(--surface); border-radius: 0 0 14px 14px; padding: 14px 18px; color: var(--soft); font-size: 14px; }
 .tk-dont b { display: block; color: var(--ink); font-size: 16px; }
@@ -750,5 +769,5 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
   .tk { height: auto; min-height: 100vh; overflow: visible; }
   .tk-body { grid-template-columns: minmax(0, 1fr); }
   .tk-screen { height: 70vh; flex: none; }
-  .tk-pipes, .tk-numbers, .tk-dont { grid-template-columns: minmax(0, 1fr); }
+  .tk-pipes, .tk-dont, .tk-cover-apps, .tk-make, .tk-wrap { grid-template-columns: minmax(0, 1fr); }
 }
