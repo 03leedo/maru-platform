@@ -8,6 +8,7 @@ import json
 import re
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 API = "https://maru-api.pusan.dev/api/public/apps/shop-help/search?q="
 QUESTIONS = ["반품 언제까지 돼요", "반품 배송비 누가 내요", "적립금 언제 사라져요"]
@@ -26,28 +27,53 @@ def body_of(text: str) -> str:
 
 
 def search(q: str) -> list[dict]:
-    req = urllib.request.Request(API + urllib.parse.quote(q), headers={"Origin": "https://maru.pusan.dev"})
+    req = urllib.request.Request(
+        API + urllib.parse.quote(q), headers={"Origin": "https://maru.pusan.dev"}
+    )
     with urllib.request.urlopen(req, timeout=20) as r:
         hits = json.load(r)["hits"]
-    return [{"title": h["title"], "source": h["source"], "body": body_of(h["text"])} for h in hits[:4]]
+    return [
+        {"title": h["title"], "source": h["source"], "body": body_of(h["text"])} for h in hits[:4]
+    ]
 
 
 def terms() -> dict:
-    a = {r["id"]: r for r in json.load(open("demo-data/shop/terms-v1.json", encoding="utf-8"))}
-    b = {r["id"]: r for r in json.load(open("demo-data/shop/terms-v2.json", encoding="utf-8"))}
+    a = {
+        r["id"]: r
+        for r in json.loads(Path("demo-data/shop/terms-v1.json").read_text(encoding="utf-8"))
+    }
+    b = {
+        r["id"]: r
+        for r in json.loads(Path("demo-data/shop/terms-v2.json").read_text(encoding="utf-8"))
+    }
     rows = []
     for k in sorted(set(a) | set(b)):
         old, new = a.get(k), b.get(k)
-        kind = "same" if old == new else ("added" if old is None else ("removed" if new is None else "changed"))
-        rows.append({"id": k, "title": (new or old)["title"], "kind": kind,
-                     "before": old["body"] if old else None, "after": new["body"] if new else None})
+        kind = (
+            "same"
+            if old == new
+            else ("added" if old is None else ("removed" if new is None else "changed"))
+        )
+        rows.append(
+            {
+                "id": k,
+                "title": (new or old)["title"],
+                "kind": kind,
+                "before": old["body"] if old else None,
+                "after": new["body"] if new else None,
+            }
+        )
     return {"v1": len(a), "v2": len(b), "rows": rows}
 
 
 data = {"searches": [{"q": q, "hits": search(q)} for q in QUESTIONS], "terms": terms()}
 out = "web/components/talk-b/data.ts"
 with open(out, "w", encoding="utf-8", newline="\n") as f:
-    f.write("// 발표 B판의 떠 온 데이터. 2026-12-09에 운영 공개 검색과 demo-data 약관에서 만들었다(가상 자료).\n")
+    f.write(
+        "// 발표 B판의 떠 온 데이터. 2026-12-09에 운영 공개 검색과 demo-data 약관에서 만들었다(가상 자료).\n"
+    )
     f.write("// 다시 만들려면 저장소 뿌리에서 python scripts/talk_b_data.py를 돌린다.\n")
-    f.write("export const DATA = " + json.dumps(data, ensure_ascii=False, indent=2) + " as const;\n")
+    f.write(
+        "export const DATA = " + json.dumps(data, ensure_ascii=False, indent=2) + " as const;\n"
+    )
 print("wrote", out)
