@@ -15,7 +15,7 @@ const REASONS: Record<number, string> = {
   429: "잠시 동안 너무 많이 불렀습니다. 1분 뒤에 다시 열어 보세요.",
 };
 
-type State =
+export type State =
   | { kind: "loading" }
   | { kind: "token"; app: string; note: string }
   | { kind: "error"; note: string }
@@ -126,7 +126,7 @@ export function DashboardApp() {
   );
 }
 
-function Ready({ state }: { state: Extract<State, { kind: "ready" }> }) {
+export function Ready({ state }: { state: Extract<State, { kind: "ready" }> }) {
   const { data, demo: isDemo, note, search } = state;
   const at = new Date(data.generated_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
   return (

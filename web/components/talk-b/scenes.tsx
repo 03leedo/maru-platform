@@ -3,9 +3,8 @@
 // 콘솔 데이터는 슬라이드 안에 그린다(데모 링크 없이 어느 컴퓨터에서나 같다). 떠 온 값은 data.ts에 있다.
 import type { ReactNode } from "react";
 import { Alerts, Behind, Manage, Register, STEP_NAMES, Teams, Wrap3 } from "./parts.tsx";
-import { APPROVALS_AFTER, APPROVALS_BEFORE, APPS_DATA } from "./captures.ts";
-import { ConsoleAppsDrawn, ConsoleDrawn, ShopDrawn } from "./Drawn.tsx";
-import type { Overview } from "../../lib/console-types.ts";
+import { APPROVALS_AFTER, APPROVALS_BEFORE, DASH_GUIDE } from "./captures.ts";
+import { ConsoleView, RealConsole, RealDashboard, ShopDrawn } from "./Drawn.tsx";
 import { DATA } from "./data.ts";
 import { LiveFrame } from "./Live.tsx";
 
@@ -84,7 +83,7 @@ function Terms({ after }: { after: boolean }) {
 const RUNNER_PAGES = ["q-1", "q-2", "q-4", "change-1"];
 
 function Runner({ n }: { n: number }) {
-  if (n >= RUNNER_PAGES.length) return <div className="tk-static top"><Manage n={3} /></div>;
+  if (n >= RUNNER_PAGES.length) return <ConsoleView path="/console/app?app=company-docs#runners" focus="runners"><RealConsole page="app" app="company-docs" /></ConsoleView>;
   return (
     <div className="tb-runner">
       <figure className="tb-laptop">
@@ -109,9 +108,14 @@ function Runner({ n }: { n: number }) {
 const SEARCH_Q = DATA.searches.map((s) => s.q);
 
 const SEARCH = DATA.searches;
-const APPROVALS = [
-  { label: "승인함", html: APPROVALS_BEFORE },
-  { label: "승인 누름", html: APPROVALS_AFTER },
+// 콘솔 장: 실제 콘솔 화면을 차례로 누르며 따라간다. hot은 다음에 누를 곳.
+const CONSOLE: { label: string; view: () => ReactNode }[] = [
+  { label: "승인함", view: () => <ConsoleView path="/console/approvals" html={APPROVALS_BEFORE} hot=".decide button:not(.ghost)" /> },
+  { label: "승인 누름", view: () => <ConsoleView path="/console/approvals" html={APPROVALS_AFTER} hot='a[href="/console/apps"]' /> },
+  { label: "내 앱", view: () => <ConsoleView path="/console/apps" hot=".app-grid > .app-card:nth-child(3)"><RealConsole page="apps" /></ConsoleView> },
+  { label: "앱 화면", view: () => <ConsoleView path="/console/app?app=shop-guide" hot='.band a[href*="dashboard"]'><RealConsole page="app" app="shop-guide" /></ConsoleView> },
+  { label: "대시보드", view: () => <ConsoleView path="/dashboard#app=shop-guide"><RealDashboard data={DASH_GUIDE} /></ConsoleView> },
+  { label: "안전장치", view: () => <div className="tk-static top"><Manage n={2} /></div> },
 ];
 
 export const SCENES_B: SceneB[] = [
@@ -141,12 +145,9 @@ export const SCENES_B: SceneB[] = [
     say: <ul><li>에이전트가 올린 요청은 앱 주인의 승인함에 카드로 옵니다.</li>
       <li>무엇을, 어느 앱에, 어떤 에이전트가 요청했는지, 그 에이전트가 무슨 글을 봤는지가 나옵니다.</li>
       <li>승인해도 보류 시간 동안은 취소할 수 있고, 취소한 것도 기록에 남습니다.</li>
-      <li>보류가 끝나면 앱이 켜져 내 앱에 나타납니다.</li></ul>,
-    choices: [...APPROVALS.map((a) => a.label), "켜진 앱", "안전장치"],
-    stage: (n) => n < APPROVALS.length
-      ? <ConsoleDrawn html={APPROVALS[n].html} path="/console/approvals" />
-      : n === APPROVALS.length ? <ConsoleAppsDrawn data={APPS_DATA as unknown as Overview} />
-      : <div className="tk-static top"><Manage n={2} /></div>,
+      <li>보류가 끝나면 앱이 켜지고, 앱 화면과 대시보드가 바로 생깁니다.</li></ul>,
+    choices: CONSOLE.map((c) => c.label),
+    stage: (n) => CONSOLE[n].view(),
   },
   {
     id: "use", short: "실제 사이트", title: "사이트는 화면과 자료만 준비했습니다",

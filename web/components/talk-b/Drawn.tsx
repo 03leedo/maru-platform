@@ -1,11 +1,13 @@
 "use client";
 // 그려 넣은 실제 화면. 실제 사이트·콘솔과 같은 마크업과 같은 스타일시트로 그리고, 값은 떠 온 것을 넣는다.
 // 클릭은 화면에 닿지 않는다(덱이 무대 클릭을 "다음"으로 쓴다). 인터넷이나 데모 링크 없이 늘 같다.
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Overview } from "../../lib/console-types.ts";
-import { appsBand } from "../console/Overview.tsx";
-import { AppGrid } from "../console/Parts.tsx";
-import { Shell } from "../console/Shell.tsx";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Dashboard } from "../../lib/types.ts";
+import { ConsoleApp } from "../console/AppDetail.tsx";
+import { ConsoleApps, ConsoleHome } from "../console/Overview.tsx";
+import { ConsoleFixture } from "../console/Shell.tsx";
+import { Ready } from "../DashboardApp.tsx";
+import { FIX } from "./captures.ts";
 
 // 고정 크기(w×h)로 그린 화면을 무대 크기에 맞춰 줄인다.
 export function Scaled({ w, h, children }: { w: number; h: number; children: ReactNode }) {
@@ -72,32 +74,70 @@ export function ShopDrawn({ q, hits }: { q: string; hits: readonly ShopHit[] | n
   );
 }
 
-// 마루 콘솔(떠 온 마크업을 같은 maru.css로 그린다)
-export function ConsoleDrawn({ html, path }: { html: string; path: string }) {
+// 마루 콘솔: 무대 폭을 꽉 채워 그린다(폭 1440 기준으로 줄이고, 높이는 무대에 맞춘다).
+// html이 있으면 떠 온 마크업, 아니면 children(실제 콘솔 컴포넌트에 떠 온 응답을 넣은 것).
+// hot: 누를 곳(선택자)에 고리를 그린다. focus: 그 id가 보이게 화면을 올린다.
+export function ConsoleView({ path, html, hot, focus, children }:
+  { path: string; html?: string; hot?: string; focus?: string; children?: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [k, setK] = useState(0);
+  const [up, setUp] = useState(0);
+  const W = 1440;
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => setK(el.clientWidth / W);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    const root = inner.current;
+    if (!root) return;
+    const t = setTimeout(() => {
+      root.querySelectorAll(".tb-hot").forEach((n) => n.classList.remove("tb-hot"));
+      if (hot) root.querySelector(hot)?.classList.add("tb-hot");
+      const f = focus ? root.querySelector<HTMLElement>(`#${focus}`) : null;
+      setUp(f ? Math.max(0, f.getBoundingClientRect().top - root.getBoundingClientRect().top) / (k || 1) - 24 : 0);
+    }, 30);
+    return () => clearTimeout(t);
+  }, [hot, focus, html, k]);
+  const h = k ? (box.current?.clientHeight ?? 0) / k : 0;
   return (
-    <div className="tb-browser">
+    <div className="tb-browser full">
       <p className="tb-browser-bar"><span /><span /><span /><code>maru.pusan.dev{path}</code></p>
-      <div className="tb-browser-body">
-        <Scaled w={1280} h={860}>
-          <div className="tb-drawn-console" dangerouslySetInnerHTML={{ __html: html }} />
-        </Scaled>
+      <div className="tb-browser-body" ref={box}>
+        <div className="tb-scaled-in" style={{ width: W, height: h + up, transform: `scale(${k}) translateY(${-up}px)`, visibility: k ? "visible" : "hidden" }}>
+          {html
+            ? <div ref={inner} className="tb-drawn-console" dangerouslySetInnerHTML={{ __html: html }} />
+            : <div ref={inner} className="tb-drawn-console">{children}</div>}
+        </div>
       </div>
     </div>
   );
 }
 
-// 마루 콘솔 「내 앱」: 실제 콘솔 컴포넌트(Shell·appsBand·AppGrid)에 떠 온 응답을 넣어 그린다.
-export function ConsoleAppsDrawn({ data }: { data: Overview }) {
+// 실제 콘솔 컴포넌트를 떠 온 응답(FIX)으로 그린다. API를 부르지 않는다.
+export function RealConsole({ page, app }: { page: "home" | "apps" | "app"; app?: string }) {
+  const value = useMemo(() => (app ? { ...FIX, "?app": { app, path: `/api/console/apps/${app}` } } : FIX), [app]);
   return (
-    <div className="tb-browser">
-      <p className="tb-browser-bar"><span /><span /><span /><code>maru.pusan.dev/console/apps</code></p>
-      <div className="tb-browser-body">
-        <Scaled w={1280} h={860}>
-          <div className="tb-drawn-console">
-            <Shell where="apps" nav={data.nav} band={appsBand(data)}><AppGrid apps={data.apps} warn={data.warn} /></Shell>
-          </div>
-        </Scaled>
-      </div>
+    <ConsoleFixture.Provider value={value}>
+      {page === "home" ? <ConsoleHome /> : page === "apps" ? <ConsoleApps /> : <ConsoleApp />}
+    </ConsoleFixture.Provider>
+  );
+}
+
+// 실제 대시보드 화면(DashboardApp의 Ready)에 떠 온 응답을 넣는다. 검색칸은 그리기만 한다.
+export function RealDashboard({ data }: { data: unknown }) {
+  return (
+    <div className="dash">
+      <header className="dash-top">
+        <a className="wordmark"><span className="glyph" aria-hidden="true" />마루</a>
+        <nav aria-label="대시보드 바깥"><a>소개</a><a>데모 대시보드</a></nav>
+      </header>
+      <Ready state={{ kind: "ready", data: data as Dashboard, demo: false, note: "", search: null }} />
     </div>
   );
 }

@@ -1,12 +1,12 @@
 "use client";
 
 // 앱 하나(/console/app?app=<앱>&a=&b=). 판 비교는 고르고 보낼 때만 돌린다(쿼리에 a·b가 둘 다 있을 때).
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { comma, kst, pct } from "../../lib/console.ts";
 import type { AppDetail } from "../../lib/console-types.ts";
 import { Avatar, Bar, Bars, GridTile, Items, Tile } from "./Parts.tsx";
 import { Runners } from "./Runners.tsx";
-import { BandHead, ConsolePage, Shell } from "./Shell.tsx";
+import { BandHead, ConsoleFixture, ConsolePage, Shell } from "./Shell.tsx";
 
 const STATE = { enabled: "켜 있음", was: "켠 적 있음", draft: "초안" } as const;
 
@@ -191,7 +191,8 @@ function body(d: AppDetail) {
 
 export function ConsoleApp() {
   const [q, setQ] = useState<{ app: string; path: string } | null | undefined>(undefined);
-  useEffect(() => { setQ(query()); }, []);
+  const fixture = useContext(ConsoleFixture);
+  useEffect(() => { setQ((fixture?.["?app"] as { app: string; path: string } | undefined) ?? query()); }, [fixture]);
   if (q === null) {
     return (
       <Shell where="apps" nav={null} band={<BandHead title="앱" />}>
