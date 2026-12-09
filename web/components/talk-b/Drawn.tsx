@@ -82,37 +82,48 @@ export function ConsoleView({ path, html, hot, focus, children }:
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [k, setK] = useState(0);
-  const [up, setUp] = useState(0);
+  const [vh, setVh] = useState(0);
+  const [ch, setCh] = useState(0);  // 그린 화면의 실제 높이(줄이기 전)
   const W = 1440;
+  useEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setCh(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [html]);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const fit = () => setK(el.clientWidth / W);
+    const fit = () => { const s = el.clientWidth / W; setK(s); setVh(el.clientHeight / s); };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // 누를 곳 고리, 그리고 focus가 있으면 그 자리까지 내려 둔다(바퀴로 더 내리고 올릴 수 있다).
   useEffect(() => {
     const root = inner.current;
-    if (!root) return;
+    const el = box.current;
+    if (!root || !el || !k) return;
     const t = setTimeout(() => {
       root.querySelectorAll(".tb-hot").forEach((n) => n.classList.remove("tb-hot"));
       if (hot) root.querySelector(hot)?.classList.add("tb-hot");
       const f = focus ? root.querySelector<HTMLElement>(`#${focus}`) : null;
-      setUp(f ? Math.max(0, f.getBoundingClientRect().top - root.getBoundingClientRect().top) / (k || 1) - 24 : 0);
+      el.scrollTop = f ? f.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 16 : 0;
     }, 30);
     return () => clearTimeout(t);
   }, [hot, focus, html, k]);
-  const h = k ? (box.current?.clientHeight ?? 0) / k : 0;
   return (
     <div className="tb-browser full">
       <p className="tb-browser-bar"><span /><span /><span /><code>maru.pusan.dev{path}</code></p>
-      <div className="tb-browser-body" ref={box}>
-        <div className="tb-scaled-in" style={{ width: W, height: h + up, transform: `scale(${k}) translateY(${-up}px)`, visibility: k ? "visible" : "hidden" }}>
-          {html
-            ? <div ref={inner} className="tb-drawn-console" dangerouslySetInnerHTML={{ __html: html }} />
-            : <div ref={inner} className="tb-drawn-console">{children}</div>}
+      <div className="tb-browser-body scroll" ref={box}>
+        <div style={{ height: Math.max(ch, vh) * k, overflow: "hidden" }}>
+          <div className="tb-scaled-in" style={{ width: W, transform: `scale(${k})`, visibility: k ? "visible" : "hidden", ["--vh" as string]: `${vh}px` }}>
+            {html
+              ? <div ref={inner} className="tb-drawn-console" dangerouslySetInnerHTML={{ __html: html }} />
+              : <div ref={inner} className="tb-drawn-console">{children}</div>}
+          </div>
         </div>
       </div>
     </div>
