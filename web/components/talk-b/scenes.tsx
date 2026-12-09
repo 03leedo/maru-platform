@@ -74,7 +74,7 @@ function Terms({ after }: { after: boolean }) {
   );
 }
 
-const RUNNER_PAGES = ["q-1", "q-2", "q-3", "q-4", "change-1"];
+const RUNNER_PAGES = ["q-1", "q-2", "q-4", "change-1"];
 
 function Runner({ n }: { n: number }) {
   return (
@@ -154,7 +154,7 @@ export const SCENES_B: SceneB[] = [
     say: <ul><li>가상 회사 가람테크의 계약서와 규정을 회사 노트북의 러너가 지킵니다.</li>
       <li>색인, 뜻으로 찾기, 판 비교가 모두 노트북 안에서 일어납니다.</li>
       <li>마루 서버에는 개수만 갑니다. 본문은 모릅니다.</li></ul>,
-    choices: ["A사 계약 해지 조건", "부품 불량이면", "사무실 일찍 빼면", "택배 중 파손", "계약서 2판 비교"],
+    choices: ["A사 계약 해지 조건", "부품 불량이면", "택배 중 파손", "계약서 2판 비교"],
     stage: (n) => <Runner n={n} />,
   },
   {
