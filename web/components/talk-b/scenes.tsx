@@ -2,7 +2,8 @@
 // 장마다 할 수 있는 동작은 무대 위 버튼(choices)뿐이다. 실제 화면은 눌리지 않게 막고, 버튼으로만 바꾼다.
 // 콘솔 데이터는 슬라이드 안에 그린다(데모 링크 없이 어느 컴퓨터에서나 같다). 떠 온 값은 data.ts에 있다.
 import type { ReactNode } from "react";
-import { Make, Wrap } from "../talk/scenes.tsx";
+import { Wrap } from "../talk/scenes.tsx";
+import { Behind, Does, Manage, MANAGE, Register, STEP_NAMES } from "./parts.tsx";
 import { DATA } from "./data.ts";
 import { LiveFrame, LiveSearch } from "./Live.tsx";
 
@@ -103,29 +104,36 @@ export const SCENES_B: SceneB[] = [
   {
     id: "cover", short: "마루", title: "마루를 소개합니다",
     say: <ul><li>RAG를 쓰는 서비스가 매번 다시 만드는 부품을 맡는 플랫폼입니다.</li>
-      <li>오늘은 가상 쇼핑몰 하나를 처음부터 끝까지 따라가고, 마지막에 민감한 문서를 다룹니다.</li></ul>,
+      <li>오늘은 마루가 무엇을 대신해 주는지 보고, 가상 쇼핑몰 하나를 등록해서 쓰고 관리하는 데까지 따라갑니다.</li></ul>,
     stage: () => <div className="tk-static">{Cover}</div>,
   },
   {
     id: "problem", short: "문제", title: "서비스마다 같은 부품을 새로 짭니다",
     say: <ul><li>고객센터 검색이든 사내 문서 검색이든 수집, 파싱, 검색, 바뀐 곳 찾기를 매번 다시 만듭니다.</li>
       <li>에이전트는 세션이 끝나면 사라져서, 늘 지켜보고 지난 판을 들고 있지 못합니다.</li>
-      <li>마루가 이 부품을 맡습니다.</li></ul>,
+      <li>마루가 이 부품과 공통 기능을 대신 맡습니다.</li></ul>,
     stage: () => <div className="tk-static">{Problem}</div>,
   },
   {
-    id: "make", short: "만들기", title: "바람마켓은 설정 한 장으로 만들었습니다",
-    say: <ul><li>어떤 자료를 읽고, 무엇을 뽑고, 누가 검색해도 되는지를 한 장에 적습니다.</li>
-      <li>에이전트가 써도 켜는 건 사람입니다. 승인해야 돕니다.</li></ul>,
-    stage: () => <div className="tk-static">{Make}</div>,
+    id: "does", short: "맡는 것", title: "마루가 대신해 주는 것",
+    say: <ul><li>RAG에 드는 부품: 자료 모으기, 파싱, 조각과 임베딩, 근거 붙은 검색, 바뀐 곳 찾기.</li>
+      <li>어느 서비스에나 드는 공통 기능: 승인함, 실행 기록, LLM 예산, 알림, 대시보드, MCP.</li>
+      <li>서비스를 만드는 사람은 설정 한 장만 적습니다.</li></ul>,
+    stage: () => <div className="tk-static">{Does}</div>,
   },
   {
-    id: "search", short: "찾기", title: "고객이 물으면 근거와 함께 찾습니다",
-    say: <ul><li>바람마켓 고객센터의 검색창이 부르는 마루 공개 검색을 지금 그대로 불러 봅니다. 바람마켓은 서버가 없는 정적 페이지입니다.</li>
-      <li>낱말이 달라도 뜻으로 찾고, 답마다 어느 자료에서 왔는지 붙습니다.</li>
-      <li>세 번째 질문의 적립금 조항은 다음 장에서 바뀝니다.</li></ul>,
+    id: "register", short: "앱 등록", title: "앱 등록은 네 단계입니다",
+    say: <ul><li>자료를 넣고, 설정 한 장을 쓰고, 미리 돌려 보고, 승인해서 켭니다.</li>
+      <li>설정은 에이전트가 대신 써도 됩니다. 켜는 건 사람입니다.</li></ul>,
+    choices: STEP_NAMES,
+    stage: (n) => <div className="tk-static top"><Register n={n} /></div>,
+  },
+  {
+    id: "use", short: "앱 쓰기", title: "켠 앱을 실제로 써 봅니다",
+    say: <ul><li>바람마켓 고객센터(가상)는 서버가 없는 정적 웹사이트입니다. 검색창 하나만 짜고 나머지는 마루를 부릅니다.</li>
+      <li>고객이 물으면 근거와 함께 답이 옵니다. 오른쪽은 그 답 뒤에서 마루가 한 일입니다.</li></ul>,
     choices: SEARCH_Q,
-    stage: (n) => <LiveSearch q={SEARCH_Q[n]} />,
+    stage: (n) => <div className="tb-use"><LiveSearch q={SEARCH_Q[n]} />{Behind}</div>,
   },
   {
     id: "change", short: "바뀜", title: "약관이 바뀌면 바뀐 곳만 다시 읽습니다",
@@ -133,6 +141,13 @@ export const SCENES_B: SceneB[] = [
       <li>마루는 조항마다 전후를 맞춰 바뀐 3개만 다시 읽습니다. 나머지 10개는 손대지 않습니다.</li></ul>,
     choices: ["1판", "2판 올리기"],
     stage: (n) => <div className="tk-static top"><Terms after={n === 1} /></div>,
+  },
+  {
+    id: "manage", short: "관리", title: "켠 앱은 콘솔에서 관리합니다",
+    say: <ul><li>앱마다 보고 싶은 블록을 골라 대시보드로 봅니다.</li>
+      <li>수집이 멈추거나 예산이 차면 먼저 알려 주고, 에이전트가 한 일은 승인함과 기록에 남습니다.</li></ul>,
+    choices: MANAGE,
+    stage: (n) => <div className="tk-static top"><Manage n={n} /></div>,
   },
   {
     id: "runner", short: "러너", title: "민감한 문서는 노트북 밖으로 나가지 않습니다",
