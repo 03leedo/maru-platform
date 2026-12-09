@@ -66,7 +66,7 @@ const DEF = `{
   }
 }`;
 
-const Make = (
+export const Make = (
   <div className="tk-make">
     <ol className="tk-flow">
       <li><b>에이전트가 씁니다</b>Claude 같은 에이전트가 MCP로 붙어 앱 정의 한 장을 씁니다.</li>
@@ -80,7 +80,7 @@ const Make = (
   </div>
 );
 
-const Wrap = (
+export const Wrap = (
   <div className="tk-wrap">
     <section>
       <h2>지금 되는 것</h2>
