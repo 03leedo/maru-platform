@@ -37,7 +37,7 @@ function Shot({ view, why }: { view: View; why: string }) {
   if (!view.shot || missing) return <div className="tk-empty"><p>{why ? `${why} ` : ""}이 장면의 캡처본도 아직 없습니다.</p></div>;
   return (
     <>
-      {why && <p className="tk-why">{why} 캡처본을 보입니다.</p>}
+      {(why || view.shotNote) && <p className="tk-why">{why ? `${why} 캡처본을 보입니다. ` : ""}{view.shotNote ?? ""}</p>}
       <img className="tk-shot" src={view.shot} alt={`${view.label} 캡처본`} onError={() => setMissing(true)} />
     </>
   );
@@ -56,11 +56,12 @@ function Stage({ view, shot, gen, onKeys }: { view: View; shot: boolean; gen: nu
   if (shot || !view.src) return <Shot view={view} why="" />;
   if (live === "checking") return <div className="tk-empty"><p>화면을 여는 중입니다…</p></div>;
   if (live === "no") return <Shot view={view} why="실제 화면이 뜨지 않아" />;
-  // 떠 온 정적 화면은 sandbox로 연다: 스크립트가 없고, 이 탭의 저장소(데모 링크)를 읽지 못한다
+  // 떠 온 정적 화면은 sandbox로 연다: 그 안의 스크립트는 돌지 않으므로 이 탭의 저장소(데모 링크)를 읽지 못한다.
+  // allow-same-origin은 같은 사이트로 그리게 둘 뿐이다(스크립트 없이는 저장소에 닿을 길이 없다).
   return (
     <iframe key={gen} className="tk-frame" src={view.src} title={view.label}
-      sandbox={view.sandbox ? "" : undefined}
-      onLoad={(e) => { if (!view.sandbox) { try { onKeys(e.currentTarget.contentWindow!); } catch { /* 다른 출처 */ } } }} />
+      sandbox={view.sandbox ? "allow-same-origin" : undefined}
+      onLoad={(e) => { try { onKeys(e.currentTarget.contentWindow!); } catch { /* 다른 출처 */ } }} />
   );
 }
 

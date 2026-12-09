@@ -114,8 +114,9 @@ def _search(store, q: str, embedder) -> str:
             f"<table><tr><th>문서</th><th>근거 조각</th></tr>{rows}</table>")  # fmt: skip
 
 
-def _changes(store) -> str:
-    cs = store.changes(50)
+def _changes(store, cs=None) -> str:
+    """cs를 주면 그 목록을 그린다(capture.py가 링크를 바꿔 끼울 목록과 같게)."""
+    cs = store.changes(50) if cs is None else cs
     if not cs:
         return '<div class="empty">아직 판이 바뀐 문서가 없습니다.</div>'
     rows = "".join(
