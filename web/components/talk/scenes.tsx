@@ -35,7 +35,7 @@ const Cover = (
   <div className="tk-cover">
     <p className="tk-cover-name">마루</p>
     <p className="tk-cover-line">RAG와 에이전트에 드는 일을 맡는 플랫폼</p>
-    <p className="tk-cover-sub">수집, 파싱, 검색, 바뀐 곳 찾기, 승인, 개인정보를 마루가 맡고, 서비스는 설정 한 장만 적습니다.</p>
+    <p className="tk-cover-sub">수집, 파싱, 검색, 바뀐 곳 찾기, 승인, 실행 기록을 마루가 맡고, 서비스는 설정 한 장만 적습니다.</p>
     <ul className="tk-cover-apps" aria-label="오늘 보일 예시 서비스">
       <li><b>바람마켓 고객센터</b>남의 웹사이트가 마루로 찾기(가상)</li>
       <li><b>가람테크 사내 문서</b>민감한 문서는 노트북 안에서(가상)</li>
@@ -55,7 +55,9 @@ const DEF = `{
   ],
   "engine": {
     "kind": "change_impact@1",
-    "fields": { "policy": { "guide": "반품 기한, 배송비 같은 정책" } }
+    "fields": { "policy": {
+      "guide": "고객에게 알릴 정책 내용(반품 기한, 배송비, 적립금 유효기간 등). 한 문장"
+    } }
   },
   "alerts": { "rules": [{ "on": "field_changed", "fields": ["policy"] }] },
   "budget": { "llm_usd_per_month": 5.0 },
@@ -109,7 +111,7 @@ export const SCENES: Scene[] = [
   {
     id: "cover", short: "마루", title: "마루를 소개합니다",
     say: <ul><li>RAG와 에이전트를 쓰는 서비스가 매번 다시 만드는 무거운 부품을 맡습니다.</li>
-      <li>민감한 자료도 안심하고 맡길 수 있게 하는 것이 강점입니다.</li></ul>,
+      <li>민감한 문서는 기관 밖으로 내보내지 않고도 쓰게 하는 것이 강점입니다(노트북 러너).</li></ul>,
     views: [{ label: "표지", body: Cover }],
   },
   {

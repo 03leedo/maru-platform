@@ -725,7 +725,7 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
 .tk-screen:has(.tk-why) { display: flex; flex-direction: column; }
 .tk-why { margin: 0; padding: 6px 12px; background: #FFE7BF; color: #6B4100; font-size: 13px; font-weight: 700; }
 .tk-why + .tk-shot { flex: 1; min-height: 0; height: auto; }
-.tk-static { height: 100%; overflow: auto; padding: 36px; display: flex; flex-direction: column; justify-content: center; }
+.tk-static { height: 100%; overflow: auto; padding: 36px; display: flex; flex-direction: column; justify-content: safe center; }
 
 .tk-problem { display: grid; gap: 14px; }
 .tk-pipes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
