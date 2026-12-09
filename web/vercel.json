@@ -21,5 +21,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/talk/runner/:page.html",
+      "destination": "/talk/runner/:page"
+    }
   ]
 }
