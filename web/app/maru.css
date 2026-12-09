@@ -700,6 +700,7 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
 .tk-tools { display: flex; gap: 6px; flex: none; }
 .tk button.ghost { background: transparent; color: var(--navy-label); border: 1px solid var(--navy-on); padding: 6px 12px; font-size: 13px; }
 .tk button.ghost:hover, .tk button.ghost.on { background: var(--navy-on); color: #fff; }
+.tb-link { margin-left: auto; padding: 6px 12px; font-size: 13px; }
 .tk-token { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 20px; background: var(--navy-hover); border-bottom: 1px solid var(--navy-on); font-size: 14px; }
 .tk-token p { margin: 0; color: var(--navy-label); }
 .tk-token p b { color: #fff; margin-right: 6px; }
@@ -919,3 +920,27 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
   .tk-screen { height: 70vh; flex: none; }
   .tk-pipes, .tk-dont, .tk-cover-apps, .tk-cover-apps.two, .tk-make, .tk-wrap, .tb-terms ul, .tb-runner, .tb-does, .tb-register, .tb-use, .tb-con, .tb-con-grid, .tb-run, .tb-alert-why, .tb-wrap3, .tb-menu ul, .tb-teams-grid, .tb-safe, .tb-vs { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 발표 B판: 그려 넣은 실제 화면 */
+.tb-chat li.hold { align-self: stretch; max-width: none; background: #FFF4D6; color: #5A4300; border: 1px dashed #D9A93A; }
+.tb-chat li small { margin-left: 8px; opacity: .7; font-size: 12px; white-space: nowrap; }
+.tb-sum { margin: 12px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--surface); font-size: 14px; color: var(--ink); }
+.tb-sum b { display: block; font-size: 17px; margin-bottom: 2px; }
+.tb-browser { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--navy-on); background: #fff; }
+.tb-browser-bar { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; background: #E9EDF4; border-bottom: 1px solid #D5DBE6; }
+.tb-browser-bar span { width: 10px; height: 10px; border-radius: 50%; background: #C5CDDA; }
+.tb-browser-bar code { margin-left: 10px; padding: 3px 12px; border-radius: 6px; background: #fff; color: #4A5670; font-size: 12px; flex: 1; max-width: 520px; }
+.tb-browser-body { flex: 1; min-height: 0; position: relative; background: #F3F5F9; }
+.tb-scaled { position: absolute; inset: 0; overflow: hidden; }
+.tb-scaled-in { transform-origin: 0 0; }
+.tb-drawn-frame { width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
+.tb-drawn-console { width: 100%; height: 100%; pointer-events: none; }
+.tb-drawn-console .console { min-height: 100%; height: 100%; }
+.tk-screen.clicky { cursor: pointer; }
+.tb-drawn-console .console .side { height: 100%; position: static; }
+.tb-drawn-console .console .stage { overflow: hidden; }
+.tb-next { grid-column: 1 / -1; padding: 16px 20px; border-radius: 14px; background: var(--surface); }
+.tb-next-h { margin: 0 0 10px; font-weight: 700; color: var(--ink); font-size: 16px; }
+.tb-next ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
+.tb-next li { font-size: 14px; line-height: 1.55; color: var(--soft); }
+.tb-next li b { display: block; color: var(--ink); font-size: 15px; }

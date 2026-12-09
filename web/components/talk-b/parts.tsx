@@ -1,40 +1,48 @@
 // 발표 B판의 그림 장면들: 마루가 맡는 것, 앱 등록, 대시보드·관리. 숫자는 2026-12-09 운영 콘솔에서 본 값이다.
 import type { ReactNode } from "react";
 
-// 세팅 장의 에이전트 대화. 도구 응답은 2026-12-09에 임시 데모 DB에서 실제로 부른 결과를 줄였다(scratchpad mcp_demo.py).
-type Line = { who: "me" | "ai" | "tool"; name?: string; text: string; bad?: boolean };
+// 세팅 장의 에이전트 대화. 2026-12-09 23:17~23:44 운영 마루(maru-api.pusan.dev/mcp)에 원격 MCP로 붙어 실제로 부른 응답을 줄였다.
+// 데모 소유자 링크, 가상 자료((가상) 바람마켓 상담원 지침 12줄).
+type Line = { who: "me" | "ai" | "tool" | "hold"; name?: string; t?: string; text: string };
 const CHAT: Line[][] = [
   [],
   [
-    { who: "me", text: "바람마켓 고객센터 앱 만들어 줘. FAQ랑 약관을 읽고, 정책이 바뀌면 알려 줘. 우리 사이트에서 검색되게." },
-    { who: "tool", name: "app_schema", text: "앱 정의 칸 15개: sources, engine, subjects, alerts, budget, search, dashboard …" },
-    { who: "tool", name: "check_app", bad: true, text: "문제 2개 · sensitivity: sensitive 앱은 외부 모델로 보내지 않는다 · search.public: 민감 등급 앱은 공개 검색을 켤 수 없다 → 민감 자료는 러너 안에서만 찾는다" },
-    { who: "ai", text: "고객센터 자료는 공개 자료라 sensitivity를 public으로 고쳐 다시 검사할게요." },
-    { who: "tool", name: "check_app", text: "ok · 경고: 공개 검색을 켜면 shop_help, shop_terms의 글을 https://maru.pusan.dev에서 누구나 검색할 수 있게 됩니다" },
+    { who: "me", text: "상담원 지침 파일(guide-v1.json)로 앱 하나 만들어 줘. 지침이 바뀌면 상담팀이 알게, 우리 사이트에서 검색도 되게." },
+    { who: "tool", name: "find_sources", t: "0.15초", text: "이미 있는 출처 0개" },
+    { who: "tool", name: "probe_file", t: "0.2초", text: "이 파일에서 12줄을 읽었습니다. 「id」 칸으로 줄을 가리키고, 「title」 칸을 제목으로 씁니다. 이 목록을 출처로 등록할까요?" },
   ],
   [
-    { who: "tool", name: "save_app", text: "ok · shop-help 판 1 · 초안이라 되돌릴 수 있음 · 다음: preview_app으로 비교한 뒤 enable_app" },
-    { who: "tool", name: "preview_app", text: "알림 0 · 붙잡힘 0 · 기록된 정정이 없어 비교할 것이 없다(정정이 쌓이면 다시 돌린다)" },
-    { who: "ai", text: "저장했고, 지난 기록으로 돌려 봐도 나갈 알림은 없어요. 켜 달라고 요청할게요." },
+    { who: "tool", name: "register_source", t: "0.19초", text: "held · 사람의 확인이 꼭 필요한 일이라 승인을 받는다" },
+    { who: "hold", text: "승인함에 카드가 생김 → 사람이 승인 → 보류 시간(취소할 수 있는 시간) 뒤 실행" },
   ],
   [
-    { who: "tool", name: "enable_app", text: "held · 사람의 확인이 꼭 필요한 일이라 승인을 받는다 · decide_by 2026-12-10 10:00" },
-    { who: "ai", text: "켜기는 제가 할 수 없어요. 승인함에 요청을 올렸으니 확인해 주세요." },
-    { who: "me", text: "승인함 카드: 앱의 판을 켠다. 구독자의 알림이 바뀌는 일이라 소유자의 확인을 받고 보류 시간 뒤에 켜진다. [승인] [거절]" },
+    { who: "tool", name: "drop_file", t: "0.18초", text: "shop_guide 1판 · 12줄 · 되돌릴 수 있음" },
+    { who: "tool", name: "check_app", t: "0.15초", text: "문제 0 · 경고: 공개 검색을 켜면 이 출처의 글을 https://maru.pusan.dev에서 누구나 검색할 수 있게 됩니다" },
+    { who: "tool", name: "save_app", t: "0.16초", text: "shop-guide 판 1 저장 · 대시보드 maru.pusan.dev/dashboard#app=shop-guide" },
+  ],
+  [
+    { who: "tool", name: "preview_app", t: "6.1초", text: "지난 기록 41건으로 돌려 봄 · 나갈 알림 0 · 붙잡힘 0" },
+    { who: "tool", name: "enable_app", t: "0.15초", text: "held · 사람의 확인이 꼭 필요한 일이라 승인을 받는다" },
+    { who: "ai", text: "앱을 켜는 건 제가 할 수 없어요. 승인함에 요청을 올렸습니다." },
   ],
 ];
+
+const TOOL_SECONDS = "약 7초";
 
 function Chat({ n }: { n: number }) {
   return (
     <div className="tb-chat">
-      <p className="tb-mock-h">Claude Code ↔ 마루 MCP <small className="tb-ex">실제 도구 응답(임시 데모 DB, 줄임)</small></p>
+      <p className="tb-mock-h">에이전트 ↔ 마루 MCP(운영) <small className="tb-ex">2026-12-09 실제 응답, 줄임</small></p>
       <ol>
         {CHAT[n].map((l, k) => (
-          <li key={k} className={`${l.who}${l.bad ? " bad" : ""}`}>
-            {l.name && <code>{l.name}</code>}<span>{l.text}</span>
+          <li key={k} className={l.who}>
+            {l.name && <code>{l.name}</code>}<span>{l.text}</span>{l.t && <small>{l.t}</small>}
           </li>
         ))}
       </ol>
+      {n === CHAT.length - 1 && (
+        <p className="tb-sum"><b>에이전트가 도구를 부른 시간 {TOOL_SECONDS}</b>사람이 한 일: 말하기 1번, 승인 2번. 나머지 시간은 사람이 확인하는 시간입니다.</p>
+      )}
     </div>
   );
 }
@@ -63,10 +71,11 @@ export const Menu = (
 );
 
 const STEPS: { title: string; say: string; body: ReactNode }[] = [
-  { title: "고르기", say: "앱마다 공통 세팅을 메뉴에서 고르기만 합니다. 코드는 쓰지 않습니다.", body: Menu },
-  { title: "에이전트가 쓰기", say: "Claude에게 말하면 MCP 도구로 설정을 쓰고 검사합니다. 막히면 마루가 이유와 고칠 곳을 알려 줍니다.", body: <Chat n={1} /> },
-  { title: "검사·미리 보기", say: "통과하면 초안으로 저장하고, 지난 기록으로 미리 돌려 봅니다. 모델은 부르지 않습니다.", body: <Chat n={2} /> },
-  { title: "승인해 켜기", say: "켜기는 에이전트가 요청만 합니다. 앱 주인의 승인함에 카드가 생기고, 사람이 승인해야 켜집니다.", body: <Chat n={3} /> },
+  { title: "고를 수 있는 것", say: "앱 하나는 이 칸들을 고른 설정 한 장입니다. 사람이 써도 되고, 에이전트가 써도 됩니다.", body: Menu },
+  { title: "자료 읽기", say: "에이전트에게 파일 하나를 주고 말했습니다. 마루가 파일을 읽고 출처 초안을 냅니다.", body: <Chat n={1} /> },
+  { title: "출처 등록", say: "출처 등록은 이용 조건에 동의하는 일이라, 에이전트는 요청만 하고 사람이 승인합니다.", body: <Chat n={2} /> },
+  { title: "앱 쓰기·검사", say: "파일을 첫 판으로 올리고, 설정을 검사해 저장합니다. 문제가 있으면 고칠 곳을 알려 줍니다.", body: <Chat n={3} /> },
+  { title: "켜기 요청", say: "지난 기록으로 미리 돌려 보고, 켜기는 다시 사람에게 요청합니다.", body: <Chat n={4} /> },
 ];
 
 export const STEP_NAMES = STEPS.map((s) => s.title);
@@ -206,11 +215,19 @@ export const Alerts = (
 
 export const Wrap3 = (
   <div className="tb-wrap3">
-    {[["공통 세팅은 고르기만", "자료·검색·알림·승인·기록·예산을 고르면 설정 한 장이 됩니다. 에이전트가 써도 켜는 건 사람입니다.", "세팅 · 앱 쓰기"],
+    {[["공통 세팅은 고르기만", "자료·검색·알림·승인·기록·예산을 고르면 설정 한 장이 됩니다. 에이전트가 써도 켜는 건 사람입니다.", "앱 만들기 · 콘솔 · 실제 사이트"],
       ["바뀌면 알려 준다", "새 판에서 무엇이 어떻게 바뀌었는지 전후를 맞춰, 지켜보는 사람에게만 근거와 함께 알립니다.", "바뀜"],
-      ["민감한 문서는 안에서", "러너가 사내 PC 안에서 색인하고 찾습니다. 마루는 개수만 압니다.", "러너 · 관리"]].map(([h, p, s]) => (
+      ["민감한 문서는 안에서", "러너가 사내 PC 안에서 색인하고 찾습니다. 마루는 개수만 압니다.", "러너"]].map(([h, p, s]) => (
       <section key={h}><h2>{h}</h2><p>{p}</p><small>보인 곳: {s}</small></section>
     ))}
-    <p className="tb-wrap3-next"><b>다음</b>드라이브·노션 연결(바뀌면 바로), 이메일·웹훅 알림, 민감한 자료 맡기기, 엔진 더 붙이기</p>
+    <div className="tb-next">
+      <p className="tb-next-h">다음에 넓힐 곳</p>
+      <ul>
+        <li><b>자료 입구</b>드라이브·노션·그룹웨어 문서가 바뀌면 바로 알아채기(지금은 파일 올리기·RSS·게시판·공공 API)</li>
+        <li><b>알림 길</b>메신저·메일로 팀 채널에 바로(지금은 마루 알림함)</li>
+        <li><b>러너를 사내 시스템에</b>회사의 업무 관리 시스템 옆에 러너를 두고, 에이전트가 RAG를 붙이게</li>
+        <li><b>엔진</b>변경 영향 엔진 하나에서, 고를 수 있는 엔진을 더</li>
+      </ul>
+    </div>
   </div>
 );

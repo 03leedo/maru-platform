@@ -1,7 +1,8 @@
 "use client";
 // 발표 B판. 장마다 말할 것(왼쪽)과 무대(오른쪽). 무대에서 할 수 있는 건 위의 버튼뿐이다.
-// 키: ←/→(PageUp/PageDown)로 장, 1~9로 무대 버튼.
+// 키: ←/→(PageUp/PageDown)로 장, 1~9로 무대 버튼. 무대를 아무 데나 누르면 다음 버튼(마지막이면 다음 장).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Token } from "../talk/Deck.tsx";
 import { SCENES_B } from "./scenes.tsx";
 
 function fromHash(): number {
@@ -12,6 +13,8 @@ function fromHash(): number {
 export function DeckB() {
   const [i, setI] = useState(0);
   const [choice, setChoice] = useState(0);
+  const [token, setToken] = useState(false);
+  const [gen, setGen] = useState(0);  // 링크를 넣거나 지우면 콘솔 장면을 다시 그린다
   const scene = SCENES_B[i];
 
   const go = useCallback((n: number) => {
@@ -52,7 +55,9 @@ export function DeckB() {
               aria-current={n === i ? "step" : undefined}>{n + 1}. {s.short}</button></li>
           ))}
         </ol>
+        <button type="button" className="ghost tb-link" onClick={() => setToken((v) => !v)}>데모 링크</button>
       </header>
+      {token && <Token onClose={() => setToken(false)} onChange={() => setGen((g) => g + 1)} />}
       <main className="tk-body">
         <section className="tk-say">
           <p className="tk-n">{i + 1} / {SCENES_B.length}</p>
@@ -72,7 +77,10 @@ export function DeckB() {
               ))}
             </p>
           )}
-          <div className="tk-screen">{scene.stage(choice)}</div>
+          <div className={`tk-screen${scene.choices ? " clicky" : ""}`} key={gen}
+            onClick={() => { if (scene.choices) { if (choice < scene.choices.length - 1) setChoice(choice + 1); else go(i + 1); } }}>
+            {scene.stage(choice)}
+          </div>
         </section>
       </main>
     </div>

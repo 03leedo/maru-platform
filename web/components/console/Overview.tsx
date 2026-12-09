@@ -98,7 +98,7 @@ function homeBody(d: Overview) {
   );
 }
 
-function appsBand(d: Overview) {
+export function appsBand(d: Overview) {
   const { on, drafts, sent } = counts(d);
   const used = sum(d.tokens.map((t) => t.today));
   const cap = sum(d.tokens.map((t) => t.daily));

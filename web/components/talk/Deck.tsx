@@ -65,7 +65,7 @@ function Stage({ view, shot, gen, onKeys }: { view: View; shot: boolean; gen: nu
   );
 }
 
-function Token({ onClose, onChange }: { onClose: () => void; onChange: () => void }) {
+export function Token({ onClose, onChange }: { onClose: () => void; onChange: () => void }) {
   const [has, setHas] = useState(false);
   const [note, setNote] = useState("");
   useEffect(() => setHas(Boolean(stored())), []);
