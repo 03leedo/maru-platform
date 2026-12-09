@@ -3,8 +3,9 @@
 // 콘솔 데이터는 슬라이드 안에 그린다(데모 링크 없이 어느 컴퓨터에서나 같다). 떠 온 값은 data.ts에 있다.
 import type { ReactNode } from "react";
 import { Alerts, Behind, Manage, Register, STEP_NAMES, Teams, Wrap3 } from "./parts.tsx";
-import { APPROVALS_AFTER, APPROVALS_BEFORE } from "./captures.ts";
-import { ConsoleDrawn, ShopDrawn } from "./Drawn.tsx";
+import { APPROVALS_AFTER, APPROVALS_BEFORE, APPS_DATA } from "./captures.ts";
+import { ConsoleAppsDrawn, ConsoleDrawn, ShopDrawn } from "./Drawn.tsx";
+import type { Overview } from "../../lib/console-types.ts";
 import { DATA } from "./data.ts";
 import { LiveFrame } from "./Live.tsx";
 
@@ -139,10 +140,12 @@ export const SCENES_B: SceneB[] = [
     id: "console", short: "콘솔", title: "사람은 콘솔에서 확인하고 승인합니다",
     say: <ul><li>에이전트가 올린 요청은 앱 주인의 승인함에 카드로 옵니다.</li>
       <li>무엇을, 어느 앱에, 어떤 에이전트가 요청했는지, 그 에이전트가 무슨 글을 봤는지가 나옵니다.</li>
-      <li>승인해도 보류 시간 동안은 취소할 수 있고, 취소한 것도 기록에 남습니다.</li></ul>,
-    choices: [...APPROVALS.map((a) => a.label), "안전장치"],
+      <li>승인해도 보류 시간 동안은 취소할 수 있고, 취소한 것도 기록에 남습니다.</li>
+      <li>보류가 끝나면 앱이 켜져 내 앱에 나타납니다.</li></ul>,
+    choices: [...APPROVALS.map((a) => a.label), "켜진 앱", "안전장치"],
     stage: (n) => n < APPROVALS.length
       ? <ConsoleDrawn html={APPROVALS[n].html} path="/console/approvals" />
+      : n === APPROVALS.length ? <ConsoleAppsDrawn data={APPS_DATA as unknown as Overview} />
       : <div className="tk-static top"><Manage n={2} /></div>,
   },
   {

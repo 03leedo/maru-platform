@@ -930,7 +930,7 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
 .tb-browser-bar { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; background: #E9EDF4; border-bottom: 1px solid #D5DBE6; }
 .tb-browser-bar span { width: 10px; height: 10px; border-radius: 50%; background: #C5CDDA; }
 .tb-browser-bar code { margin-left: 10px; padding: 3px 12px; border-radius: 6px; background: #fff; color: #4A5670; font-size: 12px; flex: 1; max-width: 520px; }
-.tb-browser-body { flex: 1; min-height: 0; position: relative; }
+.tb-browser-body { flex: 1; min-height: 0; position: relative; background: #F3F5F9; }
 .tb-scaled { position: absolute; inset: 0; overflow: hidden; }
 .tb-scaled-in { transform-origin: 0 0; }
 .tb-drawn-frame { width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }

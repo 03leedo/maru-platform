@@ -2,15 +2,24 @@
 // 그려 넣은 실제 화면. 실제 사이트·콘솔과 같은 마크업과 같은 스타일시트로 그리고, 값은 떠 온 것을 넣는다.
 // 클릭은 화면에 닿지 않는다(덱이 무대 클릭을 "다음"으로 쓴다). 인터넷이나 데모 링크 없이 늘 같다.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Overview } from "../../lib/console-types.ts";
+import { appsBand } from "../console/Overview.tsx";
+import { AppGrid } from "../console/Parts.tsx";
+import { Shell } from "../console/Shell.tsx";
 
 // 고정 크기(w×h)로 그린 화면을 무대 크기에 맞춰 줄인다.
 export function Scaled({ w, h, children }: { w: number; h: number; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [k, setK] = useState(0);
+  const [left, setLeft] = useState(0);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const fit = () => setK(Math.min(el.clientWidth / w, el.clientHeight / h));
+    const fit = () => {
+      const s = Math.min(el.clientWidth / w, el.clientHeight / h);
+      setK(s);
+      setLeft(Math.max(0, (el.clientWidth - w * s) / 2));
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -18,7 +27,7 @@ export function Scaled({ w, h, children }: { w: number; h: number; children: Rea
   }, [w, h]);
   return (
     <div className="tb-scaled" ref={box}>
-      <div className="tb-scaled-in" style={{ width: w, height: h, transform: `scale(${k})`, visibility: k ? "visible" : "hidden" }}>
+      <div className="tb-scaled-in" style={{ width: w, height: h, marginLeft: left, transform: `scale(${k})`, visibility: k ? "visible" : "hidden" }}>
         {children}
       </div>
     </div>
@@ -41,9 +50,9 @@ function shopDoc(q: string, hits: readonly ShopHit[] | null): string {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><base href="${location.origin}/">
 <link rel="stylesheet" href="/shop/shop.css"><style>html,body{overflow:hidden}</style></head><body>
 <header class="top"><a class="brand">바람<span>마켓</span></a><nav aria-label="쇼핑몰 메뉴"><a>카테고리</a><a>오늘의 특가</a><a>새로 들어온</a><a aria-current="page">고객센터</a></nav><span class="fake">가상 쇼핑몰</span></header>
-<main><section class="ask"><h1>무엇을 도와드릴까요?</h1><form role="search"><input type="search" value="${esc(q)}" placeholder="예: 반품 언제까지 돼요?"><button type="submit">찾기</button></form>
+<main><section class="ask"><h1>무엇을 도와드릴까요?</h1><form id="ask" role="search"><input id="q" type="search" value="${esc(q)}" placeholder="예: 반품 언제까지 돼요?"><button type="submit">찾기</button></form>
 <div class="chips">${chips}</div></section>
-<section class="answers"><p class="status">${status}</p><ol class="results">${items}</ol></section>
+<section class="answers"><p id="status" class="status">${status}</p><ol id="results" class="results">${items}</ol></section>
 ${hits ? "" : `<section class="topics"><div><b>주문</b><span>취소·변경·영수증</span></div><div><b>배송</b><span>배송비·출고·새벽 배송</span></div><div><b>교환·반품</b><span>기한·배송비·하자</span></div><div><b>결제·환불</b><span>환불 시기·할부·쿠폰</span></div><div><b>회원</b><span>적립금·등급·개인정보</span></div></section>`}
 </main><footer class="foot"><p>바람마켓은 발표용으로 지어낸 가상 쇼핑몰입니다. 이 페이지의 검색은 마루 공개 검색 API로 돌아갑니다(토큰 없이, 이 사이트에서만).</p></footer></body></html>`;
 }
@@ -71,6 +80,22 @@ export function ConsoleDrawn({ html, path }: { html: string; path: string }) {
       <div className="tb-browser-body">
         <Scaled w={1280} h={860}>
           <div className="tb-drawn-console" dangerouslySetInnerHTML={{ __html: html }} />
+        </Scaled>
+      </div>
+    </div>
+  );
+}
+
+// 마루 콘솔 「내 앱」: 실제 콘솔 컴포넌트(Shell·appsBand·AppGrid)에 떠 온 응답을 넣어 그린다.
+export function ConsoleAppsDrawn({ data }: { data: Overview }) {
+  return (
+    <div className="tb-browser">
+      <p className="tb-browser-bar"><span /><span /><span /><code>maru.pusan.dev/console/apps</code></p>
+      <div className="tb-browser-body">
+        <Scaled w={1280} h={860}>
+          <div className="tb-drawn-console">
+            <Shell where="apps" nav={data.nav} band={appsBand(data)}><AppGrid apps={data.apps} warn={data.warn} /></Shell>
+          </div>
         </Scaled>
       </div>
     </div>
