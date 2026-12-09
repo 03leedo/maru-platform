@@ -89,8 +89,8 @@ export const SCENES: Scene[] = [
       <li>색인, 임베딩(bge-m3), 판 비교, 검색이 모두 노트북 안에서 일어납니다.</li>
       <li>마루 콘솔에는 바뀐 개수와 지문만 보입니다. 서버는 본문을 모릅니다.</li></ul>,
     views: [
-      { label: "노트북 화면", src: "/talk/runner/index.html", sandbox: true, shot: "/talk/shots/runner.png",
-        flag: "노트북에서 떠 온 화면입니다. 링크는 눌리지만 새 질문은 넣을 수 없습니다." },
+      // 떠 온 화면 위에는 capture.py가 "노트북에서 떠 온 화면" 띠를 붙인다
+      { label: "노트북 화면", src: "/talk/runner/index.html", sandbox: true, shot: "/talk/shots/runner.png" },
       { label: "마루 콘솔(실제)", src: "/console/app?app=company-docs", backend: true, shot: "/talk/shots/runner-console.png" },
     ],
   },
