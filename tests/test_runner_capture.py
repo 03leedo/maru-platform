@@ -69,10 +69,40 @@ def test_cli_capture_writes_pages(tmp_path):
 
     _store(tmp_path)
     said = []
-    rc = cli.main(["capture", "--db", str(tmp_path / "r.db"), "--out", str(tmp_path / "o"), "--q", "계약"],
-                  out=said.append)  # fmt: skip
-    assert rc == 0 and (tmp_path / "o" / "q-1.html").is_file()
-    assert "가상 문서만" in said[-1]
+    args = ["capture", "--db", str(tmp_path / "r.db"), "--out", str(tmp_path / "o"), "--q", "계약"]
+    assert cli.main(args, out=said.append) == 2  # 가상 문서라고 밝히지 않으면 뜨지 않는다
+    assert "--fictional" in said[-1] and not (tmp_path / "o").exists()
+    assert cli.main([*args, "--fictional"], out=said.append) == 0
+    assert (tmp_path / "o" / "q-1.html").is_file()
+
+
+def test_cli_capture_needs_a_question(tmp_path):
+    from noticedelta.runner import cli
+
+    _store(tmp_path)
+    said = []
+    assert cli.main(["capture", "--db", str(tmp_path / "r.db"), "--out", str(tmp_path / "o"), "--fictional"],
+                    out=said.append) == 2  # fmt: skip
+    assert "--q" in said[-1]
+
+
+def test_capture_again_removes_old_pages_and_keeps_same_content_same(tmp_path):
+    from datetime import UTC, datetime
+
+    s = _store(tmp_path)
+    out = tmp_path / "out"
+    (out).mkdir()
+    (out / "keep.txt").write_text("x")
+    capture.capture(
+        s, out, ["계약", "납품", "기한"], embedder=None, now=datetime(2026, 12, 9, 8, tzinfo=UTC)
+    )
+    first = (out / "q-1.html").read_text(encoding="utf-8")
+    capture.capture(s, out, ["계약"], embedder=None, now=datetime(2026, 12, 9, 17, 30, tzinfo=UTC))
+    assert not (out / "q-3.html").exists() and (out / "keep.txt").exists()
+    assert (out / "q-1.html").read_text(encoding="utf-8").replace("q-2.html", "").count(
+        "2026-12-09"
+    ) == 1
+    assert "08:00" not in first  # 띠에는 날짜만
 
 
 def test_cli_capture_refuses_a_missing_db(tmp_path):

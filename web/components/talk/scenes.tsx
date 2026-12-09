@@ -2,9 +2,11 @@
 // 실제 화면(src)은 같은 사이트 주소다. 캡처본(shot)은 발표 전에 떠서 public/talk/shots/에 둔다.
 import type { ReactNode } from "react";
 
-// backend: 백엔드를 불러야 뜨는 화면(닿지 않으면 캡처본). sandbox: 떠 온 정적 화면(스크립트·저장소 없이 연다)
+// backend: 백엔드를 불러야 뜨는 화면(닿지 않으면 캡처본). sandbox: 떠 온 정적 화면(스크립트 없이 연다).
+// shotNote: 캡처본을 보일 때 위에 적는 말
 export type View = {
   label: string; src?: string; shot?: string; flag?: string; body?: ReactNode; backend?: boolean; sandbox?: boolean;
+  shotNote?: string;
 };
 export type Scene = { id: string; short: string; title: string; say: ReactNode; views: View[] };
 
@@ -90,7 +92,8 @@ export const SCENES: Scene[] = [
       <li>마루 콘솔에는 바뀐 개수와 지문만 보입니다. 서버는 본문을 모릅니다.</li></ul>,
     views: [
       // 떠 온 화면 위에는 capture.py가 "노트북에서 떠 온 화면" 띠를 붙인다
-      { label: "노트북 화면", src: "/talk/runner/index.html", sandbox: true, shot: "/talk/shots/runner.png" },
+      { label: "노트북 화면", src: "/talk/runner/index.html", sandbox: true, shot: "/talk/shots/runner.png",
+        shotNote: "노트북에서 떠 온 화면의 캡처본입니다." },
       { label: "마루 콘솔(실제)", src: "/console/app?app=company-docs", backend: true, shot: "/talk/shots/runner-console.png" },
     ],
   },

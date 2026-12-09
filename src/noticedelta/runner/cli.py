@@ -6,8 +6,10 @@
     runner.py search "질문" [--db ...] [--limit 10] [--model M]   러너 안에서 찾는다(--model: 키워드+임베딩)
     runner.py embed  --model M [--db ...]            지금 판 조각 가운데 벡터가 없는 것을 임베딩한다
     runner.py serve  [--db ...] [--port 8765] [--model M]   이 기계에서만 여는 찾기·바뀐 곳 화면(serve.py)
-    runner.py capture --out 폴더 --q "질문" [--q ...] [--db ...] [--model M]   그 화면을 정적 HTML로 떠 온다
-                                                     (발표용, capture.py. 가상 문서로 돌린 러너만 뜬다)
+    runner.py capture --out 폴더 --q "질문" [--q ...] --fictional [--db ...] [--model M]
+                                                     그 화면을 정적 HTML로 떠 온다(발표용, capture.py).
+                                                     문서 본문이 담기므로 가상 문서로 돌린 러너만 뜬다:
+                                                     --fictional로 그렇다고 밝혀야 뜬다
 
 watch에 --model을 주면 훑기마다 새 조각을 임베딩한다. 러너는 늘 민감 자료로 본다: 글이 밖으로 나가는
 API 모델은 고를 수 없고 직접 돌리는 모델(uv sync --extra embed)만 쓴다.
@@ -98,6 +100,11 @@ def main(argv: Sequence[str] | None = None, *, out: Callable[[str], None] = prin
     c.add_argument("--out", required=True)
     c.add_argument("--q", action="append", default=[], help="정해 둔 질문(여러 번)")
     c.add_argument("--model")
+    c.add_argument(
+        "--fictional",
+        action="store_true",
+        help="이 러너 DB는 가상 문서만 담는다(본문이 화면에 담긴다)",
+    )
     args = ap.parse_args(argv)
     emb = None
     if getattr(args, "model", None):
@@ -123,11 +130,17 @@ def main(argv: Sequence[str] | None = None, *, out: Callable[[str], None] = prin
         finally:
             server.server_close()
         return 0
+    if args.cmd == "capture" and not args.fictional:
+        out(
+            "떠 온 화면에는 문서 본문이 담깁니다. 가상 문서로 돌린 러너만 뜹니다. 그렇다면 --fictional을 붙이세요."
+        )
+        return 2
+    if args.cmd == "capture" and not args.q:
+        out("정해 둔 질문을 --q로 하나 이상 주세요.")
+        return 2
     if args.cmd == "capture":
         names = capture.capture(RunnerStore(args.db), Path(args.out), args.q, embedder=emb)
-        out(
-            f"떠 온 화면 {len(names)}개를 {args.out}에 썼습니다. 문서 본문이 담깁니다: 가상 문서만 올리세요."
-        )
+        out(f"떠 온 화면 {len(names)}개를 {args.out}에 썼습니다(지난 떠 온 화면은 지웠습니다).")
         return 0
     if args.cmd == "embed":
         store = RunnerStore(args.db)

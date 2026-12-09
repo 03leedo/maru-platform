@@ -6,7 +6,11 @@
 그대로 떠서 슬라이드(web/public/talk/runner/)에 넣는다. 떠 온 화면끼리 링크가 이어지고, 질문 칸 대신
 정해 둔 질문 목록이 있다. 위에 "노트북에서 떠 온 화면"이라고 적는다.
 
-떠 온 화면에는 문서 본문이 담긴다. 가상 문서로 돌린 러너만 뜬다(실제 자료로 돌린 러너는 뜨지 않는다).
+떠 온 화면에는 문서 본문이 담긴다. 가상 문서로 돌린 러너만 떠야 한다. 이 모듈은 DB가 가상 문서인지
+알 수 없으므로, 명령(cli capture)은 --fictional로 사람이 확인해야만 뜬다.
+
+다시 뜨면 out의 지난 떠 온 화면(index, changes, q-N, change-N)을 먼저 지운다. 띠에는 날짜만 넣어,
+내용이 그대로면 파일도 그대로다.
 """
 
 from __future__ import annotations
@@ -21,7 +25,8 @@ from noticedelta.embedding import Embedder
 from noticedelta.runner import serve
 from noticedelta.runner.store import RunnerStore
 
-CHANGES = 50  # serve._changes와 같은 수
+CHANGES = 50
+OLD = re.compile(r"^(index|changes|q-\d+|change-\d+)\.html$")
 BANNER_CSS = (
     ".captured{margin:0;padding:8px 28px;background:#ffe7bf;color:#6b4100;font-size:13px;font-weight:700}"
     ".asked{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}"
@@ -58,7 +63,10 @@ def capture(store: RunnerStore, out: Path, questions: Sequence[str], *,
             embedder: Embedder | None, now: datetime | None = None) -> list[str]:  # fmt: skip
     """out에 index.html, q-N.html, changes.html, change-N.html을 쓰고 쓴 파일 이름을 준다."""
     out.mkdir(parents=True, exist_ok=True)
-    at = (now or datetime.now(UTC)).strftime("%Y-%m-%d %H:%M UTC")
+    for old in out.iterdir():
+        if old.is_file() and OLD.match(old.name):
+            old.unlink()
+    at = (now or datetime.now(UTC)).strftime("%Y-%m-%d")
     changes = store.changes(CHANGES)
     change_files = {
         f"/changes/{urllib.parse.quote(c.doc, safe='')}/{c.version}": f"change-{n}.html"
@@ -74,7 +82,7 @@ def capture(store: RunnerStore, out: Path, questions: Sequence[str], *,
     for n, q in enumerate(questions, start=1):
         body = FORM.sub("", serve._search(store, q, embedder), count=1)
         pages[f"q-{n}.html"] = page("찾기", _asked(questions, n) + body, "search")
-    pages["changes.html"] = page("바뀐 곳", serve._changes(store), "changes")
+    pages["changes.html"] = page("바뀐 곳", serve._changes(store, changes), "changes")
     for n, c in enumerate(changes, start=1):
         body = (
             serve._detail(store, c.doc, c.version)

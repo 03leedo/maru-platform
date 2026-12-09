@@ -37,7 +37,7 @@ function Shot({ view, why }: { view: View; why: string }) {
   if (!view.shot || missing) return <div className="tk-empty"><p>{why ? `${why} ` : ""}이 장면의 캡처본도 아직 없습니다.</p></div>;
   return (
     <>
-      {why && <p className="tk-why">{why} 캡처본을 보입니다.</p>}
+      {(why || view.shotNote) && <p className="tk-why">{why ? `${why} 캡처본을 보입니다. ` : ""}{view.shotNote ?? ""}</p>}
       <img className="tk-shot" src={view.shot} alt={`${view.label} 캡처본`} onError={() => setMissing(true)} />
     </>
   );
