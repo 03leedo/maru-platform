@@ -2,9 +2,11 @@
 // 장마다 할 수 있는 동작은 무대 위 버튼(choices)뿐이다. 실제 화면은 눌리지 않게 막고, 버튼으로만 바꾼다.
 // 콘솔 데이터는 슬라이드 안에 그린다(데모 링크 없이 어느 컴퓨터에서나 같다). 떠 온 값은 data.ts에 있다.
 import type { ReactNode } from "react";
-import { Alerts, Behind, Manage, MANAGE, Register, STEP_NAMES, Teams, Wrap3 } from "./parts.tsx";
+import { Alerts, Behind, Manage, Register, STEP_NAMES, Teams, Wrap3 } from "./parts.tsx";
+import { APPROVALS_AFTER, APPROVALS_BEFORE } from "./captures.ts";
+import { ConsoleDrawn, ShopDrawn } from "./Drawn.tsx";
 import { DATA } from "./data.ts";
-import { LiveFrame, LiveSearch } from "./Live.tsx";
+import { LiveFrame } from "./Live.tsx";
 
 export type SceneB = {
   id: string; short: string; title: string; say: ReactNode;
@@ -43,6 +45,7 @@ const Problem = (
     <div className="tb-vs">
       <p><b>직접 짜면</b>수집기, 파서, 조각·임베딩, 검색 API, 사이트 허락·한도, 판 비교, 알림, 승인 화면, 실행 기록, 예산을 짜고 서버에서 계속 돌림</p>
       <p className="m"><b>마루로 바람마켓</b>설정 103줄(JSON, 에이전트가 씀) + 사이트에서 마루를 부르는 코드 2줄</p>
+      <p className="m"><b>공공데이터도</b>기업마당·K-스타트업은 출처 목록에서 고르기만(API 클라이언트를 짜지 않음)</p>
     </div>
   </div>
 );
@@ -80,6 +83,7 @@ function Terms({ after }: { after: boolean }) {
 const RUNNER_PAGES = ["q-1", "q-2", "q-4", "change-1"];
 
 function Runner({ n }: { n: number }) {
+  if (n >= RUNNER_PAGES.length) return <div className="tk-static top"><Manage n={3} /></div>;
   return (
     <div className="tb-runner">
       <figure className="tb-laptop">
@@ -103,69 +107,78 @@ function Runner({ n }: { n: number }) {
 
 const SEARCH_Q = DATA.searches.map((s) => s.q);
 
+const SEARCH = DATA.searches;
+const APPROVALS = [
+  { label: "승인함", html: APPROVALS_BEFORE },
+  { label: "승인 누름", html: APPROVALS_AFTER },
+];
+
 export const SCENES_B: SceneB[] = [
   {
     id: "cover", short: "마루", title: "마루를 소개합니다",
     say: <ul><li>마루는 에이전트 서비스를 만들 때 매번 하는 공통 세팅을 맡는 플랫폼입니다.</li>
-      <li>가상 쇼핑몰 하나를 세팅하고, 써 보고, 약관을 바꾸고, 민감 문서와 관리까지 실제로 따라갑니다.</li></ul>,
+      <li>오늘은 에이전트에게 앱을 하나 만들게 하고, 그 앱이 실제 사이트에서 도는 것까지 따라갑니다.</li></ul>,
     stage: () => <div className="tk-static">{Cover}</div>,
   },
   {
     id: "problem", short: "문제", title: "에이전트 서비스마다 같은 세팅을 다시 합니다",
     say: <ul><li>에이전트 서비스를 만들면 자료 연결, 검색, 사람 승인, 실행 기록, 예산, 알림, 민감 자료 처리를 매번 다시 짭니다.</li>
-      <li>RAG는 그 가운데 한 칸입니다. 나머지 칸이 더 큽니다.</li>
-      <li>에이전트는 세션이 끝나면 사라져서, 늘 지켜보고 기록하는 일은 못 합니다.</li></ul>,
+      <li>RAG는 그 가운데 한 칸입니다.</li>
+      <li>마루가 이 칸들을 맡으면, 만드는 사람은 에이전트의 핵심 기능만 설계하면 됩니다.</li></ul>,
     stage: () => <div className="tk-static">{Problem}</div>,
   },
   {
-    id: "register", short: "세팅", title: "공통 세팅은 고르기만 합니다",
-    say: <ul><li>앱마다 메뉴에서 고르면 설정 한 장이 됩니다.</li>
-      <li>에이전트가 MCP로 대신 쓰고, 검사하고 미리 돌려 본 뒤, 켜는 건 사람이 승인합니다.</li></ul>,
+    id: "agent", short: "앱 만들기", title: "에이전트에게 말하면 앱이 생깁니다",
+    say: <ul><li>어젯밤 운영 마루에 에이전트를 붙여 실제로 앱을 하나 만들었습니다.</li>
+      <li>에이전트는 MCP 도구로 자료를 읽고, 설정을 쓰고, 검사합니다.</li>
+      <li>출처 등록과 앱 켜기는 에이전트가 요청만 하고, 사람이 승인합니다.</li></ul>,
     choices: STEP_NAMES,
     stage: (n) => <div className="tk-static top"><Register n={n} /></div>,
   },
   {
-    id: "use", short: "앱 쓰기", title: "켠 앱을 실제로 써 봅니다",
-    say: <ul><li>바람마켓 고객센터(가상)는 서버가 없는 정적 웹사이트입니다.</li>
-      <li>지금 마루 공개 검색을 실제로 불러, 고객 질문에 근거 붙은 답이 옵니다.</li>
-      <li>바람마켓이 짠 코드는 오른쪽 한 줄입니다. 마지막 버튼은 실제 사이트 화면입니다.</li></ul>,
-    choices: [...SEARCH_Q, "실제 사이트 첫 화면"],
-    stage: (n) => n < SEARCH_Q.length
-      ? <div className="tb-use"><LiveSearch q={SEARCH_Q[n]} />{Behind}</div>
-      : <LiveFrame src="/shop/" probe="/shop/index.html" scripts
-          title="바람마켓 고객센터(실제 사이트)" fallback={<div className="tb-use"><LiveSearch q={SEARCH_Q[0]} />{Behind}</div>} />,
+    id: "console", short: "콘솔", title: "사람은 콘솔에서 확인하고 승인합니다",
+    say: <ul><li>에이전트가 올린 요청은 앱 주인의 승인함에 카드로 옵니다.</li>
+      <li>무엇을, 어느 앱에, 어떤 에이전트가 요청했는지, 그 에이전트가 무슨 글을 봤는지가 나옵니다.</li>
+      <li>승인해도 보류 시간 동안은 취소할 수 있고, 취소한 것도 기록에 남습니다.</li></ul>,
+    choices: [...APPROVALS.map((a) => a.label), "안전장치"],
+    stage: (n) => n < APPROVALS.length
+      ? <ConsoleDrawn html={APPROVALS[n].html} path="/console/approvals" />
+      : <div className="tk-static top"><Manage n={2} /></div>,
   },
   {
-    id: "change", short: "바뀜", title: "약관이 바뀌면 무엇이 바뀌었는지 알려 줍니다",
+    id: "use", short: "실제 사이트", title: "사이트는 화면과 자료만 준비했습니다",
+    say: <ul><li>바람마켓 고객센터(가상)는 서버 없는 정적 웹사이트입니다. 화면과 FAQ·약관 자료만 준비했습니다.</li>
+      <li>앱은 에이전트가 만들었고, 검색·근거·사이트 허락·한도는 마루가 붙였습니다.</li>
+      <li>사이트가 짠 코드는 마루를 부르는 한 줄입니다.</li></ul>,
+    choices: ["첫 화면", ...SEARCH.map((s) => s.q)],
+    stage: (n) => (
+      <div className="tb-use">
+        <ShopDrawn q={n ? SEARCH[n - 1].q : ""} hits={n ? SEARCH[n - 1].hits : null} />
+        {Behind}
+      </div>
+    ),
+  },
+  {
+    id: "change", short: "바뀜", title: "지침이 바뀌면 무엇이 바뀌었는지 알려 줍니다",
     say: <ul><li>보통 RAG는 새 문서로 답만 바꿉니다. 무엇이 바뀌었는지는 아무도 모릅니다.</li>
-      <li>마루는 조항마다 전후를 맞추고, 바뀐 3개만 다시 읽습니다.</li>
-      <li>바뀐 정책은 지켜보는 사람의 알림함에 근거와 함께 갑니다. 팀 지침이 바뀌면 그 팀이 바로 압니다.</li></ul>,
+      <li>마루는 조항마다 전후를 맞추고, 바뀐 곳만 다시 읽습니다.</li>
+      <li>바뀐 내용은 지켜보는 사람에게 근거와 함께 갑니다. 기관이나 팀의 지침이 바뀌면 그 팀이 바로 압니다.</li></ul>,
     choices: ["1판", "2판 올리기", "알림함", "팀에서 쓰면"],
     stage: (n) => <div className="tk-static top">{n === 3 ? Teams : n === 2 ? Alerts : <Terms after={n === 1} />}</div>,
   },
   {
     id: "runner", short: "러너", title: "민감한 문서는 회사 밖으로 나가지 않습니다",
     say: <ul><li>가상 회사 가람테크의 계약서와 규정을 사내 PC의 러너가 지킵니다.</li>
-      <li>색인, 뜻으로 찾기, 판 비교가 모두 사내 PC 안에서 일어납니다.</li>
-      <li>마루 서버에는 개수만 갑니다. 본문은 모릅니다.</li></ul>,
-    choices: ["A사 계약 해지 조건", "부품 불량이면", "택배 중 파손", "계약서 2판 비교"],
+      <li>색인, 뜻으로 찾기, 판 비교가 모두 사내 PC 안에서 일어납니다. 마루 서버에는 개수만 갑니다.</li>
+      <li>러너는 콘솔에서 등록하고 상태를 봅니다.</li></ul>,
+    choices: ["A사 계약 해지 조건", "부품 불량이면", "택배 중 파손", "계약서 2판 비교", "러너 관리"],
     stage: (n) => <Runner n={n} />,
   },
   {
-    id: "manage", short: "관리", title: "켠 앱은 콘솔에서 관리합니다",
-    say: <ul><li>대시보드는 블록을 골라 만듭니다.</li>
-      <li>수집이 멈추거나 예산이 차면 먼저 알려 주고, 에이전트가 한 일은 승인함과 기록에 남습니다.</li>
-      <li>러너도 여기서 등록하고 상태를 봅니다. 첫 버튼은 실제 마루 대시보드 화면(데모 자료)입니다.</li></ul>,
-    choices: MANAGE,
-    stage: (n) => n === 0
-      ? <LiveFrame src="/dashboard" probe="/dashboard" scripts title="마루 대시보드(실제 화면, 데모 자료)"
-          fallback={<div className="tk-static top"><Manage n={0} /></div>} />
-      : <div className="tk-static top"><Manage n={n} /></div>,
-  },
-  {
-    id: "wrap", short: "정리", title: "마루가 주는 세 가지",
-    say: <ul><li>설정 한 장이면 돌고, 바뀌면 알려 주고, 민감한 문서는 안에 둡니다.</li>
-      <li>오늘 본 화면은 모두 지금 되는 기능입니다.</li></ul>,
+    id: "wrap", short: "정리", title: "공통 바닥은 마루가, 핵심은 만드는 사람이",
+    say: <ul><li>마루가 세부 기능을 맡으니, 만드는 사람은 에이전트의 핵심 기능만 설계하면 됩니다.</li>
+      <li>부서마다 AX를 할 때 공통 바닥을 빨리 깔 수 있습니다.</li>
+      <li>아래는 다음에 넓힐 곳입니다.</li></ul>,
     stage: () => <div className="tk-static">{Wrap3}</div>,
   },
 ];

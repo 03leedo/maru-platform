@@ -1,0 +1,78 @@
+"use client";
+// 그려 넣은 실제 화면. 실제 사이트·콘솔과 같은 마크업과 같은 스타일시트로 그리고, 값은 떠 온 것을 넣는다.
+// 클릭은 화면에 닿지 않는다(덱이 무대 클릭을 "다음"으로 쓴다). 인터넷이나 데모 링크 없이 늘 같다.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+// 고정 크기(w×h)로 그린 화면을 무대 크기에 맞춰 줄인다.
+export function Scaled({ w, h, children }: { w: number; h: number; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [k, setK] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => setK(Math.min(el.clientWidth / w, el.clientHeight / h));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [w, h]);
+  return (
+    <div className="tb-scaled" ref={box}>
+      <div className="tb-scaled-in" style={{ width: w, height: h, transform: `scale(${k})`, visibility: k ? "visible" : "hidden" }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// 바람마켓 고객센터(web/public/shop/index.html과 같은 마크업). 결과 칸만 떠 온 검색 결과로 채운다(shop.js와 같은 모양).
+export type ShopHit = { title: string; source: string; body: string };
+const SOURCES: Record<string, string> = { shop_help: "자주 묻는 질문", shop_terms: "이용약관" };
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+function shopDoc(q: string, hits: readonly ShopHit[] | null): string {
+  const status = hits
+    ? `'${esc(q)}'에 맞는 답 ${hits.length}개 (뜻이 비슷한 글까지)`
+    : "자주 묻는 질문과 이용약관에서 답을 찾아 드려요.";
+  const items = (hits ?? []).map((h) =>
+    `<li><h2>${esc(h.title)}</h2><p>${esc(h.body)}</p><p class="from"><b>근거 </b>${esc(SOURCES[h.source] ?? "고객센터 자료")}</p></li>`).join("");
+  const chips = ["반품 언제까지 돼요", "오늘 주문하면 언제 와요", "포인트 유효기간", "돈 언제 돌려받아요"]
+    .map((c) => `<button type="button">${c}</button>`).join("");
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><base href="${location.origin}/">
+<link rel="stylesheet" href="/shop/shop.css"><style>html,body{overflow:hidden}</style></head><body>
+<header class="top"><a class="brand">바람<span>마켓</span></a><nav aria-label="쇼핑몰 메뉴"><a>카테고리</a><a>오늘의 특가</a><a>새로 들어온</a><a aria-current="page">고객센터</a></nav><span class="fake">가상 쇼핑몰</span></header>
+<main><section class="ask"><h1>무엇을 도와드릴까요?</h1><form role="search"><input type="search" value="${esc(q)}" placeholder="예: 반품 언제까지 돼요?"><button type="submit">찾기</button></form>
+<div class="chips">${chips}</div></section>
+<section class="answers"><p class="status">${status}</p><ol class="results">${items}</ol></section>
+${hits ? "" : `<section class="topics"><div><b>주문</b><span>취소·변경·영수증</span></div><div><b>배송</b><span>배송비·출고·새벽 배송</span></div><div><b>교환·반품</b><span>기한·배송비·하자</span></div><div><b>결제·환불</b><span>환불 시기·할부·쿠폰</span></div><div><b>회원</b><span>적립금·등급·개인정보</span></div></section>`}
+</main><footer class="foot"><p>바람마켓은 발표용으로 지어낸 가상 쇼핑몰입니다. 이 페이지의 검색은 마루 공개 검색 API로 돌아갑니다(토큰 없이, 이 사이트에서만).</p></footer></body></html>`;
+}
+
+export function ShopDrawn({ q, hits }: { q: string; hits: readonly ShopHit[] | null }) {
+  const [doc, setDoc] = useState("");
+  useEffect(() => setDoc(shopDoc(q, hits)), [q, hits]);
+  return (
+    <div className="tb-browser">
+      <p className="tb-browser-bar"><span /><span /><span /><code>maru.pusan.dev/shop</code></p>
+      <div className="tb-browser-body">
+        <Scaled w={1200} h={760}>
+          {doc && <iframe className="tb-drawn-frame" srcDoc={doc} title="바람마켓 고객센터(그린 화면)" tabIndex={-1} />}
+        </Scaled>
+      </div>
+    </div>
+  );
+}
+
+// 마루 콘솔(떠 온 마크업을 같은 maru.css로 그린다)
+export function ConsoleDrawn({ html, path }: { html: string; path: string }) {
+  return (
+    <div className="tb-browser">
+      <p className="tb-browser-bar"><span /><span /><span /><code>maru.pusan.dev{path}</code></p>
+      <div className="tb-browser-body">
+        <Scaled w={1280} h={860}>
+          <div className="tb-drawn-console" dangerouslySetInnerHTML={{ __html: html }} />
+        </Scaled>
+      </div>
+    </div>
+  );
+}

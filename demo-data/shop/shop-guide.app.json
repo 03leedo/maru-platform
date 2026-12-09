@@ -1,0 +1,95 @@
+{
+  "kind": "app",
+  "id": "shop-guide",
+  "version": 1,
+  "title": "(가상) 바람마켓 상담원 지침",
+  "owner": "person:demo",
+  "sensitivity": "public",
+  "sources": [
+    {
+      "id": "shop_guide",
+      "read": [
+        "category",
+        "title",
+        "body"
+      ]
+    }
+  ],
+  "engine": {
+    "kind": "change_impact@1",
+    "fields": {
+      "policy": {
+        "type": "text",
+        "from": "extract",
+        "guide": "상담원이 고객에게 안내해야 하는 기준(기한, 금액, 절차). 한 문장",
+        "keywords": [
+          "반품|환불|배송비|적립금|철회"
+        ]
+      }
+    }
+  },
+  "subjects": {
+    "model": "watchlist"
+  },
+  "alerts": {
+    "rules": [
+      {
+        "on": "field_changed",
+        "fields": [
+          "policy"
+        ]
+      }
+    ],
+    "channels": [
+      "inbox"
+    ],
+    "hold": {
+      "mass_impact": 20,
+      "min_confidence": 0.7
+    }
+  },
+  "budget": {
+    "llm_usd_per_month": 5.0,
+    "on_exceed": "pause_extraction"
+  },
+  "labels": {
+    "fields": {
+      "policy": "정책"
+    }
+  },
+  "dashboard": {
+    "title": "상담원 지침",
+    "blocks": [
+      {
+        "type": "metric",
+        "what": "open_items"
+      },
+      {
+        "type": "metric",
+        "what": "changed_7d"
+      },
+      {
+        "type": "changes",
+        "days": 30,
+        "fields": [
+          "policy"
+        ]
+      },
+      {
+        "type": "search"
+      },
+      {
+        "type": "sources"
+      }
+    ]
+  },
+  "search": {
+    "embedding": "intfloat/multilingual-e5-small",
+    "public": {
+      "origins": [
+        "https://maru.pusan.dev"
+      ],
+      "per_minute": 30
+    }
+  }
+}
