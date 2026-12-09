@@ -268,3 +268,22 @@ def test_embed_apps_script_fills_mock_models_without_fastembed(factory, monkeypa
     lines = []
     assert mod.main([], factory=factory, out=lines.append) == 0
     assert "shop 3개" in lines[-1]
+
+
+def test_hybrid_chunks_gives_one_hit_per_item_with_its_whole_text(factory):
+    """올린 파일은 칸마다 조각이 생긴다. 검색은 글 하나를 한 결과로, 그 글의 조각을 이어서 준다."""
+    with factory() as s:
+        add_item(
+            s, "other", "faq-r", [["title: 환불은 언제 되나요", "body: 3영업일 안에 돌려 드립니다"]]
+        )
+        add_item(s, "other", "faq-s", [["title: 배송은 언제 오나요", "body: 이틀 안에 옵니다"]])
+        s.commit()
+        fake = Fake()
+        vector_index.embed_sources(s, ["other"], fake)
+        s.commit()
+        r = app_search.hybrid_chunks(s, ["other"], "환불 언제", embedder=fake)
+    ids = [h["item_id"] for h in r["hits"]]
+    assert len(ids) == len(set(ids))
+    top = r["hits"][0]
+    assert top["item_id"] == "faq-r"
+    assert "title: 환불은 언제 되나요" in top["text"] and "body: 3영업일" in top["text"]

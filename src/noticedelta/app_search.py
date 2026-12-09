@@ -41,7 +41,9 @@ def _keyword_ids(session: Session, source_ids: Sequence[str], terms: list[str], 
 def hybrid_chunks(session: Session, source_ids: Sequence[str], query: str, *,
                   embedder: Embedder | None, limit: int = 10, k: int = 60, pool: int = 50,
                   attribution: Callable[[Session, str], dict] | None = None) -> dict:  # fmt: skip
-    """{"hits": [...], "vectors": bool, "attribution": [...]} — hit 모양은 search_chunks와 같다."""
+    """{"hits": [...], "vectors": bool, "attribution": [...]} — hit 모양은 search_chunks와 같다.
+
+    글마다 한 결과다. segment_id는 그 글에서 가장 잘 맞은 조각이고 text는 그 글의 조각을 이은 것(자름)."""
     terms = query.split()[:MAX_TERMS]
     if not terms or not source_ids:
         return {"hits": [], "vectors": False}
@@ -57,28 +59,47 @@ def hybrid_chunks(session: Session, source_ids: Sequence[str], query: str, *,
     for ranked in (kw, vec):
         for rank, sid in enumerate(ranked, start=1):
             score[sid] = score.get(sid, 0.0) + 1.0 / (k + rank)
-    top = sorted(score, key=lambda s: -score[s])[:limit]
     rows = {}
-    if top:
+    if score:
         q = (
             sa.select(SegmentRow, Item, ItemVersion, Notice.url, Notice.source_id)
             .join(ItemVersion, ItemVersion.notice_version_id == SegmentRow.notice_version_id)
             .join(Item, Item.id == ItemVersion.item_id)
             .join(NoticeVersion, NoticeVersion.id == SegmentRow.notice_version_id)
             .join(Notice, Notice.id == NoticeVersion.notice_id)
-            .where(SegmentRow.id.in_(top))
+            .where(SegmentRow.id.in_(list(score)))
         )
         rows = {r[0].id: r for r in session.execute(q).all()}
-    hits = []
-    for sid in top:
+    # 글 하나를 한 결과로: 조각 점수를 글마다 더한다(올린 파일은 칸마다 조각이 생겨 제목·본문이 따로 잡힌다)
+    items: dict[str, dict] = {}
+    for sid, s in score.items():
         if sid not in rows:
             continue
-        seg, item, pv, url, source = rows[sid]
+        seg = rows[sid][0]
+        got = items.setdefault(rows[sid][1].id, {"score": 0.0, "best": sid, "best_score": -1.0})
+        got["score"] += s
+        if s > got["best_score"]:
+            got["best"], got["best_score"] = sid, s
+        got["nv"] = seg.notice_version_id
+    top = sorted(items, key=lambda i: -items[i]["score"])[:limit]
+    texts: dict[str, list[str]] = {}
+    if top:
+        q = (
+            sa.select(SegmentRow.notice_version_id, SegmentRow.text)
+            .where(SegmentRow.notice_version_id.in_({items[i]["nv"] for i in top}))
+            .order_by(SegmentRow.notice_version_id, SegmentRow.ord)
+        )
+        for nv, text in session.execute(q).all():
+            texts.setdefault(nv, []).append(text)
+    hits = []
+    for item_id in top:
+        seg, item, pv, url, source = rows[items[item_id]["best"]]
+        whole = "\n".join(texts.get(seg.notice_version_id, [seg.text]))
         hits.append({
             "item_id": item.id, "title": item.title, "version": pv.version_no,
             "segment_id": seg.id, "kind": seg.kind, "where": _where(seg.locator),
             "locator": seg.locator or {},
-            "text": _around(guard(seg.text)[0], [*terms, NEUTRALIZED]),
+            "text": _around(guard(whole)[0], [*terms, NEUTRALIZED]),
             "url": url, "source": source,
         })  # fmt: skip
     out = {"hits": hits, "vectors": bool(vec)}

@@ -28,18 +28,37 @@
     return e;
   }
 
-  function show(hits) {
-    list.replaceChildren();
+  // 결과는 글마다 하나이고, 글은 올린 파일의 칸을 줄마다 "칸: 값"으로 담는다. 본문 칸만 보인다.
+  // 같은 글이 두 번 오면(예전 서버) 한 번만 보인다.
+  var SKIP = /^…?(title|category|id):\s/;
+  function articles(hits) {
+    var order = [], byKey = {};
     hits.forEach(function (h) {
+      var key = (h.source || "") + "|" + (h.title || "");
+      if (!byKey[key]) {
+        byKey[key] = { title: h.title || "", source: h.source, texts: [] };
+        order.push(byKey[key]);
+      }
+      (h.text || "").split("\n").forEach(function (line) {
+        var text = line.trim();
+        if (h.title && text.indexOf(h.title) === 0) text = text.slice(h.title.length).trim();
+        if (!text || SKIP.test(text)) return;
+        text = text.replace(/^…?body:\s/, "");
+        if (byKey[key].texts.indexOf(text) < 0) byKey[key].texts.push(text);
+      });
+    });
+    return order;
+  }
+
+  function show(found) {
+    list.replaceChildren();
+    found.forEach(function (a) {
       var li = el("li");
-      li.appendChild(el("h2", h.title || ""));
-      // 조각 글은 제목으로 시작하므로 화면에서는 한 번만 보인다.
-      var body = h.text || "";
-      if (h.title && body.indexOf(h.title) === 0) body = body.slice(h.title.length).trim();
-      li.appendChild(el("p", body));
+      li.appendChild(el("h2", a.title));
+      if (a.texts.length) li.appendChild(el("p", a.texts.join(" ")));
       var from = el("p", "", "from");
       from.appendChild(el("b", "근거 "));
-      from.appendChild(document.createTextNode(SOURCES[h.source] || "고객센터 자료"));
+      from.appendChild(document.createTextNode(SOURCES[a.source] || "고객센터 자료"));
       li.appendChild(from);
       list.appendChild(li);
     });
@@ -58,10 +77,10 @@
         return r.json();
       })
       .then(function (data) {
-        var hits = data.hits || [];
-        show(hits);
-        if (!hits.length) say("찾는 답이 없어요. 다른 말로 찾거나 1:1 문의를 남겨 주세요.");
-        else say("'" + q + "'에 맞는 답 " + hits.length + "개" + (data.vectors ? " (뜻이 비슷한 글까지)" : ""));
+        var found = articles(data.hits || []);
+        show(found);
+        if (!found.length) say("찾는 답이 없어요. 다른 말로 찾거나 1:1 문의를 남겨 주세요.");
+        else say("'" + q + "'에 맞는 답 " + found.length + "개" + (data.vectors ? " (뜻이 비슷한 글까지)" : ""));
       })
       .catch(function (e) {
         list.replaceChildren();
