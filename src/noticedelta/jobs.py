@@ -227,6 +227,15 @@ def run_worker(
     return stats
 
 
+def revive(session: Session, kind: str, *, now: datetime | None = None) -> int:
+    """죽은(dead) 작업을 다시 꺼낼 수 있게 한다(원인을 고친 뒤 운영자가 부른다). 살린 수."""
+    rows = session.scalars(sa.select(Job).where(Job.kind == kind, Job.status == "dead")).all()
+    for job in rows:
+        job.status, job.attempts, job.run_after, job.lease_until = "queued", 0, now or _now(), None
+    session.flush()
+    return len(rows)
+
+
 def counts(session: Session) -> dict[str, int]:
     rows = session.execute(sa.select(Job.status, sa.func.count()).group_by(Job.status)).all()
     return {status: n for status, n in rows}

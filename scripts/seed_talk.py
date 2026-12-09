@@ -36,6 +36,8 @@ def main(argv: list[str] | None = None, *, factory=None, out=print) -> int:
         s.commit()
     out(f"앱: {', '.join(done['apps'])}. 올린 판: "
         + ", ".join(f"{k} {v}개" for k, v in done["sources"].items()))  # fmt: skip
+    if done["repaired"]:
+        out(f"출처 장을 고쳤습니다: {', '.join(done['repaired'])}")
     if done["token"]:
         out("데모 소유자 토큰(지금 한 번만 보입니다. 안전한 곳에 적어 두세요):")
         out(done["token"])

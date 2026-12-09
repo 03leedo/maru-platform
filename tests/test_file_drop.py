@@ -265,3 +265,60 @@ def test_review_fixes_detection_ignore_columns_and_odd_json(env, monkeypatch):
         user_sources.forget(s, "p1", at=T0)
         s.commit()
         assert {d.filename for d in user_sources.drops(s, sid)} == {""}  # 파일 이름도 지운다
+
+
+def test_one_broken_user_source_does_not_block_the_load(env, tmp_path):
+    """장의 keys에 항목 id가 빠진 출처(예전에 등록된 것)는 그 실행에서 건너뛰고 나머지는 넣는다."""
+    factory, _, _ = env
+    good = register(env)
+    with factory() as s:
+        user_sources.drop(s, good, V1.encode(), "v1.csv", by="p1", at=T0)
+        body = dict(s.get(models.UserSourceRow, good).body)
+        body = {**body, "id": "f_broken", "keys": {k: v for k, v in body["keys"].items()
+                                                    if k != "번호"}}  # fmt: skip
+        s.add(models.Source(id="f_broken", name="깨진 장"))
+        s.add(models.UserSourceRow(id="f_broken", owner="p1", body=body, registered_at=T0))
+        s.flush()
+        user_sources.drop(s, "f_broken", V1.encode(), "v1.csv", by="p1", at=T0)
+        s.commit()
+    root = tmp_path / "snap"
+    http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(404)))
+
+    def page(sid):
+        def read(n):
+            with factory() as s:
+                return user_sources.read_current(s, sid) if n == 1 else []
+
+        return read
+
+    run_snapshot({good: page(good), "f_broken": page("f_broken")}, http=http, root=root,
+                 now=lambda: datetime(2026, 11, 27, 11))  # fmt: skip
+    summary = programs.LoadSummary()
+    with factory() as s:
+        [path] = sorted((root / "runs").glob("*.json"))
+        programs.load_run(s, path, LocalBlobStore(root / "blobs"), summary)
+        s.commit()
+        sources = set(s.scalars(sa.select(models.Notice.source_id)))
+    assert sources == {good}
+    assert "f_broken" in summary.skipped
+
+
+def test_a_file_sheet_without_its_id_column_in_keys_is_refused(env):
+    probe = call(env, "p1", "probe_file", content=V1, filename="programs.csv", title="목록")
+    draft = probe["draft"]
+    draft["keys"] = {k: v for k, v in draft["keys"].items() if k != draft["item"]["id"]}
+    err = call(env, "p1", "register_source", draft=draft)["error"]
+    assert "keys" in err and "번호" in err
+
+
+def test_direct_registration_checks_the_sheet_too(env):
+    factory, _, _ = env
+    probe = call(env, "p1", "probe_file", content=V1, filename="programs.csv", title="목록")
+    draft = {**probe["draft"], "owner": "person:p1", "status": "private"}
+    draft["keys"] = {k: v for k, v in draft["keys"].items() if k != "번호"}
+    from noticedelta.catalog import SourceSheet
+    from noticedelta.sources import CATALOG
+
+    with factory() as s, pytest.raises(ValueError, match="번호"):
+        user_sources.register(s, SourceSheet.model_validate(draft), owner="p1", at=T0,
+                              operator=CATALOG)  # fmt: skip
