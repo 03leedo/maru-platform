@@ -65,6 +65,7 @@
     say("찾는 중이에요…");
     var url = api + "/api/public/apps/" + encodeURIComponent(app) + "/search?q=" + encodeURIComponent(q);
     fetch(url, { headers: { Accept: "application/json" } })
+      .catch(function () { throw new Error("지금은 검색에 닿지 않아요. 잠시 뒤에 다시 찾아 주세요."); })
       .then(function (r) {
         if (r.status === 429) throw new Error("잠시 뒤에 다시 찾아 주세요. 너무 자주 찾았어요.");
         if (!r.ok) throw new Error("지금은 검색이 안 돼요. 1:1 문의를 남겨 주세요.");

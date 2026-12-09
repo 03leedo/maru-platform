@@ -33,7 +33,7 @@ export default function Home() {
               부품으로 가져다 씁니다. 설정 한 장은 에이전트가 만들고, 켜기는 사람이 승인합니다.</p>
             <p className="actions">
               <a className="btn" href="#examples">예시 서비스 보기</a>
-              <a className="btn ghost" href="/shop/">쇼핑몰 예시 열기</a>
+              <a className="btn ghost" href="/shop">쇼핑몰 예시 열기</a>
             </p>
           </div>
         </div>
@@ -163,7 +163,7 @@ export default function Home() {
               </div>
             </div>
             <p className="call"><code>GET /api/public/apps/shop-help/search?q=…</code></p>
-            <a className="btn" href="/shop/">바람마켓 열기</a>
+            <a className="btn" href="/shop">바람마켓 열기</a>
           </div>
         </div>
       </div></section>
@@ -211,7 +211,7 @@ export default function Home() {
           <li>
             <p className="who"><Avatar letter="바" color="#2F7A86" /><b>(가상) 바람마켓 고객센터</b><span className="pill">데모</span></p>
             <p>FAQ와 이용약관을 올린 파일로 넣고, 쇼핑몰 사이트가 공개 검색으로 답을 찾습니다. 약관을 고치면 바뀐 조항만 다시 읽습니다.</p>
-            <p className="reads"><span className="tag file">올린 파일</span><span className="tag api">공개 검색</span><a href="/shop/">열기</a></p>
+            <p className="reads"><span className="tag file">올린 파일</span><span className="tag api">공개 검색</span><a href="/shop">열기</a></p>
           </li>
           <li>
             <p className="who"><Avatar letter="가" color="#6A4BC4" /><b>(가상) 가람테크 사내 문서 도우미</b><span className="pill">데모</span></p>
