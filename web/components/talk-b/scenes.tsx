@@ -2,8 +2,8 @@
 // 장마다 할 수 있는 동작은 무대 위 버튼(choices)뿐이다. 실제 화면은 눌리지 않게 막고, 버튼으로만 바꾼다.
 // 콘솔 데이터는 슬라이드 안에 그린다(데모 링크 없이 어느 컴퓨터에서나 같다). 떠 온 값은 data.ts에 있다.
 import type { ReactNode } from "react";
-import { Alerts, Behind, Manage, Register, STEP_NAMES, Teams, Wrap3 } from "./parts.tsx";
-import { APPROVALS_AFTER, APPROVALS_BEFORE, DASH_GUIDE } from "./captures.ts";
+import { Behind, Manage, Register, RunnerHow, STEP_NAMES, Teams, Wrap3 } from "./parts.tsx";
+import { APPROVALS_AFTER, APPROVALS_BEFORE, DASH_GUIDE, DASH_GUIDE2, GUIDE } from "./captures.ts";
 import { ConsoleView, RealConsole, RealDashboard, ShopDrawn } from "./Drawn.tsx";
 import { DATA } from "./data.ts";
 import { LiveFrame } from "./Live.tsx";
@@ -51,15 +51,15 @@ const Problem = (
 );
 
 function Terms({ after }: { after: boolean }) {
-  const t = DATA.terms;
+  const t = GUIDE;
   const moved = t.rows.filter((r) => r.kind !== "same");
   return (
     <div className="tb-terms">
       <div className="tb-terms-head">
-        <p><b>이용약관</b> {after ? `1판 ${t.v1}조 → 2판 ${t.v2}조` : `1판 ${t.v1}조`}</p>
+        <p><b>(가상) 바람마켓 상담원 지침</b> {after ? `1판 ${t.v1}줄 → 2판 ${t.v2}줄` : `1판 ${t.v1}줄`}</p>
         {after
-          ? <p className="tb-badge">다시 읽은 조항 {moved.length}개 · 그대로 둔 조항 {t.rows.length - moved.length}개</p>
-          : <p className="tb-badge quiet">2판을 올리면 조항마다 전후를 맞춥니다</p>}
+          ? <p className="tb-badge">바뀐 줄 {moved.length}개만 다시 읽음 · 그대로 둔 줄 {t.rows.length - moved.length}개</p>
+          : <p className="tb-badge quiet">2판을 올리면 줄마다 전후를 맞춥니다</p>}
       </div>
       <ul>
         {(after ? [...moved, ...t.rows.filter((r) => r.kind === "same")] : t.rows).map((r) => {
@@ -163,20 +163,22 @@ export const SCENES_B: SceneB[] = [
     ),
   },
   {
-    id: "change", short: "바뀜", title: "지침이 바뀌면 무엇이 바뀌었는지 알려 줍니다",
-    say: <ul><li>보통 RAG는 새 문서로 답만 바꿉니다. 무엇이 바뀌었는지는 아무도 모릅니다.</li>
-      <li>마루는 조항마다 전후를 맞추고, 바뀐 곳만 다시 읽습니다.</li>
-      <li>바뀐 내용은 지켜보는 사람에게 근거와 함께 갑니다. 기관이나 팀의 지침이 바뀌면 그 팀이 바로 압니다.</li></ul>,
-    choices: ["1판", "2판 올리기", "알림함", "팀에서 쓰면"],
-    stage: (n) => <div className="tk-static top">{n === 3 ? Teams : n === 2 ? Alerts : <Terms after={n === 1} />}</div>,
+    id: "change", short: "바뀜", title: "지침이 바뀌면 무엇이 바뀌었는지 남깁니다",
+    say: <ul><li>RAG는 새 판으로 답을 바꿔, LLM이 늘 최신 자료로 답하게 합니다. 무엇이 바뀌었는지는 몰라도 됩니다.</li>
+      <li>사람은 다릅니다. 상담원은 "반품 7일이 14일로 바뀌었다"를 알아야 옛 기준으로 안내하지 않습니다.</li>
+      <li>마루는 한 번 수집해서 둘 다 합니다. 오늘 새벽 운영 마루에 2판을 실제로 올린 결과입니다.</li></ul>,
+    choices: ["1판", "2판 올리기", "콘솔에 남은 바뀜", "팀에서 쓰면"],
+    stage: (n) => n === 2
+      ? <ConsoleView path="/dashboard#app=shop-guide" hot=".changes li:nth-child(-n+3), table tbody tr:nth-child(-n+3)"><RealDashboard data={DASH_GUIDE2} /></ConsoleView>
+      : <div className="tk-static top">{n === 3 ? Teams : <Terms after={n === 1} />}</div>,
   },
   {
     id: "runner", short: "러너", title: "민감한 문서는 회사 밖으로 나가지 않습니다",
     say: <ul><li>가상 회사 가람테크의 계약서와 규정을 사내 PC의 러너가 지킵니다.</li>
       <li>색인, 뜻으로 찾기, 판 비교가 모두 사내 PC 안에서 일어납니다. 마루 서버에는 개수만 갑니다.</li>
       <li>러너는 콘솔에서 등록하고 상태를 봅니다.</li></ul>,
-    choices: ["A사 계약 해지 조건", "부품 불량이면", "택배 중 파손", "계약서 2판 비교", "러너 관리"],
-    stage: (n) => <Runner n={n} />,
+    choices: ["어떻게 도나", "A사 계약 해지 조건", "부품 불량이면", "택배 중 파손", "계약서 2판 비교", "러너 관리"],
+    stage: (n) => n === 0 ? <div className="tk-static top">{RunnerHow}</div> : <Runner n={n - 1} />,
   },
   {
     id: "wrap", short: "정리", title: "공통 바닥은 마루가, 핵심은 만드는 사람이",

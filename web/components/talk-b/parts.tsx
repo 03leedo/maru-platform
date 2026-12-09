@@ -251,3 +251,24 @@ export const Wrap3 = (
     </div>
   </div>
 );
+
+// 러너 장 첫 버튼: 러너가 어떻게 도는지(scripts/runner.py, 콘솔 러너 칸)
+export const RunnerHow = (
+  <div className="tb-how">
+    <p className="tb-con-h">러너는 회사 안 PC에서 도는 작은 프로그램입니다</p>
+    <ol className="tb-how-steps">
+      {[["콘솔에서 등록", "앱 화면의 러너 칸에서 이름을 적으면 러너 토큰이 한 번만 보입니다."],
+        ["사내 PC에서 켜기", "문서 폴더를 가리켜 runner.py watch 문서폴더 --every 60 한 줄로 켭니다."],
+        ["폴더를 지켜봄", "1분마다 파일이 바뀌었는지 보고, 바뀐 파일만 다시 조각내고 임베딩합니다. 판을 비교해 바뀐 조항도 찾습니다."],
+        ["찾기도 안에서", "직원이 묻는 질문, 뜻으로 찾기, 답의 근거가 모두 사내 PC 안에서 처리됩니다."],
+        ["마루에는 숫자만", "문서 수, 조각 수, 판 바뀜 수(더함·고침·뺌), 해시만 보고합니다. 본문·파일 이름·질문은 보내지 않습니다."]].map(([h, p]) => (
+        <li key={h}><b>{h}</b><span>{p}</span></li>
+      ))}
+    </ol>
+    <div className="tb-how-split">
+      <section><b>사내 PC(회사 안)</b><p>문서 원본 · 조각과 임베딩 · 질문과 답 · 판 비교</p></section>
+      <p className="tb-how-arrow" aria-hidden="true">→ 개수·해시만 →</p>
+      <section className="m"><b>마루 서버</b><p>러너 상태(방금 보고/끊김) · 문서 수 · 판 바뀜 수 · 끊기 버튼</p></section>
+    </div>
+  </div>
+);
