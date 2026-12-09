@@ -312,12 +312,63 @@ def test_items_with_many_segments_still_fill_the_limit(factory):
     assert len(r["hits"]) == 6
 
 
-def test_a_body_segment_before_the_matched_title_still_comes_along(factory):
-    """올린 파일의 조각은 칸 이름 순이라 body가 title 앞에 온다. 제목만 맞아도 본문이 따라온다."""
+def _row_source(s, sid="rows"):
+    s.add(models.Source(id=sid, name="올린 파일"))
+    s.add(models.UserSourceRow(id=sid, owner="p1", registered_at=datetime(2026, 12, 9, tzinfo=UTC),
+                               body={"connector": {"kind": "file_drop", "format": "json"}}))  # fmt: skip
+    s.flush()
+
+
+def test_an_uploaded_row_comes_whole_even_if_body_is_far_from_title(factory):
+    """올린 파일의 줄은 짧다: 제목만 맞아도 그 줄 전체(본문 포함)가 결과 글이다."""
     with factory() as s:
-        add_item(s, "other", "faq-b", [["body: 받은 날부터 7일 안에 접수합니다",
-                                         "category: 교환반품", "title: 반품은 언제까지"]])  # fmt: skip
+        _row_source(s)
+        add_item(s, "rows", "faq-b", [["body: 받은 날부터 7일 안에 접수합니다", "category: 교환반품",
+                                        "date: 2026-12-01", "tag: 기한", "tag2: 반품",
+                                        "title: 반품은 언제까지"]])  # fmt: skip
         s.commit()
-        r = app_search.hybrid_chunks(s, ["other"], "반품은", embedder=None)
+        r = app_search.hybrid_chunks(s, ["rows"], "언제까지", embedder=None)
     text = r["hits"][0]["text"]
-    assert text.startswith("title: 반품은 언제까지") and "body: 받은 날부터 7일" in text
+    assert "body: 받은 날부터 7일" in text and "title: 반품은 언제까지" in text
+
+
+def _locate(s, item_id, locators):
+    for i, loc in enumerate(locators):
+        s.execute(sa.update(models.SegmentRow).where(models.SegmentRow.lineage_id == f"{item_id}-{i}")
+                  .values(locator=loc))  # fmt: skip
+
+
+def test_a_notice_keeps_document_order_and_stays_inside_one_file(factory):
+    with factory() as s:
+        add_item(s, "other", "nt", [["■ 제출 서류 목록", "신청 기간은 12월까지", "■ 문의처 안내",
+                                      "다른 파일 첫 문단"]])  # fmt: skip
+        s.flush()
+        _locate(
+            s,
+            "nt",
+            [
+                {"source": "body"},
+                {"source": "body"},
+                {"source": "body"},
+                {"source": "attachment", "filename": "B.pdf"},
+            ],
+        )
+        s.commit()
+        r = app_search.hybrid_chunks(s, ["other"], "기간은", embedder=None)
+    text = r["hits"][0]["text"]
+    assert text.startswith("신청 기간은") and "■ 문의처" in text
+    assert "제출 서류" not in text and "다른 파일" not in text
+
+
+def test_an_embedding_only_hit_starts_at_its_own_segment(factory):
+    with factory() as s:
+        add_item(s, "other", "em", [["교환·환불 규정 안내", "배송 기간 오래 걸림"]])
+        s.commit()
+        fake = Fake()
+        vector_index.embed_sources(s, ["other"], fake)
+        s.commit()
+        r = app_search.hybrid_chunks(s, ["other"], "반품 기간", embedder=fake)
+    em = next(h for h in r["hits"] if h["item_id"] == "em")
+    with factory() as s:
+        best = s.get(models.SegmentRow, em["segment_id"])
+    assert em["text"].startswith(best.text[:4])

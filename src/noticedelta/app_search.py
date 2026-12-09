@@ -14,13 +14,21 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from noticedelta import vector_index
-from noticedelta.db.models import Item, ItemVersion, Notice, NoticeVersion, SegmentRow
+from noticedelta.db.models import (
+    Item,
+    ItemVersion,
+    Notice,
+    NoticeVersion,
+    SegmentRow,
+    UserSourceRow,
+)
 from noticedelta.embedding import Embedder
-from noticedelta.item_tools import MAX_TERMS, NEUTRALIZED, _around, _like, _where
+from noticedelta.item_tools import MAX_TERMS, MAX_TEXT, NEUTRALIZED, _around, _like, _where
 from noticedelta.tooling import guard
 
 log = logging.getLogger(__name__)
-FOLLOW = 3  # 결과 글: 가장 잘 맞은 조각 앞뒤로 이을 조각 수
+FOLLOW = 3  # 보통 글의 결과: 맞은 조각 뒤로 이을 조각 수(같은 문서 안)
+ROW_SEGMENTS = 20  # 올린 파일 줄의 결과: 이을 칸 조각 수
 TIE = 0.01  # 둘째로 잘 맞은 조각은 동점을 가르는 만큼만
 POOL_PER_HIT = 20  # 결과 하나에 갈래마다 볼 조각 후보
 
@@ -41,14 +49,53 @@ def _keyword_ids(session: Session, source_ids: Sequence[str], terms: list[str], 
     return [r[0].id for r in sorted(rows, key=lambda r: score(r[0]))[:pool]]
 
 
+def _row_sources(session: Session, source_ids: Sequence[str]) -> set[str]:
+    """올린 파일(file_drop) 출처. 그 글은 파일의 한 줄이라 짧다."""
+    found = session.scalars(sa.select(UserSourceRow).where(UserSourceRow.id.in_(source_ids)))
+    return {r.id for r in found if (r.body.get("connector") or {}).get("kind") == "file_drop"}
+
+
+def _clip(text: str) -> str:
+    return text[:MAX_TEXT] + ("…" if len(text) > MAX_TEXT else "")
+
+
+def _row_text(session: Session, seg: SegmentRow) -> str:
+    """올린 파일의 줄: 칸 조각을 모두 문서 순서로 잇는다(제목만 맞아도 본문이 따라온다)."""
+    parts = session.scalars(
+        sa.select(SegmentRow.text).where(SegmentRow.notice_version_id == seg.notice_version_id)
+        .order_by(SegmentRow.ord).limit(ROW_SEGMENTS)
+    ).all()  # fmt: skip
+    return _clip(guard("\n".join(parts))[0])
+
+
+def _notice_text(session: Session, seg: SegmentRow, terms: list[str]) -> str:
+    """보통 글: 맞은 조각과 같은 문서(본문 또는 같은 첨부)에서 뒤로 FOLLOW개를 문서 순서로 잇는다.
+    맞은 조각에 낱말이 있으면 그 둘레를, 없으면(임베딩으로만 잡힘) 조각 처음부터 자른다."""
+    loc = seg.locator or {}
+    near = session.scalars(
+        sa.select(SegmentRow).where(SegmentRow.notice_version_id == seg.notice_version_id,
+                                    SegmentRow.ord > seg.ord, SegmentRow.ord <= seg.ord + FOLLOW)
+        .order_by(SegmentRow.ord)
+    ).all()  # fmt: skip
+    same = [s.text for s in near
+            if (s.locator or {}).get("source") == loc.get("source")
+            and (s.locator or {}).get("filename") == loc.get("filename")]  # fmt: skip
+    head = guard(seg.text)[0]
+    whole = "\n".join([head, *(guard(t)[0] for t in same)])
+    if any(t.lower() in head.lower() for t in terms):
+        return _around(whole, terms)
+    return _clip(whole)
+
+
 def hybrid_chunks(session: Session, source_ids: Sequence[str], query: str, *,
                   embedder: Embedder | None, limit: int = 10, k: int = 60, pool: int = 50,
                   attribution: Callable[[Session, str], dict] | None = None) -> dict:  # fmt: skip
     """{"hits": [...], "vectors": bool, "attribution": [...]} — hit 모양은 search_chunks와 같다.
 
     글마다 한 결과다. 글의 순위는 가장 잘 맞은 조각의 점수다(조각이 많은 긴 글이 짧고 정확한 글을 덮지
-    않게, 둘째 조각은 동점을 가르는 만큼만 더한다). segment_id는 그 조각이고, text는 그 조각부터 뒤로
-    FOLLOW개, 앞으로 FOLLOW개를 그 순서로 이은 것(자름). 올린 파일은 칸마다 조각이 생겨(title:, body:) 제목 조각만 잡혀도 본문이 따라온다.
+    않게, 둘째 조각은 동점을 가르는 만큼만 더한다). segment_id는 그 조각이다. text는 보통 글이면 그 조각과
+    같은 문서의 뒤 조각(_notice_text), 올린 파일의 줄이면 그 줄의 칸 조각 전부(_row_text)다. 올린 파일은
+    칸마다 조각이 생기고 순서는 칸 이름 순(원본을 정렬해 저장)이라 body가 title 앞에 올 수 있다.
     """
     terms = query.split()[:MAX_TERMS]
     if not terms or not source_ids:
@@ -94,25 +141,17 @@ def hybrid_chunks(session: Session, source_ids: Sequence[str], query: str, *,
         ranked[item_id] = (found[0][0] + TIE * second, found[0][1])
     top = sorted(ranked, key=lambda i: -ranked[i][0])[:limit]
     hits = []
+    row_sources = _row_sources(session, source_ids)
     for item_id in top:
         seg, item, pv, url, source = rows[ranked[item_id][1]]
-        near = session.execute(
-            sa.select(SegmentRow.ord, SegmentRow.text)
-            .where(SegmentRow.notice_version_id == seg.notice_version_id,
-                   SegmentRow.ord.between(seg.ord - FOLLOW, seg.ord + FOLLOW),
-                   SegmentRow.id != seg.id)
-            .order_by(SegmentRow.ord)
-        ).all()  # fmt: skip
-        # 맞은 조각, 뒤 조각, 앞 조각 순(올린 파일은 칸 이름 순이라 body가 title 앞에 온다)
-        after = [t for o, t in near if o > seg.ord]
-        before = [t for o, t in near if o <= seg.ord]
-        whole = "\n".join([seg.text, *after, *before])
+        if source in row_sources:
+            text = _row_text(session, seg)
+        else:
+            text = _notice_text(session, seg, [*terms, NEUTRALIZED])
         hits.append({
             "item_id": item.id, "title": item.title, "version": pv.version_no,
             "segment_id": seg.id, "kind": seg.kind, "where": _where(seg.locator),
-            "locator": seg.locator or {},
-            "text": _around(guard(whole)[0], [*terms, NEUTRALIZED]),
-            "url": url, "source": source,
+            "locator": seg.locator or {}, "text": text, "url": url, "source": source,
         })  # fmt: skip
     out = {"hits": hits, "vectors": bool(vec)}
     if attribution is not None:
