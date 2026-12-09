@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import "./maru.css";
 
 export const metadata: Metadata = {
-  title: "마루: 공공 출처 위에 앱을 설정 한 장으로",
-  description: "마루는 출처 수집, 원문 맞추기, 판정, 알림, 개인정보 보호를 맡고 앱은 설정 한 장만 적는 플랫폼입니다.",
+  title: "마루: RAG와 에이전트에 드는 일을 맡는 플랫폼",
+  description: "마루는 자료 넣기, 근거 있는 검색, 바뀐 곳만 다시 읽기, 개인정보 보호를 맡고 앱과 웹사이트는 설정 한 장으로 가져다 씁니다.",
   referrer: "no-referrer",
 };
 
