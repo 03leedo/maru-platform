@@ -935,9 +935,9 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
 .tb-scaled-in { transform-origin: 0 0; }
 .tb-drawn-frame { width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
 .tb-drawn-console { width: 100%; height: 100%; pointer-events: none; }
-.tb-drawn-console .console { min-height: 100%; height: 100%; }
+.tb-drawn-console .console { min-height: var(--vh, 100%); height: auto; }
 .tk-screen.clicky { cursor: pointer; }
-.tb-drawn-console .console .side { height: 100%; position: static; }
+.tb-drawn-console .console .side { height: auto; position: static; }
 .tb-drawn-console .console .stage { overflow: hidden; }
 .tb-next { grid-column: 1 / -1; padding: 16px 20px; border-radius: 14px; background: var(--surface); }
 .tb-next-h { margin: 0 0 10px; font-weight: 700; color: var(--ink); font-size: 16px; }
@@ -949,7 +949,7 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
 .tb-drawn-console .tb-hot { position: relative; z-index: 2; box-shadow: 0 0 0 4px #FFD54A, 0 0 0 10px rgba(255, 213, 74, .35); border-radius: 8px; animation: tb-hot 1.4s ease-in-out infinite; }
 @keyframes tb-hot { 50% { box-shadow: 0 0 0 4px #FFD54A, 0 0 0 16px rgba(255, 213, 74, .12); } }
 @media (prefers-reduced-motion: reduce) { .tb-drawn-console .tb-hot { animation: none; } }
-.tb-drawn-console .dash { min-height: 100%; }
+.tb-drawn-console .dash { min-height: var(--vh, 100%); }
 .tb-step-notes { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .tb-step-notes li { background: var(--surface); border-radius: 12px; padding: 12px 14px; border-left: 4px solid var(--band); }
 .tb-step-notes b { display: block; font-size: 15px; color: var(--ink); margin-bottom: 4px; }
@@ -968,3 +968,5 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
 .tb-how-split p { margin: 0; font-size: 14px; color: var(--soft); }
 .tb-how-arrow { margin: 0; font-weight: 700; color: var(--band); white-space: nowrap; }
 @media (max-width: 900px) { .tb-how-steps, .tb-how-split { grid-template-columns: minmax(0, 1fr); } }
+.tb-browser.full .tb-browser-body.scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.tb-drawn-console { height: auto; }
