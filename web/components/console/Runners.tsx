@@ -2,10 +2,11 @@
 
 // 앱 상세의 러너 띠: 기관 안에서 도는 러너마다 마지막 보고(문서·조각 수, 최근 판 바뀜).
 // 러너 토큰은 만든 그 자리에서 한 번만 보인다. 본문·파일 이름은 마루로 오지 않는다(수와 해시만).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { comma, kst, runnerSetup, runnerState } from "../../lib/console.ts";
 import { API, apiGet, stored } from "../../lib/session.ts";
 import { Act, useSend } from "./Act.tsx";
+import { ConsoleFixture } from "./Shell.tsx";
 
 type Change = { doc: string; version: number; added: number; removed: number; modified: number; at: string };
 type Report = { runner_version: string; documents: number; segments: number; failed: number;
@@ -66,13 +67,16 @@ function Row({ r, app, owner, reload }: { r: Runner; app: string; owner: boolean
 export function Runners({ app }: { app: string }) {
   const [got, setGot] = useState<Listed | { error: string } | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const fixture = useContext(ConsoleFixture);
   const load = useCallback(() => {
+    const fixed = fixture?.[`/api/console/apps/${app}/runners`] as Listed | undefined;
+    if (fixed) { setGot(fixed); return; }
     const t = stored();
     if (!t) { setGot({ error: "내 링크가 이 탭에 없어 러너를 볼 수 없습니다. 콘솔에서 다시 붙여 넣습니다." }); return; }
     apiGet(`/api/console/apps/${encodeURIComponent(app)}/runners`, t)
       .then(async (r) => setGot(r.ok ? ((await r.json()) as Listed) : { error: `러너 목록을 불러오지 못했습니다(${r.status}).` }))
       .catch(() => setGot({ error: "러너 목록을 불러오지 못했습니다(연결)." }));
-  }, [app]);
+  }, [app, fixture]);
   useEffect(load, [load]);
   if (got === null) return <p className="muted">러너를 불러오는 중입니다.</p>;
   if ("error" in got) return <p className="warn" role="alert">{got.error}</p>;

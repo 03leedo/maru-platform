@@ -1,7 +1,7 @@
 "use client";
 
 // 콘솔 틀(남색 옆 메뉴, 파란 띠, 종이 판)과 API 불러오기. 토큰은 # 에서 꺼내 곧바로 지우고 이 탭에만 둔다.
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { safeDecode } from "../../lib/console.ts";
 import { takeToken } from "../grants/Frame.tsx";
 import { tokenFrom } from "../../lib/hash.ts";
@@ -23,13 +23,18 @@ const REASONS: Record<number, string> = {
   429: "잠시 동안 너무 많이 불렀습니다. 1분 뒤에 다시 열어 보세요.",
 };
 
+// 발표 슬라이드용: 이 안에서는 API를 부르지 않고 넣어 둔 응답(path → 자료)으로 그린다. 보통 콘솔에서는 null.
+export const ConsoleFixture = createContext<Record<string, unknown> | null>(null);
+
 // path가 null이면 아직 부르지 않는다(쿼리를 읽기 전).
 export function useConsole<T extends { nav: Nav }>(path: string | null) {
-  const [state, setState] = useState<Load<T>>({ kind: "loading" });
+  const fixture = useContext(ConsoleFixture);
+  const fixed = fixture && path !== null && path in fixture ? (fixture[path] as T) : null;
+  const [state, setState] = useState<Load<T>>(fixed ? { kind: "ready", data: fixed } : { kind: "loading" });
   const latest = useRef(0);
 
   const load = useCallback(async () => {
-    if (path === null) return;
+    if (path === null || fixture) return;
     const mine = ++latest.current;
     const set = (s: Load<T>) => { if (mine === latest.current) setState(s); };
     const token = takeToken(); // 저장소가 막힌 창에서는 주소의 #token=을 남긴다
@@ -47,14 +52,15 @@ export function useConsole<T extends { nav: Nav }>(path: string | null) {
     } catch {
       set({ kind: "error", note: "백엔드에 닿지 않습니다. 잠시 뒤에 새로 고쳐 보세요." });
     }
-  }, [path]);
+  }, [path, fixture]);
 
   useEffect(() => {
+    if (fixed) { setState({ kind: "ready", data: fixed }); return; }
     void load();
     const again = () => { if (location.hash.includes("token=")) void load(); };
     window.addEventListener("hashchange", again);
     return () => window.removeEventListener("hashchange", again);
-  }, [load]);
+  }, [load, fixed]);
 
   return { state, reload: load };
 }
