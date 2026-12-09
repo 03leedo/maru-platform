@@ -225,6 +225,17 @@ def enqueue_backfill(session: Session) -> int:
     return len(ids)
 
 
+def run_sources(run: dict, summary: LoadSummary) -> dict:
+    """실행 이벤트의 출처별 결과. 적재에서 건너뛴 사용자 출처는 그 출처의 오류로 드러낸다."""
+    out = {}
+    for sid, r in (run.get("sources") or {}).items():
+        error = r.get("error")
+        if error is None and sid in summary.skipped:
+            error = f"적재 건너뜀: {summary.skipped[sid]}"
+        out[sid] = {"count": r.get("count"), "changed": r.get("changed"), "error": error}
+    return out
+
+
 def handle_load(ctx: Context) -> Handler:
     def handle(session: Session, job: Job) -> None:
         pending = _unloaded_runs(session, ctx.root)
@@ -242,17 +253,7 @@ def handle_load(ctx: Context) -> Handler:
         env = emit(
             session,
             "source.run_finished",
-            {
-                "run": pending[0],
-                "sources": {
-                    sid: {
-                        "count": r.get("count"),
-                        "changed": r.get("changed"),
-                        "error": r.get("error"),
-                    }
-                    for sid, r in (run.get("sources") or {}).items()
-                },
-            },
+            {"run": pending[0], "sources": run_sources(run, summary)},
             producer="svc:loader",
             key=pending[0],
             occurred_at=_parse_time(run.get("finished_at")),

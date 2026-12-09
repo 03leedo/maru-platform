@@ -32,11 +32,13 @@ FILES = {"shop_help": "help.json", "shop_terms": "terms-v1.json"}
 APPS = {"shop-help": DATA / "shop" / "shop-help.app.json",
         "company-docs": DATA / "company-docs.app.json"}  # fmt: skip
 SHEETS = {
-    "shop_help": ("(가상) 바람마켓 자주 묻는 질문", ["category", "title", "body"]),
-    "shop_terms": ("(가상) 바람마켓 이용약관", ["title", "body"]),
-    "garam_docs": ("(가상) 가람테크 사내 문서 — 러너가 회사 안에서 읽음, 서버에는 올리지 않음",
-                   ["title", "body"]),
-}  # fmt: skip
+    "shop_help": ("(가상) 바람마켓 자주 묻는 질문", ["id", "category", "title", "body"]),
+    "shop_terms": ("(가상) 바람마켓 이용약관", ["id", "title", "body"]),
+    "garam_docs": (
+        "(가상) 가람테크 사내 문서 — 러너가 회사 안에서 읽음, 서버에는 올리지 않음",
+        ["id", "title", "body"],
+    ),
+}  # fmt: skip  항목 id 칸도 keys에 둔다(적재가 원본에서 id를 다시 읽는다)
 
 
 class SeedRefused(RuntimeError):
@@ -93,6 +95,14 @@ def seed_talk(session: Session, *, root: Path, now: datetime,
     """{"owner", "token"(처음 만들 때만), "sources": {id: 판 수}, "apps": ["id@판"]}."""
     owner, token = _owner(session, now, owner_token)
     _check(session, owner)
+    repaired = []
+    for sid, (title, keys) in SHEETS.items():  # 예전에 넣은 장(id 칸 없음)을 지금 모양으로
+        row = session.get(UserSourceRow, sid)
+        if row is not None and set(row.body.get("keys", {})) != set(keys):
+            fixed = _sheet(sid, title, keys, owner).model_dump(mode="json", by_alias=True,
+                                                              exclude_none=True)  # fmt: skip
+            row.body = {**row.body, "keys": fixed["keys"]}  # keys만(콘솔에서 바꾼 제목 등은 둔다)
+            repaired.append(sid)
     for sid, (title, keys) in SHEETS.items():
         if session.get(UserSourceRow, sid) is None:
             user_sources.register(session, _sheet(sid, title, keys, owner), owner=owner, at=now,
@@ -116,4 +126,4 @@ def seed_talk(session: Session, *, root: Path, now: datetime,
             app_registry.add_member(session, app.id, owner, app_registry.OWNER, at=now)
         apps.append(f"{app_id}@{app_registry.current(session, app_id).version}")
     counts = {sid: len(user_sources.drops(session, sid)) for sid in FILES}
-    return {"owner": owner, "token": token, "sources": counts, "apps": apps}
+    return {"owner": owner, "token": token, "sources": counts, "apps": apps, "repaired": repaired}

@@ -27,7 +27,13 @@ from sqlalchemy.orm import Session, defer
 
 import noticedelta.sources.file_drop as file_drop
 from noticedelta import events
-from noticedelta.catalog import FileDropConnector, HtmlListConnector, RssConnector, SourceSheet
+from noticedelta.catalog import (
+    FileDropConnector,
+    HtmlListConnector,
+    RssConnector,
+    SourceSheet,
+    check_sheet,
+)
 from noticedelta.db.models import Source, SourceDropRow, UserSourceRow
 from noticedelta.sources.base import NoticeRecord, SourceError
 from noticedelta.sources.html_list import to_record as list_record
@@ -101,6 +107,9 @@ def register(
 ) -> UserSourceRow:
     """넣는다. 고칠 것이 있으면 ValueError(그 목록)."""
     found = problems(sheet, taken_ids(session, operator))
+    body = sheet.model_dump(mode="json", by_alias=True, exclude_none=True)
+    # 도구를 거치지 않고 넣어도 장 검사를 한다(항목 id가 keys에 없으면 적재가 원본에서 id를 못 찾는다)
+    found += [f"{p.path}: {p.message}" for p in check_sheet(body)[1]]
     if found:
         raise (
             SourceTaken("; ".join(found))
@@ -110,7 +119,6 @@ def register(
     url = getattr(sheet.connector, "url", None)
     if url is not None:
         check_url(url, resolve=resolve)  # 등록 때 한 번 더(받을 때마다 다시 본다)
-    body = sheet.model_dump(mode="json", by_alias=True, exclude_none=True)
     row = UserSourceRow(id=sheet.id, owner=owner, body=body, registered_at=at)
     session.add(Source(id=sheet.id, name=sheet.title[:100], base_url=url[:500] if url else None))
     session.add(row)

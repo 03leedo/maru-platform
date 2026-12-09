@@ -35,7 +35,7 @@ def _stranger_source(factory, sid):
 
     with factory() as s:
         other = people.create(s, at=NOW)[0].id
-        user_sources.register(s, _sheet(sid, "남의 것", ["title", "body"], other),
+        user_sources.register(s, _sheet(sid, "남의 것", ["id", "title", "body"], other),
                               owner=other, at=NOW, operator=CATALOG)  # fmt: skip
         s.commit()
     return other
@@ -156,3 +156,35 @@ def test_script_prints_token_once_and_reads_owner_token_from_env(factory, monkey
     again.clear()
     assert mod.main([], factory=factory, out=again.append) == 0
     assert not any("한 번만" in x for x in again)
+
+
+def test_demo_sheets_keep_the_item_id_and_old_sheets_are_repaired(factory):
+    from noticedelta.catalog import SourceSheet
+    from noticedelta.sources import file_drop
+
+    first = _seed(factory)
+    with factory() as s:
+        for sid in ("shop_help", "shop_terms"):
+            sheet = SourceSheet.model_validate(s.get(models.UserSourceRow, sid).body)
+            convert = file_drop.to_record(sid, sheet)
+            [row] = file_drop.parse(user_sources.current_drop(s, sid).body, "json")[:1]
+            rec = convert(row)
+            assert convert(rec.raw).external_id == rec.external_id  # 적재가 원본에서 다시 바꾼다
+        row = s.get(models.UserSourceRow, "shop_help")  # 예전 장(id 칸 없음)으로 되돌린다
+        row.body = {
+            **row.body,
+            "title": "콘솔에서 바꾼 제목",
+            "keys": {k: v for k, v in row.body["keys"].items() if k != "id"},
+        }
+        s.commit()
+    out = _seed(factory, owner_token=first["token"])
+    assert out["repaired"] == ["shop_help"]
+    with factory() as s:
+        body = s.get(models.UserSourceRow, "shop_help").body
+        assert "id" in body["keys"] and body["title"] == "콘솔에서 바꾼 제목"  # keys만 고친다
+
+
+def test_worker_revive_flag_commits_even_with_status(monkeypatch):
+    src = (ROOT / "scripts" / "worker.py").read_text(encoding="utf-8")
+    at = src.index("args.revive_loads")
+    assert "s.commit()" in src[at : src.index("if not args.status", at)]

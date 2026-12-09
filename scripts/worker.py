@@ -39,7 +39,7 @@ from noticedelta.config import load_env, open_db, snapshots_root  # noqa: E402
 from noticedelta.db.models import ChangeEvent, ItemVersion  # noqa: E402
 from noticedelta.drift import pending  # noqa: E402
 from noticedelta.events import new_ulid  # noqa: E402
-from noticedelta.jobs import counts, run_worker  # noqa: E402
+from noticedelta.jobs import counts, revive, run_worker  # noqa: E402
 from noticedelta.llm import FileCassetteStore, Gateway, Mode, choose, make_provider  # noqa: E402
 from noticedelta.llm.extract import LLMExtractor, spec_for  # noqa: E402
 from noticedelta.parsing import parser_from_env  # noqa: E402
@@ -84,6 +84,8 @@ def main() -> None:
     ap.add_argument("--root", default=str(snapshots_root()))
     ap.add_argument("--max-jobs", type=int, default=None)
     ap.add_argument("--status", action="store_true")
+    ap.add_argument("--revive-loads", action="store_true",
+                    help="죽은 적재 작업을 다시 꺼낼 수 있게 한다(원인을 고친 뒤 한 번)")  # fmt: skip
     ap.add_argument("--backfill", action="store_true", help="변경 기록이 없는 버전을 모두 등록")
     ap.add_argument("--extract", action="store_true", help="영향 계산(LLM 추출)까지 돌린다")
     ap.add_argument("--scope", choices=["subscribed", "changed", "all"], default="subscribed")
@@ -101,6 +103,9 @@ def main() -> None:
     root = Path(args.root)
 
     with factory() as s:
+        if args.revive_loads:
+            print(f"다시 살린 적재 작업: {revive(s, LOAD)}")
+            s.commit()  # --status와 함께 써도 남게
         if not args.status:
             enqueue_load(s, root)
             if args.backfill:
