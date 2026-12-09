@@ -105,6 +105,7 @@ def main() -> None:
     with factory() as s:
         if args.revive_loads:
             print(f"다시 살린 적재 작업: {revive(s, LOAD)}")
+            s.commit()  # --status와 함께 써도 남게
         if not args.status:
             enqueue_load(s, root)
             if args.backfill:

@@ -232,6 +232,7 @@ def revive(session: Session, kind: str, *, now: datetime | None = None) -> int:
     rows = session.scalars(sa.select(Job).where(Job.kind == kind, Job.status == "dead")).all()
     for job in rows:
         job.status, job.attempts, job.run_after, job.lease_until = "queued", 0, now or _now(), None
+        job.last_error = job.error_class = job.locked_by = None
     session.flush()
     return len(rows)
 

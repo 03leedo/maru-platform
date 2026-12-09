@@ -43,7 +43,7 @@ from noticedelta.db.models import (
     SnapshotRecord,
 )
 from noticedelta.sources import NoticeRecord, bizinfo, kstartup
-from noticedelta.sources.base import SourceError, stable_url
+from noticedelta.sources.base import stable_url
 from noticedelta.sources.bizinfo import html_to_text
 from noticedelta.tool_gateway import reachable
 
@@ -332,11 +332,11 @@ def load_run(session: Session, path: Path, store: BlobStore, summary: LoadSummar
                 it["external_id"]: to_record(json.loads(store.get(it["item_key"]))).raw
                 for it in items
             }
-        except SourceError as e:
+        except Exception as e:  # noqa: BLE001 — 변환 실패, 지워지거나 깨진 원문 모두
             if source in TO_RECORD:  # 운영자 어댑터가 못 바꾸면 고칠 때까지 멈춘다(지금처럼)
                 raise
             # 사용자 출처 하나(잘못 등록된 장 등)가 실행 전체와 그 뒤의 적재를 막지 않게 건너뛴다
-            summary.skipped[source] = str(e)
+            summary.skipped[source] = f"{type(e).__name__}: {e}"[:300]
             log.warning("사용자 출처 %s를 이번 적재에서 건너뜀: %s", source, e)
             continue
         before = _latest_raws(session, source)

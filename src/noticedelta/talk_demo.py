@@ -99,8 +99,9 @@ def seed_talk(session: Session, *, root: Path, now: datetime,
     for sid, (title, keys) in SHEETS.items():  # 예전에 넣은 장(id 칸 없음)을 지금 모양으로
         row = session.get(UserSourceRow, sid)
         if row is not None and set(row.body.get("keys", {})) != set(keys):
-            row.body = _sheet(sid, title, keys, owner).model_dump(mode="json", by_alias=True,
-                                                                 exclude_none=True)  # fmt: skip
+            fixed = _sheet(sid, title, keys, owner).model_dump(mode="json", by_alias=True,
+                                                              exclude_none=True)  # fmt: skip
+            row.body = {**row.body, "keys": fixed["keys"]}  # keys만(콘솔에서 바꾼 제목 등은 둔다)
             repaired.append(sid)
     for sid, (title, keys) in SHEETS.items():
         if session.get(UserSourceRow, sid) is None:

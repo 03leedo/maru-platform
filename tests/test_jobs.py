@@ -222,3 +222,20 @@ def test_revive_brings_dead_jobs_of_a_kind_back(factory):
         a = s.scalar(sa.select(Job).where(Job.dedupe_key == "a"))
         b = s.scalar(sa.select(Job).where(Job.dedupe_key == "b"))
         assert (a.status, a.attempts) == ("queued", 0) and b.status == "dead"
+
+
+def test_revived_jobs_forget_the_old_failure(factory):
+    from noticedelta.jobs import revive
+
+    with factory() as s:
+        enqueue(s, "load_run", dedupe_key="a", run_after=T0, max_attempts=1)
+        s.commit()
+
+    def boom(session, job):
+        raise TransientError("x")
+
+    run_worker(factory, {"load_run": boom}, worker_id="w", now=Clock())
+    with factory() as s:
+        revive(s, "load_run", now=T0)
+        job = s.scalar(sa.select(Job).where(Job.dedupe_key == "a"))
+        assert (job.last_error, job.error_class) == (None, None)

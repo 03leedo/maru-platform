@@ -322,3 +322,38 @@ def test_direct_registration_checks_the_sheet_too(env):
     with factory() as s, pytest.raises(ValueError, match="번호"):
         user_sources.register(s, SourceSheet.model_validate(draft), owner="p1", at=T0,
                               operator=CATALOG)  # fmt: skip
+
+
+def test_skipped_user_sources_show_as_errors_in_the_run_event():
+    from noticedelta.pipeline import run_sources
+
+    run = {"sources": {"kstartup": {"count": 3, "changed": 1, "error": None},
+                       "f_broken": {"count": 2, "changed": 2, "error": None}}}  # fmt: skip
+    summary = programs.LoadSummary(skipped={"f_broken": "항목 id 칸(번호)이 비었다"})
+    out = run_sources(run, summary)
+    assert out["kstartup"]["error"] is None
+    assert "적재 건너뜀" in out["f_broken"]["error"] and "번호" in out["f_broken"]["error"]
+
+
+def test_a_missing_blob_in_a_user_source_is_skipped_too(env, tmp_path):
+    factory, _, _ = env
+    good = register(env)
+    with factory() as s:
+        user_sources.drop(s, good, V1.encode(), "v1.csv", by="p1", at=T0)
+        s.commit()
+    root = tmp_path / "snap"
+    http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(404)))
+
+    def read(n):
+        with factory() as s:
+            return user_sources.read_current(s, good) if n == 1 else []
+
+    run_snapshot({good: read}, http=http, root=root, now=lambda: datetime(2026, 11, 27, 11))
+    for blob in (root / "blobs").rglob("*"):
+        if blob.is_file():
+            blob.unlink()
+    summary = programs.LoadSummary()
+    with factory() as s:
+        [path] = sorted((root / "runs").glob("*.json"))
+        programs.load_run(s, path, LocalBlobStore(root / "blobs"), summary)
+    assert good in summary.skipped
