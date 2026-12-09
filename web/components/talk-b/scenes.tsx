@@ -40,6 +40,10 @@ const Problem = (
       <span>고르기</span><span>설정 한 장</span><span>미리 보기</span><span>승인해 켜기</span>
       <em>공통 세팅은 마루가</em>
     </div>
+    <div className="tb-vs">
+      <p><b>직접 짜면</b>수집기, 파서, 조각·임베딩, 검색 API, 사이트 허락·한도, 판 비교, 알림, 승인 화면, 실행 기록, 예산을 짜고 서버에서 계속 돌림</p>
+      <p className="m"><b>마루로 바람마켓</b>설정 103줄(JSON, 에이전트가 씀) + 사이트에서 마루를 부르는 코드 2줄</p>
+    </div>
   </div>
 );
 
@@ -125,10 +129,10 @@ export const SCENES_B: SceneB[] = [
     say: <ul><li>바람마켓 고객센터(가상)는 서버가 없는 정적 웹사이트입니다.</li>
       <li>지금 마루 공개 검색을 실제로 불러, 고객 질문에 근거 붙은 답이 옵니다.</li>
       <li>바람마켓이 짠 코드는 오른쪽 한 줄입니다. 마지막 버튼은 실제 사이트 화면입니다.</li></ul>,
-    choices: [...SEARCH_Q, "실제 고객센터 사이트"],
+    choices: [...SEARCH_Q, "실제 사이트 첫 화면"],
     stage: (n) => n < SEARCH_Q.length
       ? <div className="tb-use"><LiveSearch q={SEARCH_Q[n]} />{Behind}</div>
-      : <LiveFrame src="/shop/?q=%EB%B0%98%ED%92%88%20%EC%96%B8%EC%A0%9C%EA%B9%8C%EC%A7%80%20%EB%8F%BC%EC%9A%94" probe="/shop/index.html" scripts
+      : <LiveFrame src="/shop/" probe="/shop/index.html" scripts
           title="바람마켓 고객센터(실제 사이트)" fallback={<div className="tb-use"><LiveSearch q={SEARCH_Q[0]} />{Behind}</div>} />,
   },
   {
@@ -151,9 +155,9 @@ export const SCENES_B: SceneB[] = [
     id: "manage", short: "관리", title: "켠 앱은 콘솔에서 관리합니다",
     say: <ul><li>대시보드는 블록을 골라 만듭니다.</li>
       <li>수집이 멈추거나 예산이 차면 먼저 알려 주고, 에이전트가 한 일은 승인함과 기록에 남습니다.</li>
-      <li>러너도 여기서 등록하고 상태를 봅니다. 마지막 버튼은 실제 마루 대시보드 화면입니다.</li></ul>,
+      <li>러너도 여기서 등록하고 상태를 봅니다. 첫 버튼은 실제 마루 대시보드 화면(데모 자료)입니다.</li></ul>,
     choices: MANAGE,
-    stage: (n) => n === 5
+    stage: (n) => n === 0
       ? <LiveFrame src="/dashboard" probe="/dashboard" scripts title="마루 대시보드(실제 화면, 데모 자료)"
           fallback={<div className="tk-static top"><Manage n={0} /></div>} />
       : <div className="tk-static top"><Manage n={n} /></div>,
