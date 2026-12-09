@@ -20,7 +20,7 @@ from noticedelta.item_tools import MAX_TERMS, NEUTRALIZED, _around, _like, _wher
 from noticedelta.tooling import guard
 
 log = logging.getLogger(__name__)
-FOLLOW = 3  # 결과 글: 가장 잘 맞은 조각 뒤로 이을 조각 수
+FOLLOW = 3  # 결과 글: 가장 잘 맞은 조각 앞뒤로 이을 조각 수
 TIE = 0.01  # 둘째로 잘 맞은 조각은 동점을 가르는 만큼만
 POOL_PER_HIT = 20  # 결과 하나에 갈래마다 볼 조각 후보
 
@@ -48,7 +48,7 @@ def hybrid_chunks(session: Session, source_ids: Sequence[str], query: str, *,
 
     글마다 한 결과다. 글의 순위는 가장 잘 맞은 조각의 점수다(조각이 많은 긴 글이 짧고 정확한 글을 덮지
     않게, 둘째 조각은 동점을 가르는 만큼만 더한다). segment_id는 그 조각이고, text는 그 조각부터 뒤로
-    FOLLOW개까지 이은 것(자름). 올린 파일은 칸마다 조각이 생겨(title:, body:) 제목 조각만 잡혀도 본문이 따라온다.
+    FOLLOW개, 앞으로 FOLLOW개를 그 순서로 이은 것(자름). 올린 파일은 칸마다 조각이 생겨(title:, body:) 제목 조각만 잡혀도 본문이 따라온다.
     """
     terms = query.split()[:MAX_TERMS]
     if not terms or not source_ids:
@@ -96,13 +96,17 @@ def hybrid_chunks(session: Session, source_ids: Sequence[str], query: str, *,
     hits = []
     for item_id in top:
         seg, item, pv, url, source = rows[ranked[item_id][1]]
-        following = session.scalars(
-            sa.select(SegmentRow.text)
+        near = session.execute(
+            sa.select(SegmentRow.ord, SegmentRow.text)
             .where(SegmentRow.notice_version_id == seg.notice_version_id,
-                   SegmentRow.ord > seg.ord, SegmentRow.ord <= seg.ord + FOLLOW)
+                   SegmentRow.ord.between(seg.ord - FOLLOW, seg.ord + FOLLOW),
+                   SegmentRow.id != seg.id)
             .order_by(SegmentRow.ord)
         ).all()  # fmt: skip
-        whole = "\n".join([seg.text, *following])
+        # 맞은 조각, 뒤 조각, 앞 조각 순(올린 파일은 칸 이름 순이라 body가 title 앞에 온다)
+        after = [t for o, t in near if o > seg.ord]
+        before = [t for o, t in near if o <= seg.ord]
+        whole = "\n".join([seg.text, *after, *before])
         hits.append({
             "item_id": item.id, "title": item.title, "version": pv.version_no,
             "segment_id": seg.id, "kind": seg.kind, "where": _where(seg.locator),

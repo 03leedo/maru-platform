@@ -310,3 +310,14 @@ def test_items_with_many_segments_still_fill_the_limit(factory):
         s.commit()
         r = app_search.hybrid_chunks(s, ["other"], "신청", embedder=None, limit=10)
     assert len(r["hits"]) == 6
+
+
+def test_a_body_segment_before_the_matched_title_still_comes_along(factory):
+    """올린 파일의 조각은 칸 이름 순이라 body가 title 앞에 온다. 제목만 맞아도 본문이 따라온다."""
+    with factory() as s:
+        add_item(s, "other", "faq-b", [["body: 받은 날부터 7일 안에 접수합니다",
+                                         "category: 교환반품", "title: 반품은 언제까지"]])  # fmt: skip
+        s.commit()
+        r = app_search.hybrid_chunks(s, ["other"], "반품은", embedder=None)
+    text = r["hits"][0]["text"]
+    assert text.startswith("title: 반품은 언제까지") and "body: 받은 날부터 7일" in text
