@@ -4,15 +4,13 @@
 import type { ReactNode } from "react";
 import { Make, Wrap } from "../talk/scenes.tsx";
 import { DATA } from "./data.ts";
-import { Live } from "./Live.tsx";
+import { LiveFrame, LiveSearch } from "./Live.tsx";
 
 export type SceneB = {
   id: string; short: string; title: string; say: ReactNode;
   choices?: string[];             // 무대 위 버튼. 키보드 1, 2, 3…으로도 고른다
   stage: (choice: number) => ReactNode;
 };
-
-const SOURCE: Record<string, string> = { shop_help: "자주 묻는 질문", shop_terms: "이용약관" };
 
 const Cover = (
   <div className="tk-cover">
@@ -44,21 +42,6 @@ const Problem = (
     </div>
   </div>
 );
-
-function Answers({ n }: { n: number }) {
-  const s = DATA.searches[n];
-  return (
-    <div className="tb-answers">
-      <p className="tb-q"><span>고객이 물은 말</span>{s.q}</p>
-      <ol>
-        {s.hits.slice(0, 3).map((h) => (
-          <li key={h.title}><b>{h.title}</b><p>{h.body}</p><small>근거 · {SOURCE[h.source] ?? h.source}</small></li>
-        ))}
-      </ol>
-      <p className="tb-note">인터넷에 닿지 않아, 2026-12-09에 실제로 찾은 결과를 보입니다.</p>
-    </div>
-  );
-}
 
 function Terms({ after }: { after: boolean }) {
   const t = DATA.terms;
@@ -97,7 +80,8 @@ function Runner({ n }: { n: number }) {
     <div className="tb-runner">
       <figure className="tb-laptop">
         <figcaption>노트북 화면(발표 전에 떠 온 것) · 이 화면과 문서는 노트북 밖으로 나가지 않습니다</figcaption>
-        <Live src={`/talk/runner/${RUNNER_PAGES[n]}.html`} title="노트북의 러너 화면(떠 온 것)" sandbox />
+        <LiveFrame src={`/talk/runner/${RUNNER_PAGES[n]}.html`} probe="/talk/runner/index.html" title="노트북의 러너 화면(떠 온 것)"
+          fallback={<img className="tk-shot" src="/talk/shots/runner.png" alt="노트북의 러너 화면 캡처본" />} />
       </figure>
       <aside className="tb-server">
         <p className="tb-server-h">마루 서버가 받은 것</p>
@@ -137,14 +121,11 @@ export const SCENES_B: SceneB[] = [
   },
   {
     id: "search", short: "찾기", title: "고객이 물으면 근거와 함께 찾습니다",
-    say: <ul><li>바람마켓 고객센터의 검색창이 마루를 부릅니다. 바람마켓은 서버가 없는 정적 페이지입니다.</li>
+    say: <ul><li>바람마켓 고객센터의 검색창이 부르는 마루 공개 검색을 지금 그대로 불러 봅니다. 바람마켓은 서버가 없는 정적 페이지입니다.</li>
       <li>낱말이 달라도 뜻으로 찾고, 답마다 어느 자료에서 왔는지 붙습니다.</li>
       <li>세 번째 질문의 적립금 조항은 다음 장에서 바뀝니다.</li></ul>,
     choices: SEARCH_Q,
-    stage: (n) => (
-      <Live src={"/shop?q=" + encodeURIComponent(SEARCH_Q[n])} title="바람마켓 고객센터" backend
-        fallback={<Answers n={n} />} />
-    ),
+    stage: (n) => <LiveSearch q={SEARCH_Q[n]} />,
   },
   {
     id: "change", short: "바뀜", title: "약관이 바뀌면 바뀐 곳만 다시 읽습니다",

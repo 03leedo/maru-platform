@@ -1,5 +1,5 @@
 // 발표 B판의 떠 온 데이터. 2026-12-09에 운영 공개 검색과 demo-data 약관에서 만들었다(가상 자료).
-// 다시 만들려면 저장소 뿌리에서 talk_b_data.py를 돌린다.
+// 다시 만들려면 저장소 뿌리에서 python scripts/talk_b_data.py를 돌린다.
 export const DATA = {
   "searches": [
     {
