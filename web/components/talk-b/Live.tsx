@@ -89,19 +89,30 @@ async function reachable(url: string): Promise<boolean> {
   }
 }
 
-export function LiveFrame({ src, probe, title, fallback }: { src: string; probe: string; title: string; fallback: ReactNode }) {
+// 정적 내보내기를 로컬에서 열면 /dashboard 대신 /dashboard.html이어야 한다
+function local(src: string): string {
+  if (typeof location === "undefined" || !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return src;
+  const [path, rest = ""] = src.split(/(?=[?#])/);
+  return /\.[a-z]+$|\/$/.test(path) ? src : path + ".html" + rest;
+}
+
+export function LiveFrame({ src, probe, title, fallback, scripts }: {
+  src: string; probe: string; title: string; fallback: ReactNode; scripts?: boolean;
+}) {
   const [ok, setOk] = useState<boolean | null>(null);
   useEffect(() => {
     let on = true;
-    void reachable(probe).then((v) => { if (on) setOk(v); });
+    void reachable(local(probe)).then((v) => { if (on) setOk(v); });
     return () => { on = false; };
   }, [probe]);
   if (ok === null) return <div className="tk-empty"><p>화면을 여는 중입니다…</p></div>;
   if (!ok) return <>{fallback}</>;
   return (
     <div className="tb-live">
-      {/* 떠 온 정적 화면은 스크립트 없이 연다(sandbox). 이 탭의 저장소에 닿을 길이 없다 */}
-      <iframe className="tk-frame" src={src} title={title} tabIndex={-1} sandbox="allow-same-origin" />
+      {/* 떠 온 정적 화면은 스크립트 없이 연다(sandbox). 마루 자기 화면(scripts)만 그대로 돌린다 */}
+      {scripts
+        ? <iframe className="tk-frame" src={local(src)} title={title} tabIndex={-1} />
+        : <iframe className="tk-frame" src={src} title={title} tabIndex={-1} sandbox="allow-same-origin" />}
       <div className="tb-cover" aria-hidden="true" />
     </div>
   );
