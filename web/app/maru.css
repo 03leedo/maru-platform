@@ -873,6 +873,20 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
 .tb-teams-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .tb-teams-grid section { background: #fff; border: 1px solid var(--line); border-top: 5px solid #0E6E73; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
 .tb-teams-grid b { font-size: 18px; color: var(--ink); } .tb-teams-grid p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--soft); } .tb-teams-grid .tb-teams-when { color: var(--ink); font-weight: 700; }
+.tb-chat { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.tb-chat ol { list-style: none; margin: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.tb-chat li { font-size: 14px; line-height: 1.5; border-radius: 10px; padding: 9px 12px; max-width: 92%; }
+.tb-chat li.me { align-self: flex-end; background: var(--band); color: #fff; }
+.tb-chat li.ai { align-self: flex-start; background: var(--surface); color: var(--ink); }
+.tb-chat li.tool { align-self: flex-start; background: #14203B; color: #DCE4F5; font-size: 13px; }
+.tb-chat li.tool.bad { background: #4A1F1F; color: #FFD9D4; }
+.tb-chat li code { display: inline-block; margin-right: 8px; padding: 1px 7px; border-radius: 6px; background: rgba(255,255,255,.14); color: #fff; font-size: 12px; }
+.tb-safe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tb-safe > div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.tb-safe b { font-size: 15px; color: var(--ink); } .tb-safe p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--soft); } .tb-safe ins { text-decoration: none; font-weight: 700; color: var(--ink); }
+.tb-vs { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.tb-vs p { margin: 0; padding: 14px 16px; border-radius: 12px; background: var(--surface); font-size: 14.5px; line-height: 1.55; color: var(--soft); }
+.tb-vs p.m { background: var(--band); color: #E6ECF8; } .tb-vs b { display: block; font-size: 16px; color: var(--ink); margin-bottom: 4px; } .tb-vs p.m b { color: #fff; }
 .tb-code.small { font-size: 12.5px; padding: 10px 12px; border-radius: 10px; }
 .tb-behind ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 14px; line-height: 1.5; }
 .tb-con { display: grid; grid-template-columns: 170px minmax(0, 1fr); min-height: 100%; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
@@ -903,5 +917,5 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
   .tk { height: auto; min-height: 100vh; overflow: visible; }
   .tk-body { grid-template-columns: minmax(0, 1fr); }
   .tk-screen { height: 70vh; flex: none; }
-  .tk-pipes, .tk-dont, .tk-cover-apps, .tk-cover-apps.two, .tk-make, .tk-wrap, .tb-terms ul, .tb-runner, .tb-does, .tb-register, .tb-use, .tb-con, .tb-con-grid, .tb-run, .tb-alert-why, .tb-wrap3, .tb-menu ul, .tb-teams-grid { grid-template-columns: minmax(0, 1fr); }
+  .tk-pipes, .tk-dont, .tk-cover-apps, .tk-cover-apps.two, .tk-make, .tk-wrap, .tb-terms ul, .tb-runner, .tb-does, .tb-register, .tb-use, .tb-con, .tb-con-grid, .tb-run, .tb-alert-why, .tb-wrap3, .tb-menu ul, .tb-teams-grid, .tb-safe, .tb-vs { grid-template-columns: minmax(0, 1fr); }
 }
