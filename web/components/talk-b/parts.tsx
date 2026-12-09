@@ -175,7 +175,7 @@ function Body({ n }: { n: number }) {
         </ul>
         <div className="tb-run">
           <div><b>1. 러너 등록</b><p>이름을 적으면 러너 토큰이 한 번만 보입니다. 끊을 때는 "끊기".</p></div>
-          <div><b>2. 사내 PC에서 켜기</b><pre className="tb-code small"><code>{`runner.py watch 문서폴더 --every 60`}</code></pre></div>
+          <div><b>2. 사내 PC에서 켜기</b><pre className="tb-code small"><code>{`runner.py watch 문서폴더`}</code></pre></div>
           <div><b>3. 여기서 보기</b><p>개수와 해시만 옵니다. 본문·파일 이름·질문은 오지 않습니다.</p></div>
         </div>
       </div>
@@ -258,8 +258,8 @@ export const RunnerHow = (
     <p className="tb-con-h">러너는 회사 안 PC에서 도는 작은 프로그램입니다</p>
     <ol className="tb-how-steps">
       {[["콘솔에서 등록", "앱 화면의 러너 칸에서 이름을 적으면 러너 토큰이 한 번만 보입니다."],
-        ["사내 PC에서 켜기", "문서 폴더를 가리켜 runner.py watch 문서폴더 --every 60 한 줄로 켭니다."],
-        ["폴더를 지켜봄", "1분마다 파일이 바뀌었는지 보고, 바뀐 파일만 다시 조각내고 임베딩합니다. 판을 비교해 바뀐 조항도 찾습니다."],
+        ["사내 PC에서 켜기", "문서 폴더를 가리켜 runner.py watch 문서폴더 한 줄로 켭니다."],
+        ["바뀌면 감지", "문서가 바뀌면 감지해서 바뀐 파일만 다시 조각내고 임베딩합니다. 판을 비교해 바뀐 조항도 찾습니다."],
         ["찾기도 안에서", "직원이 묻는 질문, 뜻으로 찾기, 답의 근거가 모두 사내 PC 안에서 처리됩니다."],
         ["마루에는 숫자만", "문서 수, 조각 수, 판 바뀜 수(더함·고침·뺌), 해시만 보고합니다. 본문·파일 이름·질문은 보내지 않습니다."]].map(([h, p]) => (
         <li key={h}><b>{h}</b><span>{p}</span></li>
