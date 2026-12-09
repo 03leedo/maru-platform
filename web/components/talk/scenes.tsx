@@ -2,7 +2,10 @@
 // 실제 화면(src)은 같은 사이트 주소다. 캡처본(shot)은 발표 전에 떠서 public/talk/shots/에 둔다.
 import type { ReactNode } from "react";
 
-export type View = { label: string; src?: string; shot?: string; flag?: string; body?: ReactNode };
+// backend: 백엔드를 불러야 뜨는 화면(닿지 않으면 캡처본). sandbox: 떠 온 정적 화면(스크립트·저장소 없이 연다)
+export type View = {
+  label: string; src?: string; shot?: string; flag?: string; body?: ReactNode; backend?: boolean; sandbox?: boolean;
+};
 export type Scene = { id: string; short: string; title: string; say: ReactNode; views: View[] };
 
 const SHOP_Q = "/shop?q=" + encodeURIComponent("반품 언제까지 돼요");
@@ -53,15 +56,15 @@ export const SCENES: Scene[] = [
     id: "console", short: "콘솔", title: "성격이 다른 서비스 셋이 한 플랫폼에",
     say: <ul><li>공공 출처를 읽는 NoticeDelta, 남의 웹사이트인 바람마켓, 노트북의 사내 문서.</li>
       <li>같은 콘솔에서 출처 상태, 알림, 비용을 봅니다.</li></ul>,
-    views: [{ label: "마루 콘솔", src: "/console", shot: "/talk/shots/console.png" }],
+    views: [{ label: "마루 콘솔", src: "/console", backend: true, shot: "/talk/shots/console.png" }],
   },
   {
     id: "make", short: "만들기", title: "에이전트가 설정 한 장을 쓰고, 사람이 켭니다",
     say: <ol><li>에이전트가 MCP로 설정 한 장을 씁니다.</li><li>지난 기록으로 미리 돌려 알림이 어떻게 달라지는지 봅니다(토큰 0).</li>
       <li>켜기는 승인함에서 멈추고, 앱 주인이 승인합니다.</li></ol>,
     views: [
-      { label: "승인함", src: "/console/approvals", shot: "/talk/shots/approvals.png" },
-      { label: "앱 화면", src: "/console/app?app=shop-help", shot: "/talk/shots/app-shop.png" },
+      { label: "승인함", src: "/console/approvals", backend: true, shot: "/talk/shots/approvals.png" },
+      { label: "앱 화면", src: "/console/app?app=shop-help", backend: true, shot: "/talk/shots/app-shop.png" },
     ],
   },
   {
@@ -69,15 +72,15 @@ export const SCENES: Scene[] = [
     say: <ul><li>바람마켓(가상)은 마루와 다른 회사 사이트처럼 만든 정적 페이지입니다.</li>
       <li>검색창이 공개 검색 API를 토큰 없이 부릅니다. 허락한 사이트에서만, 주소마다 1분 한도.</li>
       <li>낱말과 뜻을 섞어 찾고, 결과마다 근거 문서가 붙습니다.</li></ul>,
-    views: [{ label: "바람마켓 고객센터", src: SHOP_Q, shot: "/talk/shots/shop.png" }],
+    views: [{ label: "바람마켓 고객센터", src: SHOP_Q, backend: true, shot: "/talk/shots/shop.png" }],
   },
   {
     id: "change", short: "바뀜", title: "약관이 바뀌면 바뀐 조각만 다시 읽습니다",
     say: <ul><li>콘솔에서 약관 2판을 올립니다.</li><li>마루는 조항 단위로 전후를 맞추고, 바뀐 조각만 다시 읽습니다.</li>
       <li>바람마켓 검색에도 새 조항이 나옵니다.</li></ul>,
     views: [
-      { label: "앱 화면(콘솔)", src: "/console/app?app=shop-help", shot: "/talk/shots/change.png" },
-      { label: "바람마켓에서 다시 찾기", src: "/shop?q=" + encodeURIComponent("반품 배송비"), shot: "/talk/shots/shop-after.png" },
+      { label: "앱 화면(콘솔)", src: "/console/app?app=shop-help", backend: true, shot: "/talk/shots/change.png" },
+      { label: "바람마켓에서 다시 찾기", src: "/shop?q=" + encodeURIComponent("반품 배송비"), backend: true, shot: "/talk/shots/shop-after.png" },
     ],
   },
   {
@@ -86,16 +89,16 @@ export const SCENES: Scene[] = [
       <li>색인, 임베딩(bge-m3), 판 비교, 검색이 모두 노트북 안에서 일어납니다.</li>
       <li>마루 콘솔에는 바뀐 개수와 지문만 보입니다. 서버는 본문을 모릅니다.</li></ul>,
     views: [
-      { label: "노트북 화면", src: "/talk/runner/index.html", shot: "/talk/shots/runner.png",
+      { label: "노트북 화면", src: "/talk/runner/index.html", sandbox: true, shot: "/talk/shots/runner.png",
         flag: "노트북에서 떠 온 화면입니다. 링크는 눌리지만 새 질문은 넣을 수 없습니다." },
-      { label: "마루 콘솔(실제)", src: "/console/app?app=company-docs", shot: "/talk/shots/runner-console.png" },
+      { label: "마루 콘솔(실제)", src: "/console/app?app=company-docs", backend: true, shot: "/talk/shots/runner-console.png" },
     ],
   },
   {
     id: "dashboard", short: "대시보드", title: "앱마다 고른 블록이 한 화면에",
     say: <ul><li>앱 주인은 블록과 순서만 고릅니다. 쿼리는 적지 않습니다.</li>
       <li>그 앱의 소유자와 관리자만 자기 링크로 봅니다.</li></ul>,
-    views: [{ label: "바람마켓 대시보드", src: "/dashboard#app=shop-help", shot: "/talk/shots/dashboard.png" }],
+    views: [{ label: "바람마켓 대시보드", src: "/dashboard#app=shop-help", backend: true, shot: "/talk/shots/dashboard.png" }],
   },
   {
     id: "numbers", short: "숫자", title: "잰 숫자와 하지 않는 일",
