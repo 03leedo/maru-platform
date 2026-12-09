@@ -20,6 +20,9 @@ from noticedelta.item_tools import MAX_TERMS, NEUTRALIZED, _around, _like, _wher
 from noticedelta.tooling import guard
 
 log = logging.getLogger(__name__)
+FOLLOW = 3  # 결과 글: 가장 잘 맞은 조각 뒤로 이을 조각 수
+TIE = 0.01  # 둘째로 잘 맞은 조각은 동점을 가르는 만큼만
+POOL_PER_HIT = 20  # 결과 하나에 갈래마다 볼 조각 후보
 
 
 def _keyword_ids(session: Session, source_ids: Sequence[str], terms: list[str], *,
@@ -43,10 +46,14 @@ def hybrid_chunks(session: Session, source_ids: Sequence[str], query: str, *,
                   attribution: Callable[[Session, str], dict] | None = None) -> dict:  # fmt: skip
     """{"hits": [...], "vectors": bool, "attribution": [...]} — hit 모양은 search_chunks와 같다.
 
-    글마다 한 결과다. segment_id는 그 글에서 가장 잘 맞은 조각이고 text는 그 글의 조각을 이은 것(자름)."""
+    글마다 한 결과다. 글의 순위는 가장 잘 맞은 조각의 점수다(조각이 많은 긴 글이 짧고 정확한 글을 덮지
+    않게, 둘째 조각은 동점을 가르는 만큼만 더한다). segment_id는 그 조각이고, text는 그 조각부터 뒤로
+    FOLLOW개까지 이은 것(자름). 올린 파일은 칸마다 조각이 생겨(title:, body:) 제목 조각만 잡혀도 본문이 따라온다.
+    """
     terms = query.split()[:MAX_TERMS]
     if not terms or not source_ids:
         return {"hits": [], "vectors": False}
+    pool = max(pool, limit * POOL_PER_HIT)  # 글로 묶으면 후보가 줄어든다
     kw = _keyword_ids(session, source_ids, terms, pool=pool)
     vec = []
     if embedder is not None:
@@ -64,37 +71,38 @@ def hybrid_chunks(session: Session, source_ids: Sequence[str], query: str, *,
         q = (
             sa.select(SegmentRow, Item, ItemVersion, Notice.url, Notice.source_id)
             .join(ItemVersion, ItemVersion.notice_version_id == SegmentRow.notice_version_id)
-            .join(Item, Item.id == ItemVersion.item_id)
+            .join(
+                Item,
+                sa.and_(
+                    Item.id == ItemVersion.item_id,
+                    Item.current_version_no == ItemVersion.version_no,
+                ),
+            )  # fmt: skip
             .join(NoticeVersion, NoticeVersion.id == SegmentRow.notice_version_id)
             .join(Notice, Notice.id == NoticeVersion.notice_id)
             .where(SegmentRow.id.in_(list(score)))
         )
         rows = {r[0].id: r for r in session.execute(q).all()}
-    # 글 하나를 한 결과로: 조각 점수를 글마다 더한다(올린 파일은 칸마다 조각이 생겨 제목·본문이 따로 잡힌다)
-    items: dict[str, dict] = {}
+    per_item: dict[str, list[tuple[float, str]]] = {}
     for sid, s in score.items():
-        if sid not in rows:
-            continue
-        seg = rows[sid][0]
-        got = items.setdefault(rows[sid][1].id, {"score": 0.0, "best": sid, "best_score": -1.0})
-        got["score"] += s
-        if s > got["best_score"]:
-            got["best"], got["best_score"] = sid, s
-        got["nv"] = seg.notice_version_id
-    top = sorted(items, key=lambda i: -items[i]["score"])[:limit]
-    texts: dict[str, list[str]] = {}
-    if top:
-        q = (
-            sa.select(SegmentRow.notice_version_id, SegmentRow.text)
-            .where(SegmentRow.notice_version_id.in_({items[i]["nv"] for i in top}))
-            .order_by(SegmentRow.notice_version_id, SegmentRow.ord)
-        )
-        for nv, text in session.execute(q).all():
-            texts.setdefault(nv, []).append(text)
+        if sid in rows:
+            per_item.setdefault(rows[sid][1].id, []).append((s, sid))
+    ranked = {}
+    for item_id, found in per_item.items():
+        found.sort(reverse=True)
+        second = found[1][0] if len(found) > 1 else 0.0
+        ranked[item_id] = (found[0][0] + TIE * second, found[0][1])
+    top = sorted(ranked, key=lambda i: -ranked[i][0])[:limit]
     hits = []
     for item_id in top:
-        seg, item, pv, url, source = rows[items[item_id]["best"]]
-        whole = "\n".join(texts.get(seg.notice_version_id, [seg.text]))
+        seg, item, pv, url, source = rows[ranked[item_id][1]]
+        following = session.scalars(
+            sa.select(SegmentRow.text)
+            .where(SegmentRow.notice_version_id == seg.notice_version_id,
+                   SegmentRow.ord > seg.ord, SegmentRow.ord <= seg.ord + FOLLOW)
+            .order_by(SegmentRow.ord)
+        ).all()  # fmt: skip
+        whole = "\n".join([seg.text, *following])
         hits.append({
             "item_id": item.id, "title": item.title, "version": pv.version_no,
             "segment_id": seg.id, "kind": seg.kind, "where": _where(seg.locator),

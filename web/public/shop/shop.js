@@ -28,26 +28,20 @@
     return e;
   }
 
-  // 결과는 글마다 하나이고, 글은 올린 파일의 칸을 줄마다 "칸: 값"으로 담는다. 본문 칸만 보인다.
-  // 같은 글이 두 번 오면(예전 서버) 한 번만 보인다.
-  var SKIP = /^…?(title|category|id):\s/;
+  // 결과는 글마다 하나다(서버가 묶는다). 글은 올린 파일의 칸을 줄마다 "칸: 값"으로 담는다.
+  // body 칸만 보인다. 칸 이름이 없는 줄(앞이 잘린 조각)은 맞은 자리이므로 그대로 보인다.
+  var FIELD = /^…?([a-z_]+):\s([\s\S]*)$/;
   function articles(hits) {
-    var order = [], byKey = {};
-    hits.forEach(function (h) {
-      var key = (h.source || "") + "|" + (h.title || "");
-      if (!byKey[key]) {
-        byKey[key] = { title: h.title || "", source: h.source, texts: [] };
-        order.push(byKey[key]);
-      }
+    return hits.map(function (h) {
+      var texts = [];
       (h.text || "").split("\n").forEach(function (line) {
         var text = line.trim();
-        if (h.title && text.indexOf(h.title) === 0) text = text.slice(h.title.length).trim();
-        if (!text || SKIP.test(text)) return;
-        text = text.replace(/^…?body:\s/, "");
-        if (byKey[key].texts.indexOf(text) < 0) byKey[key].texts.push(text);
+        var m = FIELD.exec(text);
+        if (m) text = m[1] === "body" ? m[2].trim() : "";
+        if (text) texts.push(text);
       });
+      return { title: h.title || "", source: h.source, texts: texts };
     });
-    return order;
   }
 
   function show(found) {

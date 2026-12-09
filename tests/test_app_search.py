@@ -286,4 +286,27 @@ def test_hybrid_chunks_gives_one_hit_per_item_with_its_whole_text(factory):
     assert len(ids) == len(set(ids))
     top = r["hits"][0]
     assert top["item_id"] == "faq-r"
-    assert "title: 환불은 언제 되나요" in top["text"] and "body: 3영업일" in top["text"]
+    assert "body: 3영업일" in top["text"]  # 가장 잘 맞은 조각부터 뒤 조각까지(본문이 빠지지 않는다)
+    with factory() as s:
+        best = s.get(models.SegmentRow, top["segment_id"])
+    assert (
+        top["text"].lstrip("…").startswith(best.text[:5])
+    )  # text는 segment_id의 조각에서 시작한다
+
+
+def test_a_long_item_does_not_bury_a_short_exact_one(factory):
+    with factory() as s:
+        add_item(s, "other", "long", [[f"신청 안내 {i}쪽" for i in range(30)]])
+        add_item(s, "other", "short", [["신청 자격은 부산 기업입니다"]])
+        s.commit()
+        r = app_search.hybrid_chunks(s, ["other"], "신청 자격", embedder=None)
+    assert r["hits"][0]["item_id"] == "short"
+
+
+def test_items_with_many_segments_still_fill_the_limit(factory):
+    with factory() as s:
+        for n in range(6):
+            add_item(s, "other", f"big-{n}", [[f"신청 {n}-{i}" for i in range(40)]])
+        s.commit()
+        r = app_search.hybrid_chunks(s, ["other"], "신청", embedder=None, limit=10)
+    assert len(r["hits"]) == 6
