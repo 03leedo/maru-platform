@@ -65,7 +65,7 @@ export default function Home() {
               <p className="cap"><span>질문</span><span>근거</span></p>
               <p className="ask-line">돈 언제 돌려받아요?</p>
               <p className="hit-line"><b>환불은 언제 되나요</b><span>자주 묻는 질문</span></p>
-              <p className="proof"><b>0.63 → 0.83</b>바꿔 말한 질문에서 찾은 비율(recall@5)</p>
+              <p className="proof"><b>0.63 → 0.73</b>바꿔 말한 질문 30개, 상위 5개 안에 정답(서버 모델)</p>
             </div>
           </li>
           <li className="st" style={tone("#B26B00", "#FDF1DC")}>
@@ -102,8 +102,11 @@ export default function Home() {
             <h3>설정 한 장</h3>
             <p>출처, 읽을 칸, 알림, 검색, 대시보드를 한 장에 적습니다.</p>
             <pre className="spec-bit">{`{ "id": "shop-help",
-  "sources": ["shop_help", "shop_terms"],
-  "search": { "public": { "per_minute": 30 } } }`}</pre>
+  "sources": [{ "id": "shop_help",
+                "read": ["title", "body"] }],
+  "search": { "public": {
+    "origins": ["https://maru.pusan.dev"],
+    "per_minute": 30 } } }`}</pre>
           </li>
           <li>
             <p className="n">2</p>
@@ -152,7 +155,7 @@ export default function Home() {
             <p>가상 쇼핑몰 바람마켓의 고객센터는 {NAME}와 다른 회사 사이트처럼 만들었습니다. 검색창이 {NAME}의 공개 검색을 부릅니다.
               허락한 사이트에서만, 주소마다 1분 한도 안에서 부를 수 있습니다.</p>
             <div className="browser" aria-hidden="true">
-              <p className="bar"><i /><i /><i /><span>바람마켓 고객센터 (가상)</span></p>
+              <p className="addr"><i /><i /><i /><span>바람마켓 고객센터 (가상)</span></p>
               <div className="page">
                 <p className="q">반품 언제까지 돼요</p>
                 <p className="r"><b>반품은 언제까지 할 수 있나요</b>상품을 받은 날부터 7일 안에 접수할 수 있습니다.</p>
