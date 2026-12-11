@@ -72,6 +72,20 @@ class MaskSpec(_Strict):
     patterns: list[Literal["RRN", "BIZNO", "PHONE", "EMAIL"]] = list(PATTERN_KINDS)
 
 
+class OtlpExport(_Strict):
+    """OTLP/HTTP(JSON)로 보낼 곳. endpoint는 받는 쪽의 traces 주소 그대로(예: https://수집기/v1/traces)."""
+
+    endpoint: str = Field(min_length=1, max_length=300)
+    headers_key: str | None = Field(
+        default=None, pattern=_KEY_NAME
+    )  # 머리 비밀값 이름("이름=값,이름=값")
+    bodies: bool = False  # 본문도 싣는다(기록 수준이 masked·full일 때만)
+
+
+class Export(_Strict):
+    otlp: OtlpExport | None = None
+
+
 class LLMSpec(_Strict):
     record: Literal["meta", "masked", "full"] = "meta"
     retention_days: int = Field(default=30, ge=1, le=365)
@@ -79,7 +93,7 @@ class LLMSpec(_Strict):
     upstreams: dict[str, Upstream] = {}
     budget: DoorBudget = DoorBudget()
     mask: MaskSpec = MaskSpec()
-    export: dict | None = None  # OpenTelemetry 내보내기. 모양은 (나)에서 정한다
+    export: Export | None = None  # OpenTelemetry 내보내기(설계 9장)
 
 
 DEFAULT = LLMSpec()
@@ -177,6 +191,15 @@ def llm_problems(llm: LLMSpec, sensitivity: str) -> list[tuple[str, str, str]]:
                 if not _PARAM.match(param) or param in ("model", "messages", "input"):
                     p.append((f"{at}.models.{m}.drop_params", f"뺄 수 없는 파라미터: {param}",
                               "temperature 같은 선택 파라미터만"))  # fmt: skip
+    otlp = llm.export.otlp if llm.export else None
+    if otlp is not None and not otlp.endpoint.startswith("https://"):
+        p.append(
+            (
+                "llm.export.otlp.endpoint",
+                "https 주소만 받는다",
+                "https://로 시작하는 traces 주소를 적는다",
+            )
+        )
     for alias, a in llm.models.items():
         if not alias.startswith(ALIAS_PREFIX) or len(alias) > 60:
             p.append(

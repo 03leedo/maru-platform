@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import os
 import time
 from collections.abc import Callable
@@ -33,7 +34,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
-from noticedelta.door import app_secrets, keys, record
+from noticedelta.door import app_secrets, keys, otel, record
 from noticedelta.door.apps import DoorApp, load
 from noticedelta.door.budget import Blocked, Spend
 from noticedelta.door.mask import Masker, mask_messages, unmask_value
@@ -52,6 +53,7 @@ MAX_BODY = 1_000_000
 HEADER_LIMITS = {"Session": 128, "User": 256, "Step": 64, "Prompt": 100}
 MAX_NAMES_HEADER = 4096
 OWN = f"/v1/{PLATFORM_LATIN.lower()}"
+log = logging.getLogger(__name__)
 CALL_HEADER = f"{HEADER}Call"
 ERROR_TYPES = {400: "invalid_request_error", 401: "authentication_error", 403: "permission_error",
                404: "invalid_request_error", 413: "invalid_request_error", 422: "invalid_request_error",
@@ -61,6 +63,7 @@ ERROR_TYPES = {400: "invalid_request_error", 401: "authentication_error", 403: "
 @dataclass
 class DoorConfig:
     transport: httpx.AsyncBaseTransport | None = None  # 시험이 가짜 업스트림을 꽂는다
+    export_transport: httpx.BaseTransport | None = None  # 시험이 가짜 OTLP 받는 쪽을 꽂는다
     resolve: Callable[[str], list[str]] = system_resolve
     pickle_key: str = ""
     pickle_base: str = PICKLE_BASE_URL
@@ -193,6 +196,10 @@ class Door:
         self.writer = record.Writer(factory, cap=cfg.queue_cap, autostart=cfg.writer_thread)
         self.spend = Spend(factory, door_daily_tokens=cfg.door_daily_tokens, clock=clock)
         self.client = httpx.AsyncClient(transport=cfg.transport, follow_redirects=False)
+        self.exporter = otel.Exporter(
+            cfg.export_transport, resolve=cfg.resolve, autostart=cfg.writer_thread
+        )
+        self._export_headers: dict[tuple[str, str], tuple[float, dict]] = {}
         self.key_limits = Limiter(cfg.key_rate)
         self.bad_keys = Limiter(cfg.key_rate)  # 틀린 키는 보낸 주소마다
         # 자리: 앱마다·스트림마다 {호출 id: 잡은 시각}. 스트림이 시작되기 전에 클라이언트가 끊으면 생성기의
@@ -243,7 +250,7 @@ class Door:
             minute = int(time.time() // 60)
             if self._limit_logged.get(key_id) != minute:  # 1분에 한 줄만 기록
                 self._limit_logged[key_id] = minute
-                self.writer.put(ctx.call("blocked_limit", http_status=429))
+                self.record(ctx, ctx.call("blocked_limit", http_status=429))
             raise Fail(429, "blocked_limit", f"키마다 1분에 {self.cfg.key_rate}번까지다")
         if app.sensitivity == "sensitive":
             raise Fail(
@@ -399,8 +406,36 @@ class Door:
                         output_tokens=usage.output, reasoning_tokens=usage.reasoning, cost_krw=cost,
                         fallback_from=",".join(sent.fallback_from)[:200] or None, dropped_params=sent.dropped,
                         **kw)  # fmt: skip
-        self.writer.put(call)
+        self.record(ctx, call)
         return call
+
+    HEADERS_TTL_S = 60
+
+    def headers_for(self, app_id: str, key: str | None) -> dict[str, str]:
+        """OTLP 머리 비밀값을 1분 동안 기억한다(호출마다 DB를 읽지 않게)."""
+        if key is None:
+            return {}
+        hit = self._export_headers.get((app_id, key))
+        if hit and time.monotonic() - hit[0] < self.HEADERS_TTL_S:
+            return hit[1]
+        with self.factory() as s:
+            value = app_secrets.get(s, self.cipher, app_id, key)
+        parsed = otel.parse_headers(value or "")
+        self._export_headers[(app_id, key)] = (time.monotonic(), parsed)
+        return parsed
+
+    def record(self, ctx: Ctx, call: record.Call) -> None:
+        """기록 큐에 넣고, 앱이 OpenTelemetry 내보내기를 켰으면 span도 넣는다. 둘 다 호출을 막지 않는다."""
+        self.writer.put(call)
+        otlp = ctx.app.llm.export.otlp if ctx.app.llm.export else None
+        if otlp is None:
+            return
+        try:
+            headers = self.headers_for(ctx.app.app_id, otlp.headers_key)
+            item = otel.span(call, bodies=otlp.bodies, operation=ctx.extra.get("operation", "chat"))
+            self.exporter.put(ctx.app.app_id, otlp.endpoint, headers, item)
+        except Exception:
+            log.exception("OTLP span을 만들지 못함")
 
 
 def _failed(sent: Sent) -> Fail:
@@ -422,8 +457,11 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, cfg: Do
         except Fail as e:
             headers = None
             if ctx is not None and e.outcome is not None:
-                door.writer.put(
-                    ctx.call(e.outcome, http_status=e.status, mask_counts=ctx.extra.get("mask", {}))
+                door.record(
+                    ctx,
+                    ctx.call(
+                        e.outcome, http_status=e.status, mask_counts=ctx.extra.get("mask", {})
+                    ),
                 )
                 headers = {CALL_HEADER: ctx.call_id}
             return oai_error(e.status, e.code, e.message, headers)
@@ -432,6 +470,8 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, cfg: Do
         header_people = door.read_headers(request, ctx)
         body = await door.read_body(request, need)
         ctx.alias = body["model"][:100]
+        if need != "messages":
+            ctx.extra["operation"] = "embeddings"
         eps = await anyio.to_thread.run_sync(
             door.endpoints, ctx, body["model"]
         )  # 비밀값을 DB에서 읽는다

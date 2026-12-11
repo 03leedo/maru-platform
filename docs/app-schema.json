@@ -522,6 +522,24 @@
       "title": "Engine",
       "type": "object"
     },
+    "Export": {
+      "additionalProperties": false,
+      "properties": {
+        "otlp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OtlpExport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Export",
+      "type": "object"
+    },
     "FieldSpec": {
       "additionalProperties": false,
       "properties": {
@@ -741,15 +759,13 @@
         "export": {
           "anyOf": [
             {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/$defs/Export"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Export"
+          "default": null
         }
       },
       "title": "LLMSpec",
@@ -871,6 +887,41 @@
         "what"
       ],
       "title": "MetricBlock",
+      "type": "object"
+    },
+    "OtlpExport": {
+      "additionalProperties": false,
+      "description": "OTLP/HTTP(JSON)로 보낼 곳. endpoint는 받는 쪽의 traces 주소 그대로(예: https://수집기/v1/traces).",
+      "properties": {
+        "endpoint": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "headers_key": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Headers Key"
+        },
+        "bodies": {
+          "default": false,
+          "title": "Bodies",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "endpoint"
+      ],
+      "title": "OtlpExport",
       "type": "object"
     },
     "Price": {
