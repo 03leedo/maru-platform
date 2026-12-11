@@ -34,6 +34,7 @@ from noticedelta.db.models import (
     VaultGrantRow,
     VaultValueRow,
 )
+from noticedelta.door import record as door_record
 from noticedelta.tool_gateway import ToolGateway
 from noticedelta.web import consent
 
@@ -48,6 +49,7 @@ class Purged:
     grants: int = 0
     actions: int = 0
     people: int = 0
+    llm_calls: int = 0  # LLM 문의 호출 기록(앱마다 llm.retention_days, 기본 30일)
 
 
 def purge(
@@ -89,6 +91,7 @@ def purge(
         gate = ToolGateway([], chosen=[])  # 세션을 닫고 효과의 인자를 지우는 데만 쓴다
         for person_id in sorted(_everyone(session)):
             out.people += _erase(session, gate, person_id, now)
+    out.llm_calls = door_record.purge(session, now=now)
     session.flush()
     return out
 
