@@ -172,3 +172,89 @@ def test_issued_key_works_on_v1(api):
     ]
     r = client.get("/v1/models", headers=bearer(token))
     assert r.status_code == 200 and r.json()["data"][0]["id"] == "maru:default"
+
+
+# --- (나) Task 2: 콘솔 읽기 API ---
+
+
+def seed_calls(factory, app_id="ribbon-agent", *, n_runs=3, body=True):
+    from datetime import timedelta
+
+    from noticedelta.db.models import LlmBodyRow, LlmCallRow
+
+    with factory() as s:
+        k = 0
+        for r in range(n_runs):
+            for i, (step, outcome) in enumerate(
+                [("초안", "ok"), ("검토", "timeout" if r == 0 else "ok")]
+            ):
+                k += 1
+                cid = f"call{k:022d}"
+                s.add(LlmCallRow(id=cid, app_id=app_id, app_version=1, session=f"run-{r}", step=step,
+                                 outcome=outcome, created_at=AT - timedelta(minutes=30 - r * 5 - i),
+                                 cost_krw=12.5, elapsed_ms=800, input_tokens=100, output_tokens=30,
+                                 upstream="pickle", model="pickle-general", alias="maru:default"))  # fmt: skip
+                if body:
+                    s.add(LlmBodyRow(call_id=cid, level="masked", request={"messages": [{"role": "user", "content": "가명"}]},
+                                     response={"content": "답"}, expires_at=AT + timedelta(days=30)))  # fmt: skip
+        s.commit()
+
+
+def test_agent_apps_lists_only_mine(api):
+    client, _, t = api
+    make(api)
+    make(api, "bob", {**AGENT, "id": "bob-agent", "title": "밥"})
+    r = client.get("/api/console/agent-apps", headers=bearer(t["alice"]))
+    assert r.status_code == 200 and [a["id"] for a in r.json()["apps"]] == ["ribbon-agent"]
+    assert r.json()["apps"][0]["owner"] is True and r.json()["apps"][0]["today"] == {
+        "calls": 0,
+        "cost_krw": None,
+    }
+    assert r.headers["cache-control"] == "no-store"
+
+
+def test_llm_view_empty_app_has_empty_tables(api):
+    client, _, t = api
+    make(api)
+    d = client.get(BASE, headers=bearer(t["alice"])).json()
+    assert d["runs"] == [] and d["flows"] == [] and d["diagnosis"]["judged"] is False
+    assert d["summary"]["today"]["calls"] == 0 and d["title"] == "리본" and d["record"] == "meta"
+    assert d["models"]["maru:default"] == ["pickle/pickle-general"]
+
+
+def test_llm_view_has_summary_runs_flows(api):
+    client, factory, t = api
+    make(api)
+    seed_calls(factory)
+    d = client.get(BASE, headers=bearer(t["alice"])).json()
+    assert d["summary"]["today"]["calls"] == 6 and d["summary"]["today"]["cost_krw"] == 75.0
+    assert [r["session"] for r in d["runs"]] == ["run-2", "run-1", "run-0"]
+    assert d["runs"][2]["pattern"] == "초안→검토(timeout)" and d["runs"][2]["failed"] is True
+    assert {f["pattern"]: f["runs"] for f in d["flows"]} == {
+        "초안→검토": 2,
+        "초안→검토(timeout)": 1,
+    }
+
+
+def test_run_detail_bodies_owner_only(api):
+    client, factory, t = api
+    make(api)
+    seed_calls(factory)
+    with factory() as s:
+        app_registry.add_member(
+            s, "ribbon-agent", t["manager_id"], app_registry.MANAGER, at=AT, label="기관"
+        )
+        s.commit()
+    mine = client.get(f"{BASE}/runs/run-0", headers=bearer(t["alice"]))
+    assert mine.status_code == 200 and mine.json()["bodies"] is True
+    assert [c["step"] for c in mine.json()["calls"]] == ["초안", "검토"]
+    assert mine.json()["calls"][0]["body"]["request"]["messages"][0]["content"] == "가명"
+    theirs = client.get(f"{BASE}/runs/run-0", headers=bearer(t["manager"])).json()
+    assert theirs["bodies"] is False and "body" not in theirs["calls"][0]
+    assert client.get(f"{BASE}/runs/run-0", headers=bearer(t["bob"])).status_code == 403
+
+
+def test_run_detail_unknown_session_404(api):
+    client, _, t = api
+    make(api)
+    assert client.get(f"{BASE}/runs/nope", headers=bearer(t["alice"])).status_code == 404

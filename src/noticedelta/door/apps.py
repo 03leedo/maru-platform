@@ -65,6 +65,7 @@ class DoorApp:
     version: int
     sensitivity: str
     llm: LLMSpec
+    title: str = ""
 
 
 def _enabled_row(session: Session, app_id: str) -> AppDefinitionRow | None:
@@ -87,6 +88,7 @@ def load(session: Session, app_id: str) -> DoorApp | None:
         version=row.version,
         sensitivity=str(body.get("sensitivity", "sensitive")),  # 모르면 가장 엄하게
         llm=LLMSpec.model_validate(llm) if llm is not None else DEFAULT,
+        title=str(body.get("title", app_id)),
     )
 
 
