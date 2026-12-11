@@ -108,6 +108,7 @@ def create_app(
     deploy_secret: str | None = None,
     deploy_trigger: Path | None = None,
     embedder_for: Callable[[str, bool], object] | None = None,
+    door: Any = None,
 ) -> FastAPI:
     """cipher: 개인정보 금고의 열쇠. 없으면 NOTICEDELTA_VAULT_KEY, 그것도 없으면 개발용 열쇠 파일.
 
@@ -410,6 +411,10 @@ def create_app(
     from noticedelta.web import runner_api
 
     runner_api.attach(app, runner_api.Deps(factory=session_factory, guard=guard, clock=now))
+    if door is not None:  # LLM 문(door.proxy.DoorConfig). 주면 /v1/*을 붙인다
+        from noticedelta.door import proxy as door_proxy
+
+        door_proxy.attach(app, session_factory, cipher, door, clock=now)
     from noticedelta.web import deploy_hook
 
     deploy_hook.attach(app, secret=deploy_secret, clock=now,
