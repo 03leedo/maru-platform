@@ -2,11 +2,12 @@
 // 장마다 할 수 있는 동작은 무대 위 버튼(choices)뿐이다. 실제 화면은 눌리지 않게 막고, 버튼으로만 바꾼다.
 // 콘솔 데이터는 슬라이드 안에 그린다(데모 링크 없이 어느 컴퓨터에서나 같다). 떠 온 값은 data.ts에 있다.
 import type { ReactNode } from "react";
-import { Behind, Manage, Register, RunnerHow, STEP_NAMES, Teams, Wrap3 } from "./parts.tsx";
+import { Behind, Register, RunnerHow, STEP_NAMES, Teams, Wrap3 } from "./parts.tsx";
 import { APPROVALS_AFTER, APPROVALS_BEFORE, DASH_GUIDE, DASH_GUIDE2, GUIDE } from "./captures.ts";
 import { ConsoleView, RealConsole, RealDashboard, ShopDrawn } from "./Drawn.tsx";
 import { DATA } from "./data.ts";
 import { LiveFrame } from "./Live.tsx";
+import { DataSection, DetailsSection, DontSection } from "../home/Sections.tsx";
 
 export type SceneB = {
   id: string; short: string; title: string; say: ReactNode;
@@ -115,7 +116,7 @@ const CONSOLE: { label: string; view: () => ReactNode }[] = [
   { label: "내 앱", view: () => <ConsoleView path="/console/apps" hot=".app-grid > .app-card:nth-child(3)"><RealConsole page="apps" /></ConsoleView> },
   { label: "앱 화면", view: () => <ConsoleView path="/console/app?app=shop-guide" hot='.band a[href*="dashboard"]'><RealConsole page="app" app="shop-guide" /></ConsoleView> },
   { label: "대시보드", view: () => <ConsoleView path="/dashboard#app=shop-guide"><RealDashboard data={DASH_GUIDE} /></ConsoleView> },
-  { label: "안전장치", view: () => <div className="tk-static top"><Manage n={2} /></div> },
+  { label: "안전장치", view: () => <ConsoleView path="/#details"><div className="intro tb-home"><DetailsSection /><DontSection /></div></ConsoleView> },
 ];
 
 export const SCENES_B: SceneB[] = [
@@ -177,8 +178,9 @@ export const SCENES_B: SceneB[] = [
     say: <ul><li>가상 회사 가람테크의 계약서와 규정을 사내 PC의 러너가 지킵니다.</li>
       <li>색인, 뜻으로 찾기, 판 비교가 모두 사내 PC 안에서 일어납니다. 마루 서버에는 개수만 갑니다.</li>
       <li>러너는 콘솔에서 등록하고 상태를 봅니다.</li></ul>,
-    choices: ["어떻게 도나", "A사 계약 해지 조건", "부품 불량이면", "택배 중 파손", "계약서 2판 비교", "러너 관리"],
-    stage: (n) => n === 0 ? <div className="tk-static top">{RunnerHow}</div> : <Runner n={n - 1} />,
+    choices: ["자료 두는 곳", "어떻게 도나", "A사 계약 해지 조건", "부품 불량이면", "택배 중 파손", "계약서 2판 비교", "러너 관리"],
+    stage: (n) => n === 0 ? <ConsoleView path="/#data"><div className="intro tb-home"><DataSection /></div></ConsoleView>
+      : n === 1 ? <div className="tk-static top">{RunnerHow}</div> : <Runner n={n - 2} />,
   },
   {
     id: "wrap", short: "정리", title: "공통 바닥은 마루가, 핵심은 만드는 사람이",
