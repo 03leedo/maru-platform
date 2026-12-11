@@ -412,9 +412,11 @@ def create_app(
 
     runner_api.attach(app, runner_api.Deps(factory=session_factory, guard=guard, clock=now))
     if door is not None:  # LLM 문(door.proxy.DoorConfig). 주면 /v1/*을 붙인다
+        from noticedelta.door import api as door_api
         from noticedelta.door import proxy as door_proxy
 
-        door_proxy.attach(app, session_factory, cipher, door, clock=now)
+        door_app = door_proxy.attach(app, session_factory, cipher, door, clock=now)
+        door_api.attach(app, session_factory, cipher, guard, door_app, clock=now)
     from noticedelta.web import deploy_hook
 
     deploy_hook.attach(app, secret=deploy_secret, clock=now,

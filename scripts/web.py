@@ -7,6 +7,7 @@
 http://127.0.0.1:8000 은 마루 소개 홈이다. /grants 에서 조건을 넣으면 개인 링크가 생기고, 콘솔은
 /p/<토큰>/console, 앱의 앞문은 /a/<앱>이다. NOTICEDELTA_MCP_HTTP=1이면 원격 MCP(/mcp)도 연다(docs/mcp.md). 실제 공고는 AI 추출(5번)을 붙인 뒤에
 자격 규칙이 생기므로, 그 전에는 --demo로 확인한다.
+NOTICEDELTA_DOOR=1이면 OpenAI 호환 LLM 문(/v1/chat/completions 등)도 연다.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import uvicorn
 
 ROOT = Path(__file__).resolve().parents[1]
 from noticedelta.config import load_env, open_db  # noqa: E402
+from noticedelta.door.proxy import DoorConfig  # noqa: E402
 from noticedelta.web.app import create_app  # noqa: E402
 from noticedelta.web.demo import seed_console_demo, seed_demo  # noqa: E402
 from noticedelta.web.redirects import front_redirect  # noqa: E402
@@ -68,6 +70,8 @@ def main() -> None:
         ],
         # 배포 신호(POST /api/deploy-hook): GitHub Actions가 서명해 부른다. 없으면 닫힌다
         deploy_secret=os.environ.get("NOTICEDELTA_DEPLOY_SECRET") or None,
+        # LLM 문(/v1/*, docs/superpowers/specs/2026-12-11-phase0-llm-door-design.md). 피클 키는 PICKLE_API_KEY
+        door=DoorConfig.from_env() if os.environ.get("NOTICEDELTA_DOOR") == "1" else None,
     )
     uvicorn.run(app, host=args.host, port=args.port)
 
