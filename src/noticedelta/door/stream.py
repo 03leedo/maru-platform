@@ -148,15 +148,7 @@ async def relay(
 ) -> Response:
     from noticedelta.door.proxy import CALL_HEADER, Fail, _failed, outcome_of
 
-    if door.streams >= door.cfg.max_streams:
-        raise Fail(
-            429,
-            "blocked_limit",
-            f"동시 스트림은 {door.cfg.max_streams}개까지다",
-            outcome="blocked_limit",
-        )
-    door.acquire(ctx)
-    door.streams += 1
+    door.acquire(ctx, stream=True)
     handed_over = False
     try:
         await anyio.to_thread.run_sync(door.check_budget, ctx, eps[0], body)
@@ -213,7 +205,6 @@ async def relay(
                 with anyio.CancelScope(shield=True):
                     await resp.aclose()
                 door.release(ctx)
-                door.streams -= 1
                 saved = None
                 if level == "masked":
                     saved = (level, body, {"content": r.raw})
@@ -229,4 +220,3 @@ async def relay(
     finally:
         if not handed_over:
             door.release(ctx)
-            door.streams -= 1

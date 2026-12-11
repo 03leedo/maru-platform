@@ -155,3 +155,25 @@ def test_relay_unit_flushes_on_finish():
         if line.startswith("data: {")
     )
     assert got == "김민준" and out[-1] == "data: [DONE]\n\n"
+
+
+def test_leaked_slots_heal_after_stale_time(door):
+    """스트림이 시작되기 전에 끊기면 생성기의 finally가 돌지 않는다. 자리는 시간이 지나면 저절로 풀린다."""
+    from noticedelta.door.proxy import Fail
+
+    d = door.app.state.door
+    clock = [1000.0]
+    d.now = lambda: clock[0]
+
+    class C:
+        def __init__(self, i):
+            self.call_id = f"c{i}"
+            self.app = type("A", (), {"app_id": "ribbon-agent"})()
+
+    for i in range(d.cfg.app_concurrency):
+        d.acquire(C(i), stream=True)  # release 없이(끊김)
+    with pytest.raises(Fail):
+        d.acquire(C(99))
+    clock[0] += d.STALE_S + 1
+    d.acquire(C(100), stream=True)
+    assert d.open_streams() == 1

@@ -195,8 +195,11 @@ class Door:
         self.client = httpx.AsyncClient(transport=cfg.transport, follow_redirects=False)
         self.key_limits = Limiter(cfg.key_rate)
         self.bad_keys = Limiter(cfg.key_rate)  # 틀린 키는 보낸 주소마다
-        self.running: dict[str, int] = {}
-        self.streams = 0
+        # 자리: 앱마다·스트림마다 {호출 id: 잡은 시각}. 스트림이 시작되기 전에 클라이언트가 끊으면 생성기의
+        # finally가 돌지 않아 자리가 남는다 — STALE_S가 지난 자리는 다음에 잡을 때 저절로 푼다.
+        self.running: dict[str, dict[str, float]] = {}
+        self.streams: dict[str, float] = {}
+        self.now: Callable[[], float] = time.monotonic
         self._limit_logged: dict[str, int] = {}
 
     # --- 신원 ---
@@ -351,20 +354,41 @@ class Door:
             return "masked"  # 정의 검사가 막지만, 여기서도 한 번 더
         return level
 
-    def acquire(self, ctx: Ctx) -> None:
-        app_id = ctx.app.app_id
-        if self.running.get(app_id, 0) >= self.cfg.app_concurrency:
+    STALE_S = 900  # 가장 긴 읽기 한도(300초)보다 넉넉히
+
+    def _prune(self, slots: dict[str, float]) -> None:
+        old = self.now() - self.STALE_S
+        for k in [k for k, at in slots.items() if at < old]:
+            del slots[k]
+
+    def open_streams(self) -> int:
+        self._prune(self.streams)
+        return len(self.streams)
+
+    def acquire(self, ctx: Ctx, *, stream: bool = False) -> None:
+        mine = self.running.setdefault(ctx.app.app_id, {})
+        self._prune(mine)
+        if len(mine) >= self.cfg.app_concurrency:
             raise Fail(
                 429,
                 "blocked_limit",
                 f"앱마다 동시에 {self.cfg.app_concurrency}개까지다",
                 outcome="blocked_limit",
             )
-        self.running[app_id] = self.running.get(app_id, 0) + 1
+        if stream and self.open_streams() >= self.cfg.max_streams:
+            raise Fail(
+                429,
+                "blocked_limit",
+                f"동시 스트림은 {self.cfg.max_streams}개까지다",
+                outcome="blocked_limit",
+            )
+        mine[ctx.call_id] = self.now()
+        if stream:
+            self.streams[ctx.call_id] = self.now()
 
     def release(self, ctx: Ctx) -> None:
-        app_id = ctx.app.app_id
-        self.running[app_id] = max(0, self.running.get(app_id, 0) - 1)
+        self.running.get(ctx.app.app_id, {}).pop(ctx.call_id, None)
+        self.streams.pop(ctx.call_id, None)
 
     def finish(self, ctx: Ctx, sent: Sent, usage: Usage, outcome: str, **kw: Any) -> record.Call:
         ep = sent.endpoint
