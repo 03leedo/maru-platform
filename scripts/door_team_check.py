@@ -2,11 +2,13 @@
 
     uv run --with python-dotenv python scripts/door_team_check.py ribbon <리본 backend 폴더> [결과.json]
     uv run --with python-dotenv python scripts/door_team_check.py neuringo [결과.json]
+    uv run --with python-dotenv python scripts/door_team_check.py features
 
 - ribbon: 리본(강원대 4팀)의 `app.agent.llm.StructuredLLMClient`를 그대로 불러, 설정 세 줄
   (CHAT_PROXY_URL·PROXY_TOKEN·OPENAI_MODEL)만 문으로 돌린다.
 - neuringo: 느링고(전남대 4팀)는 Spring AI 2.0(JVM)이라 빌드하지 않고, 그 클라이언트가 보내는 모양
   (model·messages·max_completion_tokens·reasoning_effort, OpenAI 자바 SDK 머리글)을 그대로 보낸다.
+- features: 피클 무료 모델이 문을 지나며 도구 호출·스트리밍·구조화 출력(json_schema)을 하는지 본다.
 
 임시 DB(운영 dev.db 아님)에 가상 에이전트 앱을 만들고, 가상 이름 한 명을 명단에 넣는다. 업스트림은 피클
 (pickle-general, 무료)이고 키는 .env의 PICKLE_API_KEY다(출력하지 않는다). 상류로 나간 본문에 실명이 있었는지,
@@ -132,23 +134,69 @@ async def neuringo(app, key: str) -> tuple[str, dict]:
     return text, {"status": r.status_code, "without_v1_prefix": no_v1.status_code}
 
 
+async def features(app, key: str) -> tuple[str, dict]:
+    h = {"Authorization": f"Bearer {key}"}
+    msg = [{"role": "user", "content": "가람이의 다음 상담을 12월 18일로 잡아 줘."}]
+    tool = [{"type": "function", "function": {"name": "book", "description": "상담 예약", "parameters": {
+        "type": "object", "properties": {"student": {"type": "string"}, "date": {"type": "string"}},
+        "required": ["student", "date"]}}}]  # fmt: skip
+    schema = {"type": "json_schema", "json_schema": {"name": "r", "strict": True, "schema": {
+        "type": "object", "properties": {"student": {"type": "string"}}, "required": ["student"],
+        "additionalProperties": False}}}  # fmt: skip
+    out: dict = {}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://door", timeout=300
+    ) as c:
+        r = await c.post(
+            "/v1/chat/completions",
+            headers=h,
+            json={"model": DEFAULT_ALIAS, "messages": msg, "tools": tool},
+        )
+        m = r.json()["choices"][0]["message"] if r.status_code == 200 else {}
+        fn = (m.get("tool_calls") or [{}])[0].get("function", {})
+        out["tools"] = {
+            "status": r.status_code,
+            "called": bool(m.get("tool_calls")),
+            "args": fn.get("arguments"),
+        }
+        chunks, text = 0, ""
+        body = {"model": DEFAULT_ALIAS, "messages": msg, "stream": True}
+        async with c.stream("POST", "/v1/chat/completions", headers=h, json=body) as s:
+            async for line in s.aiter_lines():
+                if line.startswith("data:") and "[DONE]" not in line:
+                    chunks += 1
+                    for ch in json.loads(line[5:]).get("choices", []):
+                        text += (ch.get("delta") or {}).get("content") or ""
+        out["stream"] = {"status": s.status_code, "chunks": chunks}
+        r = await c.post("/v1/chat/completions", headers=h,
+                         json={"model": DEFAULT_ALIAS, "messages": msg, "response_format": schema})  # fmt: skip
+        content = r.json()["choices"][0]["message"]["content"] if r.status_code == 200 else ""
+        try:
+            out["json_schema"] = {"status": r.status_code, "parsed": json.loads(content)}
+        except ValueError:
+            out["json_schema"] = {"status": r.status_code, "parsed": None}
+    return text, out
+
+
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")  # 윈도 콘솔(cp949)이 못 쓰는 글자가 답에 섞인다
     case = sys.argv[1]
-    app, factory, key = door(case)
+    app, factory, key = door("ribbon" if case == "features" else case)
     if case == "ribbon":
         text, extra = asyncio.run(ribbon(app, key, Path(sys.argv[2])))
         out = sys.argv[3] if len(sys.argv) > 3 else None
     else:
-        text, extra = asyncio.run(neuringo(app, key))
+        text, extra = asyncio.run(neuringo(app, key) if case == "neuringo" else features(app, key))
         out = sys.argv[2] if len(sys.argv) > 2 else None
     app.state.door.writer.flush()
-    name = CASES[case]["person"]["full"][1:]
+    name = CASES["ribbon" if case == "features" else case]["person"]["full"][1:]
     with factory() as s:
         calls = s.scalars(sa.select(LlmCallRow)).all()
         sent = json.dumps([b.request for b in s.scalars(sa.select(LlmBodyRow))], ensure_ascii=False)
     result = {"reply": text, "real_name_in_reply": name in text, "real_name_sent_upstream": name in sent, **extra,
               "calls": [{"outcome": c.outcome, "upstream": c.upstream, "model": c.model, "input": c.input_tokens,
-                         "output": c.output_tokens, "mask": c.mask_counts, "elapsed_ms": c.elapsed_ms}
+                         "output": c.output_tokens, "mask": c.mask_counts, "elapsed_ms": c.elapsed_ms,
+                         "stream": c.stream, "ttft_ms": c.ttft_ms}
                         for c in calls]}  # fmt: skip
     if out:
         Path(out).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
