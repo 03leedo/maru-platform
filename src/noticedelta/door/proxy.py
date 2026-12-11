@@ -543,6 +543,12 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, cfg: Do
             request, lambda ctx: proxied(ctx, request, path="/embeddings", need="input")
         )
 
+    @app.post("/v1/traces")
+    async def traces(request: Request):
+        from noticedelta.door import side  # 옆에서 기록 모드(OpenTelemetry 받기)
+
+        return await guarded(request, lambda ctx: side.receive(door, ctx, request))
+
     @app.get("/v1/models")
     async def models(request: Request):
         async def run(ctx: Ctx) -> Response:
