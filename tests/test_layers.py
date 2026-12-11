@@ -26,6 +26,7 @@ LAYERS: dict[str, list[str]] = {
         "config",
         "db",
         "document",
+        "door.spec",  # LLM 문 설정(앱 정의의 llm 칸) 모양과 검사
         "drift",  # 출처 형식 변화 감시
         "embedding",  # 임베딩 모델 등록부: 직접 돌리는 모델과 가짜 API 모델
         "events",  # 이벤트 봉투, 타입 등록부, 구독 → 작업 큐
@@ -51,6 +52,7 @@ LAYERS: dict[str, list[str]] = {
         "usage",  # 에이전트 사용 기록과 피드백
         "vector_index",  # 조각 임베딩 벡터: 채우기와 가까운 조각 찾기
         "vault",  # 개인정보 금고: 암호화한 값, 동의, 허가, 접근 기록
+        "web.brand",  # 플랫폼 이름(상수만). 이름을 쓰는 아래층도 여기서 읽는다
     ],
     "엔진": [
         "app_registry",  # 앱 정의의 원본(DB): 판 넣기, 켜기
@@ -96,6 +98,7 @@ LAYERS: dict[str, list[str]] = {
         "agent",
         "app_tools",
         "demo",
+        "door",  # LLM 문: 키, 통로, 기록, 예산, 가리기(door.spec 밖)
         "talk_demo",  # 발표용 서버 데모(쇼핑몰·사내 문서 앱과 데모 소유자)
         "gateway_pilot",
         "pipeline",

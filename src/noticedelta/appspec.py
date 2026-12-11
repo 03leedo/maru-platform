@@ -21,6 +21,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from noticedelta.door.spec import LLMSpec, llm_problems
 from noticedelta.eligibility.rules import Attribute, Derive
 from noticedelta.eligibility.temporal import DERIVE
 
@@ -257,6 +258,7 @@ class AppDefinition(_Strict):
     agent: AgentUse | None = None  # 기본값이라 내용 해시에 들어가지 않는다(기존 앱의 해시는 그대로)
     dashboard: DashboardSpec | None = None  # 위와 같다: 비어 있으면 해시가 그대로
     search: SearchSpec | None = None  # 위와 같다
+    llm: LLMSpec | None = None  # LLM 문 설정(door). 위와 같다
 
     # --- 엔진이 쓰는 모양 ---
 
@@ -579,6 +581,8 @@ def _meaning_problems(
         )
     p.extend(_dashboard_problems(app))
     p.extend(_search_problems(app))
+    if app.llm is not None:
+        p.extend(Problem(*x) for x in llm_problems(app.llm, app.sensitivity))
     return p
 
 

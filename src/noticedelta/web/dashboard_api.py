@@ -188,7 +188,9 @@ def _version(
         )
     else:
         row = session.get(AppDefinitionRow, (app_id, version))
-    return (AppDefinition.model_validate(row.body) if row else None), enabled
+    if row is None or app_registry.is_agent(row.body):  # 에이전트 앱에는 대시보드가 없다
+        return None, enabled
+    return AppDefinition.model_validate(row.body), enabled
 
 
 def _safe_urls(hits: list[dict]) -> list[dict]:

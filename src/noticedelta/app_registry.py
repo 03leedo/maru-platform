@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
@@ -25,7 +26,8 @@ class VersionConflict(ValueError):
     """같은 판 번호에 다른 내용. 켠 판은 바꾸지 않는다(app-spec 9장)."""
 
 
-def register(session: Session, app: AppDefinition, *, at: datetime) -> AppDefinitionRow:
+def register(session: Session, app: AppDefinition | Any, *, at: datetime) -> AppDefinitionRow:
+    """app: AppDefinition 또는 door.apps.AgentApp(id·version·content_hash·model_dump가 같다)."""
     digest = app.content_hash()
     row = session.get(AppDefinitionRow, (app.id, app.version))
     if row is not None:
@@ -82,9 +84,17 @@ def _current_row(session: Session, app_id: str) -> AppDefinitionRow | None:
     ).first()
 
 
+def is_agent(body: dict) -> bool:
+    """출처·엔진 없이 LLM 문만 쓰는 에이전트 앱의 본문(door.apps.AgentApp)."""
+    return body.get("kind") == "agent"
+
+
 def current(session: Session, app_id: str) -> AppDefinition | None:
+    """켠 판의 정의. 에이전트 앱은 엔진 쪽 정의가 아니므로 None(door.apps.load로 읽는다)."""
     row = _current_row(session, app_id)
-    return AppDefinition.model_validate(row.body) if row is not None else None
+    if row is None or is_agent(row.body):
+        return None
+    return AppDefinition.model_validate(row.body)
 
 
 def enabled(session: Session) -> list[AppDefinition]:

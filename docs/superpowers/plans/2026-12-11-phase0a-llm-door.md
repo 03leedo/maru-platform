@@ -160,8 +160,11 @@ def test_owner_console_skips_agent_apps(session):
 ```python
 def test_issue_returns_raw_once_and_stores_hash(session):
     row, raw = keys.issue(session, APP, "서버", by=OWNER, at=AT)
-    assert raw.startswith("mk_") and len(raw) > 30 and row.token_hash != raw and row.prefix == raw[:8]
+    assert (
+        raw.startswith("mk_") and len(raw) > 30 and row.token_hash != raw and row.prefix == raw[:8]
+    )
     assert keys.resolve(session, raw, at=AT).id == row.id
+
 
 def test_publishable_prefix_and_revoked_key_fails(session):
     _, raw = keys.issue(session, APP, "웹", kind="publishable", by=OWNER, at=AT)
@@ -170,7 +173,9 @@ def test_publishable_prefix_and_revoked_key_fails(session):
     assert keys.revoke(session, APP, row.id, at=AT) and keys.resolve(session, raw2, at=AT) is None
     assert not keys.revoke(session, "other-app", row.id, at=AT)
 
+
 def test_last_used_updates_once_per_kst_day(session): ...
+
 
 def test_secret_roundtrip_never_lists_value(session, cipher):
     app_secrets.put(session, cipher, APP, "elice-luna", "sk-test-1", by=OWNER, at=AT)
@@ -178,12 +183,17 @@ def test_secret_roundtrip_never_lists_value(session, cipher):
     assert "sk-test-1" not in json.dumps(app_secrets.listed(session, APP), default=str)
     assert session.get(AppSecretRow, (APP, "elice-luna")).ciphertext != "sk-test-1"
 
+
 def test_secret_name_rules(session, cipher):
-    with pytest.raises(ValueError): app_secrets.put(session, cipher, APP, "~user-salt", "x", by=OWNER, at=AT)
-    with pytest.raises(ValueError): app_secrets.put(session, cipher, APP, "Bad Name", "x", by=OWNER, at=AT)
+    with pytest.raises(ValueError):
+        app_secrets.put(session, cipher, APP, "~user-salt", "x", by=OWNER, at=AT)
+    with pytest.raises(ValueError):
+        app_secrets.put(session, cipher, APP, "Bad Name", "x", by=OWNER, at=AT)
+
 
 def test_user_salt_is_stable_and_hidden(session, cipher):
-    a = app_secrets.user_salt(session, cipher, APP, at=AT); b = app_secrets.user_salt(session, cipher, APP, at=AT)
+    a = app_secrets.user_salt(session, cipher, APP, at=AT)
+    b = app_secrets.user_salt(session, cipher, APP, at=AT)
     assert a == b and len(a) == 32 and app_secrets.listed(session, APP) == []
 ```
 
@@ -207,14 +217,32 @@ def test_user_salt_is_stable_and_hidden(session, cipher):
 - [ ] **Step 1: 실패하는 시험 쓰기** (공급자 샘플은 `tests/fixtures/door/usage_*.json` 셋: 피클, 엘리스 캐시 쓰기, 추론 토큰)
 
 ```python
-def test_pickle_usage(): assert read_usage(load("usage_pickle.json")) == Usage(input=812, output=95)
-def test_elice_cache_write(): u = read_usage(load("usage_elice_cache.json")); assert (u.cached_input, u.cache_write) == (1024, 2048)
-def test_reasoning_inside_output(): u = read_usage(load("usage_reasoning.json")); assert u.reasoning == 640 and u.output == 900
-def test_missing_usage_is_zero(): assert read_usage({}) == Usage() and read_usage({"usage": "x"}) == Usage()
+def test_pickle_usage():
+    assert read_usage(load("usage_pickle.json")) == Usage(input=812, output=95)
+
+
+def test_elice_cache_write():
+    u = read_usage(load("usage_elice_cache.json"))
+    assert (u.cached_input, u.cache_write) == (1024, 2048)
+
+
+def test_reasoning_inside_output():
+    u = read_usage(load("usage_reasoning.json"))
+    assert u.reasoning == 640 and u.output == 900
+
+
+def test_missing_usage_is_zero():
+    assert read_usage({}) == Usage() and read_usage({"usage": "x"}) == Usage()
+
+
 def test_cost_uses_cached_price():
     p = Price(input=304, cached_input=30, output=1827)
-    assert cost_krw(Usage(input=1_000_000, cached_input=500_000, output=100_000), p) == round(500_000*304/1e6 + 500_000*30/1e6 + 100_000*1827/1e6, 4)
+    assert cost_krw(Usage(input=1_000_000, cached_input=500_000, output=100_000), p) == round(
+        500_000 * 304 / 1e6 + 500_000 * 30 / 1e6 + 100_000 * 1827 / 1e6, 4
+    )
     assert cost_krw(Usage(input=10), None) is None
+
+
 def test_fingerprint_ignores_user_messages_and_key_order():
     a = {"messages": [SYS, {"role": "user", "content": "가"}], "tools": TOOLS}
     b = {"tools": TOOLS, "messages": [SYS, {"role": "user", "content": "나"}]}
@@ -251,42 +279,76 @@ def test_fingerprint_ignores_user_messages_and_key_order():
 
 ```python
 P = [Person("김민준", ("민준이",)), Person("이지수")]
-def test_batchim_classes(): assert (batchim("수"), batchim("준"), batchim("율")) == ("none", "other", "rieul")
+
+
+def test_batchim_classes():
+    assert (batchim("수"), batchim("준"), batchim("율")) == ("none", "other", "rieul")
+
+
 def test_pseudonym_keeps_length_and_batchim():
     ps = Pseudonyms(P, seed=b"s")
-    f = ps.forward["김민준"]; g = ps.forward["민준"]
+    f = ps.forward["김민준"]
+    g = ps.forward["민준"]
     assert len(f) == 3 and f[1:] == g and batchim(g[-1]) == "other"
     assert batchim(ps.forward["지수"][-1]) == "none"
+
+
 def test_particles_stay_correct_roundtrip():
-    ps = Pseudonyms(P, seed=b"s"); text = "민준이가 지수를 불렀다. 김민준은 웃었다."
+    ps = Pseudonyms(P, seed=b"s")
+    text = "민준이가 지수를 불렀다. 김민준은 웃었다."
     masked, n = ps.mask(text)
     assert "민준" not in masked and "지수" not in masked and n == 3
     assert ps.unmask(masked) == text
+
+
 def test_same_session_same_pseudonym():
     assert Pseudonyms(P, seed=b"s").forward == Pseudonyms(P, seed=b"s").forward
     assert Pseudonyms(P, seed=b"s").forward != Pseudonyms(P, seed=b"t").forward
+
+
 def test_pseudonym_avoids_text_already_present():
-    ps = Pseudonyms(P, seed=b"s"); taken = ps.forward["김민준"]
+    ps = Pseudonyms(P, seed=b"s")
+    taken = ps.forward["김민준"]
     assert Pseudonyms(P, seed=b"s", avoid=f"{taken} 씨").forward["김민준"] != taken
+
+
 def test_shared_given_name_blocks_when_left_alone():
     two = [Person("김민준"), Person("박민준")]
     ps = Pseudonyms(two, seed=b"s")
     assert "민준" in ps.ambiguous
     assert "김민준" not in ps.mask("김민준과 박민준")[0]
-    with pytest.raises(MaskBlocked): ps.mask("민준이가 왔다")
+    with pytest.raises(MaskBlocked):
+        ps.mask("민준이가 왔다")
+
+
 def test_parse_people_limits():
-    with pytest.raises(ValueError): parse_people([{"full": "A"}])
-    with pytest.raises(ValueError): parse_people([{"full": "김민준"}] * 51)
+    with pytest.raises(ValueError):
+        parse_people([{"full": "A"}])
+    with pytest.raises(ValueError):
+        parse_people([{"full": "김민준"}] * 51)
+
+
 def test_masker_names_and_patterns_unmask_tool_args():
     m = Masker(Pseudonyms(P, seed=b"s"), ["PHONE"])
-    msgs = mask_messages(m, [{"role": "user", "content": "김민준 010-1234-5678"},
-                             {"role": "assistant", "tool_calls": [{"function": {"arguments": "{\"to\":\"김민준\"}"}}]}])
-    assert "김민준" not in json.dumps(msgs, ensure_ascii=False) and "010-1234-5678" not in json.dumps(msgs)
+    msgs = mask_messages(
+        m,
+        [
+            {"role": "user", "content": "김민준 010-1234-5678"},
+            {"role": "assistant", "tool_calls": [{"function": {"arguments": '{"to":"김민준"}'}}]},
+        ],
+    )
+    assert "김민준" not in json.dumps(
+        msgs, ensure_ascii=False
+    ) and "010-1234-5678" not in json.dumps(msgs)
     assert m.counts == {"names": 2, "PHONE": 1}
     assert m.unmask_text(msgs[0]["content"]) == "김민준 010-1234-5678"
+
+
 def test_stream_unmasker_handles_split_pseudonym():
-    m = Masker(Pseudonyms(P, seed=b"s"), []); masked = m.mask_text("민준이가 왔다")
-    su = StreamUnmasker(m); out = "".join(su.feed(c) for c in masked) + su.flush()
+    m = Masker(Pseudonyms(P, seed=b"s"), [])
+    masked = m.mask_text("민준이가 왔다")
+    su = StreamUnmasker(m)
+    out = "".join(su.feed(c) for c in masked) + su.flush()
     assert out == "민준이가 왔다"
 ```
 

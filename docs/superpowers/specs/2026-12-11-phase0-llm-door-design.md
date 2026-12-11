@@ -38,11 +38,11 @@ from openai import OpenAI
 
 client = OpenAI(
     base_url="https://maru-api.pusan.dev/v1",
-    api_key=os.environ["MARU_KEY"],            # 앱 비밀 키 mk_...
+    api_key=os.environ["MARU_KEY"],  # 앱 비밀 키 mk_...
     default_headers={"X-Maru-User": user_id},  # 선택
 )
 client.chat.completions.create(
-    model="maru:default",                       # 별칭, 또는 "elice/gpt-5.6-luna"
+    model="maru:default",  # 별칭, 또는 "elice/gpt-5.6-luna"
     messages=[...],
     extra_headers={"X-Maru-Session": run_id, "X-Maru-Step": "초안"},
 )
