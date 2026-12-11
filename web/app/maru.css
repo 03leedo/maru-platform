@@ -970,3 +970,14 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
 @media (max-width: 900px) { .tb-how-steps, .tb-how-split { grid-template-columns: minmax(0, 1fr); } }
 .tb-browser.full .tb-browser-body.scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .tb-drawn-console { height: auto; }
+
+/* 발표 속 첫 페이지 그림: 1440 폭으로 그리므로 창 크기와 상관없이 넓은 화면 배치로 고정 */
+.tb-home .wrap { padding: 0 40px; }
+.tb-home section.sec { padding: 48px 0 0; }
+.tb-home section.sec:last-child { padding-bottom: 56px; }
+.tb-home .sh { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); margin-bottom: 28px; }
+.tb-home .sh h2 { font-size: 36px; }
+.tb-home ul.details, .tb-home .lanes, .tb-home .levels, .tb-home .dont { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tb-home .levels > div { border-right: 1px solid var(--line); border-bottom: 0; }
+.tb-home .levels > div:last-child { border-right: 0; }
+.tb-home { min-height: var(--vh); }
