@@ -183,7 +183,6 @@ export const SCENES_B: SceneB[] = [
   {
     id: "wrap", short: "정리", title: "공통 바닥은 마루가, 핵심은 만드는 사람이",
     say: <ul><li>마루가 세부 기능을 맡으니, 만드는 사람은 에이전트의 핵심 기능만 설계하면 됩니다.</li>
-      <li>부서마다 AX를 할 때 공통 바닥을 빨리 깔 수 있습니다.</li>
       <li>아래는 다음에 넓힐 곳입니다.</li></ul>,
     stage: () => <div className="tk-static">{Wrap3}</div>,
   },
