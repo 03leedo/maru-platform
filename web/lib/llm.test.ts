@@ -41,5 +41,5 @@ test("flowSteps splits a pattern into steps with repeats and failures", () => {
 });
 
 test("baseUrlLines gives the two settings a developer changes", () => {
-  assert.equal(baseUrlLines("https://api.example/", "mk_abc"), "OPENAI_BASE_URL=https://api.example/v1\nOPENAI_API_KEY=mk_abc");
+  assert.equal(baseUrlLines("https://api.example/", "mk_abc"), "MARU_BASE_URL=https://api.example/v1\nMARU_KEY=mk_abc");
 });

@@ -64,7 +64,7 @@ function list(d: LlmAppList) {
 function Made({ token }: { token: string }) {
   return (
     <div className="runner-made" role="status">
-      <p><strong>앱 키를 만들었습니다.</strong> 이 화면을 벗어나면 다시 볼 수 없습니다. 서버의 환경 변수에 두 줄을 넣고, 모델은 <code>maru:default</code>로 부릅니다.</p>
+      <p><strong>앱 키를 만들었습니다.</strong> 이 화면을 벗어나면 다시 볼 수 없습니다. 서버의 환경 변수에 두 줄을 넣고 OpenAI 호환 클라이언트의 <code>base_url</code>·<code>api_key</code>로 넘깁니다. 모델은 <code>maru:default</code>입니다(예시는 <code>docs/llm-door.md</code>).</p>
       <pre><code>{baseUrlLines(API || location.origin, token)}</code></pre>
     </div>
   );

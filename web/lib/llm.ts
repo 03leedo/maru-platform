@@ -42,5 +42,5 @@ export function flowSteps(pattern: string): { step: string; outcome: string | nu
 
 // 키를 만든 그 자리에서 보여 줄 두 줄(OpenAI SDK가 읽는 환경 변수).
 export function baseUrlLines(api: string, token: string): string {
-  return `OPENAI_BASE_URL=${api.replace(/\/+$/, "")}/v1\nOPENAI_API_KEY=${token}`;
+  return `MARU_BASE_URL=${api.replace(/\/+$/, "")}/v1\nMARU_KEY=${token}`;
 }
