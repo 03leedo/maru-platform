@@ -213,6 +213,9 @@ DEMO_TOKEN = "demo-console"  # 데모 DB에는 가상 자료만 있어 추측할
 DEMO_APPS = ("deadline-watch", "busan-watch", "watch-board")  # watch-board: 앱의 앞문 데모
 DEMO_SOURCE = "f_busan"
 DEMO_AGENT = "(가상) 앱 만들기 에이전트"
+DEMO_AGENT_APP = (
+    "counsel-notes"  # 콘솔 LLM 화면 데모: OpenAI 호환 주소로 LLM을 부르는 가상 에이전트 앱
+)
 USAGE = {"deadline-watch": 18_400, "busan-watch": 2_100}  # 오늘 쓴 토큰(한도 2만)
 SENT = {"deadline-watch": (9, 2), "busan-watch": (3, 1)}  # 지난 7일 나간 알림 수, 앱 판
 BUSAN_V1 = (
@@ -454,9 +457,95 @@ def seed_console_demo(factory: Callable[[], Session], *, now: datetime, root: Pa
                 payload={"message": "(가상) 마감이 12월 3일로 당겨졌습니다", "kind": "field_changed"},
                 status="held", held_reason="한 정정이 붙잡는 기준(20명)보다 많은 23명에게 닿음",
                 app_id="deadline-watch", app_version=2))  # fmt: skip
+        seed_agent_demo(s, now=now, owner_id=pid)
         s.commit()
     refresh_console_demo(factory, now=now, root=root)
     return f"/p/{DEMO_TOKEN}/console"
+
+
+def _agent_calls_follow(s: Session, now: datetime) -> None:
+    """데모 에이전트 앱의 호출 기록을 통째로 옮겨 가장 최근 것이 지금 30분 전이 되게 한다(모양은 그대로)."""
+    rows = list(s.scalars(sa.select(models.LlmCallRow).where(
+        models.LlmCallRow.app_id == DEMO_AGENT_APP, models.LlmCallRow.session.like("demo-run-%"))))  # fmt: skip
+    if not rows:
+        return
+    newest = max(_utc(r.created_at) for r in rows)
+    shift = (now - timedelta(minutes=30)) - newest
+    if abs(shift) < timedelta(minutes=10):
+        return
+    for r in rows:
+        r.created_at = _utc(r.created_at) + shift
+
+
+def _utc(t: datetime) -> datetime:
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+def seed_agent_demo(s: Session, *, now: datetime, owner_id: str) -> None:
+    """가상 에이전트 앱 하나와 이틀치 호출 기록(있으면 건너뛴다). 숫자는 정해진 씨앗으로 만들어 늘 같다.
+
+    흐름: 요약 → 분류(가끔 JSON을 못 읽어 다시) → 웹 확인(선택 단계, 가끔 시간 초과) → 답장 초안(유료 모델, 가끔 대체).
+    최근 24시간에는 웹 확인 시간 초과가 늘어 진단이 짚을 것이 생긴다.
+    """
+    import random
+
+    from noticedelta.door import keys
+    from noticedelta.door.apps import AgentApp, register_agent
+    from noticedelta.door.spec import ALIAS_PREFIX, DEFAULT_ALIAS
+    from noticedelta.events import new_ulid
+
+    if app_registry.exists(s, DEMO_AGENT_APP):
+        return
+    review = ALIAS_PREFIX + "review"
+    agent = AgentApp.model_validate({
+        "kind": "agent", "id": DEMO_AGENT_APP, "version": 1, "title": "(가상) 상담 기록 도우미", "owner": f"person:{owner_id}",
+        "sensitivity": "personal",
+        "llm": {"record": "masked", "models": {review: {"use": ["elice/gpt-5.6-luna", "pickle/pickle-general"]}},
+                "upstreams": {"elice": {"base_url": "https://api.example-elice.test/v1", "models": {"gpt-5.6-luna": {
+                    "key": "elice-luna", "price_krw_per_m": {"input": 304, "cached_input": 30, "output": 1827}}}}},
+                "budget": {"daily_krw": 300, "max_calls_per_session": 40, "optional_steps": ["웹 확인"]}},
+    })  # fmt: skip
+    register_agent(s, agent, by=owner_id, at=now - timedelta(days=3))
+    keys.issue(s, DEMO_AGENT_APP, "(가상) 운영 서버", by=owner_id, at=now - timedelta(days=3))
+    rnd = random.Random(11)
+
+    def add(
+        at: datetime,
+        session: str,
+        step: str,
+        outcome: str = "ok",
+        *,
+        paid: bool = False,
+        fallback: bool = False,
+    ) -> datetime:
+        inp, out = rnd.randint(300, 1400), rnd.randint(40, 380)
+        elapsed = rnd.randint(500, 2400) if outcome != "timeout" else 120_000
+        on_elice = paid and not fallback
+        s.add(models.LlmCallRow(
+            id=new_ulid(at), app_id=DEMO_AGENT_APP, app_version=1, session=session, step=step, outcome=outcome,
+            alias=review if paid else DEFAULT_ALIAS, upstream="elice" if on_elice else "pickle",
+            model="gpt-5.6-luna" if on_elice else "pickle-general", input_tokens=inp, output_tokens=out,
+            cost_krw=round((inp * 304 + out * 1827) / 1e6, 4) if on_elice else 0.0, elapsed_ms=elapsed,
+            fallback_from="elice/gpt-5.6-luna" if fallback else None, mask_counts={"names": rnd.randint(0, 3)},
+            prompt_fingerprint=hashlib.sha256(step.encode()).hexdigest()[:12], http_status=200 if outcome == "ok" else None,
+            created_at=at,
+        ))  # fmt: skip
+        return at + timedelta(milliseconds=elapsed + rnd.randint(200, 900))
+
+    for i in range(60):
+        recent = i >= 30
+        at = now - timedelta(hours=48) + timedelta(minutes=48 * i + rnd.randint(0, 20))
+        sid = f"demo-run-{i:03d}"
+        at = add(at, sid, "요약")
+        if rnd.random() < 0.08:
+            at = add(at, sid, "분류", "invalid_json")
+        at = add(at, sid, "분류")
+        if rnd.random() < 0.45:
+            if rnd.random() < (0.35 if recent else 0.08):
+                add(at, sid, "웹 확인", "timeout")
+                continue
+            at = add(at, sid, "웹 확인")
+        add(at, sid, "답장 초안", paid=True, fallback=rnd.random() < 0.1)
 
 
 def _local(t: datetime) -> datetime:
@@ -512,6 +601,7 @@ def refresh_console_demo(factory: Callable[[], Session], *, now: datetime, root:
             models.OutboxAlert.idempotency_key == "demo-watch-1"))  # fmt: skip
         if watched is not None:
             watched.sent_at = now - timedelta(hours=3)
+        _agent_calls_follow(s, now)
         s.commit()
     gate = build_gateway(factory)
     with factory() as s:

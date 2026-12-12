@@ -105,8 +105,14 @@ def view(s: Session, a: DoorApp, now: datetime, secret_names: set[str]) -> dict:
     }  # fmt: skip
 
 
+NO_NAV = {"attention": 0, "approvals": 0}
+
+
 def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, guard: Guard, door: Door, *,
-           clock: Callable[[], datetime]) -> None:  # fmt: skip
+           clock: Callable[[], datetime], nav: Callable[[Session, str], dict] | None = None) -> None:  # fmt: skip
+    def nav_for(s: Session, person: str) -> dict:
+        return nav(s, person) if nav is not None else NO_NAV
+
     base = PREFIX + "console/apps/{app_id}/llm"
 
     def owner(request: Request, app_id: str) -> tuple[JSONResponse | None, str | None]:
@@ -157,8 +163,9 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, guard: 
             if a is None:
                 return error(404, "LLM 문을 쓰는 에이전트 앱이 아니다")
             body = view(s, a, clock(), {x["name"] for x in secrets})
-            return _ok({**body, "owner": mine, "keys": [key_json(k) for k in keys.of_app(s, app_id)],
-                        "secrets": secrets, "names": names, "dropped": door.writer.dropped})  # fmt: skip
+            return _ok({**body, "nav": nav_for(s, person), "owner": mine, "names": names,
+                        "keys": [key_json(k) for k in keys.of_app(s, app_id)], "secrets": secrets,
+                        "dropped": door.writer.dropped})  # fmt: skip
 
     @app.get(PREFIX + "console/agent-apps")
     def agent_apps(request: Request):
@@ -178,7 +185,8 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, guard: 
                 out.append({"id": app_id, "title": a.title, "version": a.version,
                             "owner": app_registry.OWNER in app_registry.roles_of(s, app_id, person),
                             "today": {"calls": len(today), "cost_krw": insight.total_cost(today)}})  # fmt: skip
-        return _ok({"apps": out})
+            menu = nav_for(s, person)
+        return _ok({"nav": menu, "apps": out})
 
     @app.get(base + "/runs/{session}")
     def run_detail(request: Request, app_id: str, session: str):
@@ -208,7 +216,9 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, guard: 
                         if b
                         else None
                     )
-            return _ok({"session": session, "calls": calls, "bodies": mine})
+            return _ok(
+                {"nav": nav_for(s, person), "session": session, "calls": calls, "bodies": mine}
+            )
 
     @app.post(base + "/keys")
     async def issue(request: Request, app_id: str):

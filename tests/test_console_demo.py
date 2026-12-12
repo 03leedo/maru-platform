@@ -169,3 +169,73 @@ def test_demo_has_a_watchlist_app_with_a_watcher(tmp_path):
     assert "(가상) 공고 지켜보기" in page and "(가상) 2026 청년 창업 사관학교" in page
     mine = c.get(f"/p/{DEMO_WATCHER}/a/watch-board").text
     assert "12월 17일" in mine and "지켜보는 공고" in mine
+
+
+def test_console_demo_has_an_agent_app_with_llm_calls(tmp_path):
+    """콘솔 LLM 화면 데모: 가상 에이전트 앱 하나와 이틀치 호출 기록(실패·대체 섞임) (LLM 문 (나) Task 6)."""
+    from noticedelta.door.apps import load
+    from noticedelta.web.demo import DEMO_AGENT_APP
+
+    factory = fresh_db(tmp_path)
+    seed_console_demo(factory, now=T0, root=tmp_path / "snap")
+    with factory() as s:
+        n = s.scalar(sa.select(sa.func.count()).select_from(models.LlmCallRow))
+        sessions = s.scalar(sa.select(sa.func.count(sa.distinct(models.LlmCallRow.session))))
+        bad = s.scalar(
+            sa.select(sa.func.count())
+            .select_from(models.LlmCallRow)
+            .where(models.LlmCallRow.outcome != "ok")
+        )
+        a = load(s, DEMO_AGENT_APP)
+    assert (
+        a is not None
+        and a.title.startswith("(가상)")
+        and n >= 60
+        and sessions >= 40
+        and 0 < bad < n // 3
+    )
+    seed_console_demo(factory, now=T0, root=tmp_path / "snap")
+    with factory() as s:
+        assert (
+            s.scalar(sa.select(sa.func.count()).select_from(models.LlmCallRow)) == n
+        )  # 두 번 넣어도 같다
+    client = TestClient(create_app(factory, now=lambda: T0, door=_door_cfg()))
+    d = client.get(
+        f"/api/console/apps/{DEMO_AGENT_APP}/llm", headers={"Authorization": f"Bearer {DEMO_TOKEN}"}
+    ).json()
+    assert (
+        d["owner"] is True
+        and d["diagnosis"]["judged"] is True
+        and len(d["runs"]) == 50
+        and d["flows"]
+    )
+
+
+def _door_cfg():
+    import httpx
+
+    from noticedelta.door.proxy import DoorConfig
+
+    return DoorConfig(
+        transport=httpx.MockTransport(lambda r: httpx.Response(500)), writer_thread=False
+    )
+
+
+def test_agent_demo_follows_the_clock(tmp_path):
+    """며칠 뒤에 띄워도 데모 에이전트 앱의 '오늘'이 비지 않는다: refresh가 호출 기록을 지금 쪽으로 옮긴다."""
+    from noticedelta.web.demo import DEMO_AGENT_APP
+
+    factory = fresh_db(tmp_path)
+    seed_console_demo(factory, now=T0, root=tmp_path / "snap")
+    later = T0 + timedelta(days=3, hours=5)
+    refresh_console_demo(factory, now=later, root=tmp_path / "snap")
+    with factory() as s:
+        newest = s.scalar(sa.select(sa.func.max(models.LlmCallRow.created_at)).where(
+            models.LlmCallRow.app_id == DEMO_AGENT_APP))  # fmt: skip
+    newest = newest if newest.tzinfo else newest.replace(tzinfo=UTC)
+    assert later - timedelta(hours=2) <= newest <= later
+    client = TestClient(create_app(factory, now=lambda: later, door=_door_cfg()))
+    d = client.get(
+        f"/api/console/apps/{DEMO_AGENT_APP}/llm", headers={"Authorization": f"Bearer {DEMO_TOKEN}"}
+    ).json()
+    assert d["summary"]["today"]["calls"] > 0 and d["diagnosis"]["judged"] is True

@@ -187,8 +187,12 @@ def _ok(body: dict) -> JSONResponse:
     return JSONResponse(body, headers={"cache-control": "no-store"})
 
 
-def _nav(ctx: Mapping[str, Any]) -> dict:
+def nav_of(ctx: Mapping[str, Any]) -> dict:
+    """옆 메뉴의 수(주의할 일, 승인함). 다른 콘솔 API(LLM 문)도 같은 틀을 쓴다."""
     return {"attention": ctx["counts"]["attention"], "approvals": ctx["counts"]["approvals"]}
+
+
+_nav = nav_of
 
 
 def _done(message: str = "") -> JSONResponse:

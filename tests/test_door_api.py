@@ -258,3 +258,14 @@ def test_run_detail_unknown_session_404(api):
     client, _, t = api
     make(api)
     assert client.get(f"{BASE}/runs/nope", headers=bearer(t["alice"])).status_code == 404
+
+
+def test_llm_pages_carry_console_nav(api):
+    """콘솔 화면 틀이 메뉴 숫자(nav)를 읽는다 (Task 6)."""
+    client, factory, t = api
+    make(api)
+    seed_calls(factory, n_runs=1)
+    h = bearer(t["alice"])
+    for path in ("/api/console/agent-apps", BASE, f"{BASE}/runs/run-0"):
+        nav = client.get(path, headers=h).json()["nav"]
+        assert set(nav) == {"attention", "approvals"}, path

@@ -416,7 +416,8 @@ def create_app(
         from noticedelta.door import proxy as door_proxy
 
         door_app = door_proxy.attach(app, session_factory, cipher, door, clock=now)
-        door_api.attach(app, session_factory, cipher, guard, door_app, clock=now)
+        door_api.attach(app, session_factory, cipher, guard, door_app, clock=now,
+                        nav=lambda s, pid: console_api.nav_of(console_ctx(s, "", pid)))  # fmt: skip
     from noticedelta.web import deploy_hook
 
     deploy_hook.attach(app, secret=deploy_secret, clock=now,
