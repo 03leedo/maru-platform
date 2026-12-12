@@ -163,8 +163,11 @@ async def receive(door: Door, ctx: Ctx, request: Request) -> Response:
             continue
         door.writer.put(c)
         if c.upstream and c.model:
-            door.spend.add(ctx.app.app_id, Target(c.upstream, c.model), tokens=c.input_tokens + c.output_tokens,
-                           krw=c.cost_krw, session=c.session)  # fmt: skip
+            # 피클을 바로 부른 호출은 마루의 피클 키를 쓰지 않았다: 무료 토큰 한도(앱·문 전체)에 넣지 않는다.
+            # 넣으면 토큰 수를 크게 적은 span 하나로 다른 앱의 maru:default까지 그날 막힌다. 금액·세션 호출 수는 센다.
+            tokens = 0 if c.upstream == PICKLE else c.input_tokens + c.output_tokens
+            door.spend.add(ctx.app.app_id, Target(c.upstream, c.model), tokens=tokens, krw=c.cost_krw,
+                           session=c.session)  # fmt: skip
     message = f"GenAI span이 아니어서 버림 {rejected}개" if rejected else ""
     if kind == "application/x-protobuf":
         return Response(

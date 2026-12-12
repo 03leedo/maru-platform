@@ -201,3 +201,27 @@ def test_double_with_wrong_length_is_value_error():
     span = field(9, 2, field(1, 2, b"k") + field(2, 2, bad_double))
     with pytest.raises(ValueError):
         otlp_pb.decode_traces(field(1, 2, field(2, 2, field(2, 2, span))))
+
+
+def test_side_pickle_tokens_stay_out_of_the_free_quota(door):
+    """옆에서 기록한 피클 호출은 마루의 피클 키를 쓰지 않았다: 무료 토큰 한도(앱·문 전체)에 넣지 않는다.
+
+    넣으면 앱 키 하나로 토큰 수를 크게 적은 span을 보내 모든 앱의 maru:default를 그날 막을 수 있다(최종 리뷰).
+    """
+    from test_door_proxy import AT
+
+    from noticedelta.door.budget import Spend
+    from noticedelta.door.spec import DoorBudget, Target
+
+    now = int(AT.timestamp()) * 1_000_000_000
+    huge = {"gen_ai.system": "pickle", "gen_ai.request.model": "pickle-general",
+            "gen_ai.usage.input_tokens": 50_000_000, "gen_ai.usage.output_tokens": 1, "session.id": "run-9"}  # fmt: skip
+    span = js_span(huge) | {"startTimeUnixNano": str(now), "endTimeUnixNano": str(now + 10**9)}
+    assert send_json(door, js_request([span])).status_code == 200
+    assert door.post().status_code == 200  # 띄운 채로(메모리 합계)
+    assert [c.mode for c in door.calls()] == ["side", "gateway"]
+    fresh = Spend(
+        door.factory, door_daily_tokens=300_000, clock=lambda: AT
+    )  # 다시 띄워 DB에서 읽어도
+    fresh.check("ribbon-agent", DoorBudget(), Target("pickle", "pickle-general"), step=None,
+                session=None, estimate_tokens=100, estimate_krw=0.0)  # fmt: skip

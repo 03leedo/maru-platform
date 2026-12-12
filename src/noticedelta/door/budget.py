@@ -90,8 +90,10 @@ class Spend:
                 tokens = sa.func.coalesce(
                     sa.func.sum(LlmCallRow.input_tokens + LlmCallRow.output_tokens), 0
                 )
-                pickle_today = sa.and_(
-                    LlmCallRow.upstream == PICKLE, LlmCallRow.created_at >= day_start
+                pickle_today = sa.and_(  # 옆에서 기록(mode=side)은 마루의 피클 키를 쓰지 않았다
+                    LlmCallRow.upstream == PICKLE,
+                    LlmCallRow.created_at >= day_start,
+                    LlmCallRow.mode != "side",
                 )
                 t.pickle_day = int(s.scalar(sa.select(tokens).where(mine, pickle_today)) or 0)
                 limit = app_registry.daily_tokens(s, app_id)
