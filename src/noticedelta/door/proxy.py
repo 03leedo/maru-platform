@@ -34,7 +34,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
-from noticedelta.door import app_secrets, keys, otel, record
+from noticedelta.door import app_secrets, keys, otel, record, verify
 from noticedelta.door.apps import DoorApp, load
 from noticedelta.door.budget import Blocked, Spend
 from noticedelta.door.mask import Masker, mask_messages, unmask_value
@@ -594,6 +594,22 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, cfg: Do
                     return n
 
             return JSONResponse({"forgotten": await anyio.to_thread.run_sync(go)})
+
+        return await guarded(request, run)
+
+    @app.post(OWN + "/verify")
+    async def verify_text(request: Request):
+        async def run(ctx: Ctx) -> Response:
+            got = await door.read_body_any(request)
+            try:
+                text, evidence, sentences = verify.parse_request(got)
+            except verify.BadInput as e:
+                raise Fail(400, "invalid_request", str(e)) from e
+            names = [n for p in ctx.people for n in (p.full, *p.aliases)]
+            out = await anyio.to_thread.run_sync(
+                lambda: verify.verify(text, evidence, sentences=sentences, names=names)
+            )
+            return JSONResponse(out)
 
         return await guarded(request, run)
 

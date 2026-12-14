@@ -351,3 +351,26 @@ def test_door_off_by_default(tmp_path):
     models.Base.metadata.create_all(engine)
     client = TestClient(create_app(sessionmaker(engine)))
     assert client.post(CHAT, json={}).status_code == 404
+
+
+def test_verify_with_app_key_uses_app_names_and_records_nothing(door):
+    base = f"/v1/{HEADER[2:-1].lower()}"
+    body = {
+        "text": "반품은 7일 이내에 신청합니다 [e1]. 담당자는 김민준입니다 [e1].",
+        "evidence": [
+            {"id": "e1", "text": "반품은 7일 이내에 신청합니다. 담당자는 고객지원팀입니다."}
+        ],
+    }
+    r = door.client.post(f"{base}/verify", json=body, headers=door.headers())
+    assert r.status_code == 200
+    got = r.json()
+    assert [s["status"] for s in got["sentences"]] == ["supported", "unsupported"]
+    assert any("김민준" in x for x in got["sentences"][1]["reasons"])  # 앱 이름 명단으로 본다
+    assert got["unsupported_rate"] == 0.5
+    assert door.sent == [] and door.calls() == []  # LLM을 부르지 않고 기록도 없다
+    bad = door.client.post(f"{base}/verify", json={"text": "글"}, headers=door.headers())
+    assert bad.status_code == 400 and bad.json()["error"]["code"] == "invalid_request"
+    assert (
+        door.client.post(f"{base}/verify", json=body, headers=door.headers(door.pkey)).status_code
+        == 401
+    )

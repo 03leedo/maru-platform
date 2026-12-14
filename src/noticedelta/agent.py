@@ -23,6 +23,7 @@ from noticedelta.appspec import AppDefinition
 from noticedelta.config import snapshots_root
 from noticedelta.db.models import Notice, NoticeVersion
 from noticedelta.doc_tools import doc_tools
+from noticedelta.door.verify import verify_tool
 from noticedelta.grants import APP
 from noticedelta.item_tools import item_tools
 from noticedelta.mail_tools import FileOutbox, Outbox, inquiry_tool
@@ -130,6 +131,7 @@ def agent_tools(
         *item_tools(factory, meta=api_meta, attribution=source_attribution),
         *(_labelled(t) for t in grants_only),
         *source_tools(factory),
+        verify_tool(),
         *app_tools(
             factory,
             preview=preview or backtest_preview(CASSETTES, factory),

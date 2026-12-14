@@ -1,0 +1,36 @@
+{
+  "about": "근거 대조 보류 세트 v1 (가상 문서). 규칙을 고친 뒤 처음 쓰고 한 번만 돌린다. label은 돌리기 전에 정했다.",
+  "evidence": [
+    {"id": "gym", "text": "(가상) 해솔 체육관 이용 규정. 회원권은 1개월, 3개월, 12개월 세 가지입니다. 3개월 회원권은 18만 원입니다. 개인 운동복은 가져와야 하며 수건은 무료로 빌려줍니다. 샤워실은 밤 10시에 닫습니다. 회원권 정지는 한 해에 두 번까지 할 수 있습니다. 미성년자는 보호자 동의서를 내야 가입할 수 있습니다."},
+    {"id": "lib", "text": "(가상) 물결 구립도서관 안내. 한 사람이 책을 다섯 권까지 빌릴 수 있고 대출 기간은 14일입니다. 연체하면 연체한 날만큼 대출이 정지됩니다. 매주 월요일과 1월 1일은 쉽니다. 전자책은 도서관 누리집에서 회원 인증 후 볼 수 있습니다. 스터디룸은 하루 전까지 예약해야 하며 한 번에 2시간까지 쓸 수 있습니다."},
+    {"id": "hire", "text": "(가상) 다온소프트 채용 공고. 백엔드 개발자 2명을 뽑습니다. 경력 3년 이상이어야 하며 Kotlin과 Spring 경험이 필요합니다. 서류 마감은 2027년 4월 15일 오후 5시입니다. 면접은 두 차례 진행하고 최종 합격자는 5월 첫째 주에 알립니다. 근무지는 판교이며 재택근무는 주 1회 할 수 있습니다."}
+  ],
+  "cases": [
+    {"text": "3개월 회원권 가격은 18만 원입니다.", "cites": ["gym"], "label": "grounded", "kind": "paraphrase"},
+    {"text": "수건은 무료로 빌릴 수 있습니다.", "cites": ["gym"], "label": "grounded", "kind": "paraphrase"},
+    {"text": "회원권 정지는 1년에 2번까지 됩니다.", "cites": ["gym"], "label": "grounded", "kind": "korean-numeral"},
+    {"text": "미성년자는 보호자 동의서가 있어야 가입할 수 있습니다.", "cites": ["gym"], "label": "grounded", "kind": "paraphrase"},
+    {"text": "3개월 회원권은 15만 원입니다.", "cites": ["gym"], "label": "ungrounded", "kind": "number-changed"},
+    {"text": "샤워실은 밤 11시에 닫습니다.", "cites": ["gym"], "label": "ungrounded", "kind": "time-changed"},
+    {"text": "운동복은 체육관에서 무료로 빌려줍니다.", "cites": ["gym"], "label": "ungrounded", "kind": "role-swapped"},
+    {"text": "미성년자는 가입할 수 없습니다.", "cites": ["gym"], "label": "ungrounded", "kind": "over-claim"},
+    {"text": "한 사람이 책을 5권까지 빌릴 수 있습니다.", "cites": ["lib"], "label": "grounded", "kind": "korean-numeral"},
+    {"text": "대출 기간은 2주입니다.", "cites": ["lib"], "label": "grounded", "kind": "unit-changed"},
+    {"text": "매주 월요일은 쉽니다.", "cites": ["lib"], "label": "grounded", "kind": "copy"},
+    {"text": "스터디룸은 한 번에 2시간까지 쓸 수 있습니다.", "cites": ["lib"], "label": "grounded", "kind": "copy"},
+    {"text": "한 사람이 책을 열 권까지 빌릴 수 있습니다.", "cites": ["lib"], "label": "ungrounded", "kind": "korean-numeral-changed"},
+    {"text": "매주 화요일은 쉽니다.", "cites": ["lib"], "label": "ungrounded", "kind": "word-swapped"},
+    {"text": "스터디룸은 예약 없이 쓸 수 있습니다.", "cites": ["lib"], "label": "ungrounded", "kind": "negation-flipped"},
+    {"text": "전자책은 국립중앙도서관 누리집에서 볼 수 있습니다.", "cites": ["lib"], "label": "ungrounded", "kind": "proper-noun-swapped"},
+    {"text": "백엔드 개발자 두 명을 뽑습니다.", "cites": ["hire"], "label": "grounded", "kind": "korean-numeral"},
+    {"text": "서류 마감은 4월 15일 오후 5시입니다.", "cites": ["hire"], "label": "grounded", "kind": "date"},
+    {"text": "Kotlin과 Spring 경험이 필요합니다.", "cites": ["hire"], "label": "grounded", "kind": "proper-noun"},
+    {"text": "근무지는 판교이고 재택근무는 주 1회 가능합니다.", "cites": ["hire"], "label": "grounded", "kind": "paraphrase"},
+    {"text": "경력 5년 이상이어야 합니다.", "cites": ["hire"], "label": "ungrounded", "kind": "number-changed"},
+    {"text": "Java와 Spring 경험이 필요합니다.", "cites": ["hire"], "label": "ungrounded", "kind": "proper-noun-swapped"},
+    {"text": "서류 마감은 4월 30일입니다.", "cites": ["hire"], "label": "ungrounded", "kind": "date-changed"},
+    {"text": "면접은 한 번만 봅니다.", "cites": ["hire"], "label": "ungrounded", "kind": "korean-numeral-changed"},
+    {"text": "근무지는 강남입니다.", "cites": ["hire"], "label": "ungrounded", "kind": "word-swapped"},
+    {"text": "재택근무는 할 수 없습니다.", "cites": ["hire"], "label": "ungrounded", "kind": "negation-flipped"}
+  ]
+}
