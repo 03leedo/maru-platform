@@ -159,4 +159,4 @@ export type EvalResult = { id: string; case_id: string; target: number; attempt:
   elapsed_ms: number; cost_krw: number | null; output: unknown };
 export type EvalDetail = EvalRun & { nav: Nav; owner: boolean; can_override: boolean; progress: { done: number; total: number }; cases: EvalCase[];
   results: EvalResult[] };
-export type LlmQuality = { suites: EvalSuite[]; evals: EvalRun[]; pending: { version: number; gate: GateRule | null } | null };
+export type LlmQuality = { suites: EvalSuite[]; evals: EvalRun[]; pending: { version: number; gate: GateRule | null } | null; today_krw: number };

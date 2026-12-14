@@ -119,7 +119,7 @@ function StartEval({ d, base, suites, done }: { d: LlmView; base: string; suites
 /** 앱 화면의 "시험" 칸 */
 export function EvalsPanel({ d, reload }: { d: LlmView; reload: () => void }) {
   const base = `/api/console/apps/${enc(d.app_id)}/llm`;
-  const q: LlmQuality = d.quality ?? { suites: [], evals: [], pending: null };
+  const q: LlmQuality = d.quality ?? { suites: [], evals: [], pending: null, today_krw: 0 };
   const open = (id: string) => { location.href = `/console/llm?app=${enc(d.app_id)}&eval=${enc(id)}`; };
   const hasInjection = q.suites.some((x) => x.kind === "injection");
   return (
@@ -134,7 +134,7 @@ export function EvalsPanel({ d, reload }: { d: LlmView; reload: () => void }) {
     <div className="cols">
       <div>
         <section className="panel">
-          <div className="ph"><h3>최근 시험</h3><span className="muted">같은 사례를 모델·설정마다 반복해 견줍니다</span></div>
+          <div className="ph"><h3>최근 시험</h3><span className="muted">오늘 시험 호출 {won(q.today_krw)}(위 오늘 금액에는 빠지고 예산에는 들어갑니다)</span></div>
           {q.evals.length ? (
             <div className="table-wrap"><table>
               <thead><tr><th>시작</th><th>모음</th><th>대상별 통과율</th><th>상태</th></tr></thead>

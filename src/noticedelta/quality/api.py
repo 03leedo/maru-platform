@@ -11,11 +11,12 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
 from noticedelta import app_registry
-from noticedelta.db.models import EvalCaseRow, EvalResultRow, EvalRunRow, EvalSuiteRow
+from noticedelta.db.models import EvalCaseRow, EvalResultRow, EvalRunRow, EvalSuiteRow, LlmCallRow
 from noticedelta.door.apps import Gate, pending
+from noticedelta.door.budget import _bounds
 from noticedelta.door.proxy import OWN, Door, Fail, oai_error
 from noticedelta.door.spec import DEFAULT_ALIAS
-from noticedelta.quality import runner, suites
+from noticedelta.quality import EVAL_MODE, runner, suites
 from noticedelta.web.console_api import iso, json_body
 from noticedelta.web.dashboard_api import PREFIX, Guard, error
 
@@ -68,8 +69,11 @@ def run_detail(s: Session, run: EvalRunRow) -> dict:
             "cases": [case_json(c) for c in cases.values()], "results": [result_json(x) for x in results]}  # fmt: skip
 
 
-def overview(s: Session, app_id: str, limit: int = 10) -> dict:
-    """앱 화면에 싣는 질문 모음과 최근 시험."""
+def overview(s: Session, app_id: str, now: datetime, limit: int = 10) -> dict:
+    """앱 화면에 싣는 질문 모음, 최근 시험, 기다리는 판, 오늘(한국 날짜) 시험 호출 금액(예산에 들어간다)."""
+    day_start = _bounds(now)[2]
+    today_krw = float(s.scalar(sa.select(sa.func.coalesce(sa.func.sum(LlmCallRow.cost_krw), 0.0)).where(
+        LlmCallRow.app_id == app_id, LlmCallRow.mode == EVAL_MODE, LlmCallRow.created_at >= day_start)) or 0)  # fmt: skip
     rows = s.scalars(
         sa.select(EvalSuiteRow).where(EvalSuiteRow.app_id == app_id).order_by(EvalSuiteRow.name)
     )
@@ -81,7 +85,8 @@ def overview(s: Session, app_id: str, limit: int = 10) -> dict:
     raw = waiting.body.get("gate") if waiting is not None else None
     gate = Gate.model_validate(raw).model_dump() if raw else None  # 저장 본문은 기본값을 뺀다
     return {"suites": listed, "evals": [run_json(r, names.get(r.suite_id)) for r in runs],
-            "pending": {"version": waiting.version, "gate": gate} if waiting is not None else None}  # fmt: skip
+            "pending": {"version": waiting.version, "gate": gate} if waiting is not None else None,
+            "today_krw": round(today_krw, 4)}  # fmt: skip
 
 
 def attach(app: FastAPI, factory: Callable[[], Session], guard: Guard, door: Door, *,

@@ -153,10 +153,13 @@ def test_autorun_on_the_server_loop(tmp_path):
 def test_app_view_carries_suites_and_recent_evals_and_eval_has_nav(f):
     sid = _suite(f)
     r = f.client.post(f"{BASE}/evals", headers=_h(f),
-                      json={"suite_id": sid, "targets": [{"model": "maru:default"}], "repeats": 1})  # fmt: skip
+                      json={"suite_id": sid, "targets": [{"model": "elice/gpt-5.6-luna"}], "repeats": 1})  # fmt: skip
     _drain(f)
+    f.app.state.door.writer.flush()
     view = f.client.get(BASE, headers=_h(f)).json()
     assert [x["name"] for x in view["quality"]["suites"]] == ["반품"]
+    # 시험 호출은 오늘 금액 칸에서 빠지지만 예산에는 들어가므로 따로 보인다
+    assert view["quality"]["today_krw"] > 0 and view["summary"]["today"]["calls"] == 0
     assert view["quality"]["evals"][0]["id"] == r.json()["id"]
     got = f.client.get(f"{BASE}/evals/{r.json()['id']}", headers=_h(f)).json()
     assert "nav" in got

@@ -169,7 +169,7 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, guard: 
                 overview,  # 품질 시험이 문을 쓰므로 여기서는 늦게 읽는다
             )
 
-            body["quality"] = overview(s, app_id)
+            body["quality"] = overview(s, app_id, clock())
             return _ok({**body, "nav": nav_for(s, person), "owner": mine, "names": names,
                         "keys": [key_json(k) for k in keys.of_app(s, app_id)], "secrets": secrets,
                         "dropped": door.writer.dropped})  # fmt: skip
