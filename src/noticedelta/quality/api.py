@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session
 
 from noticedelta import app_registry
 from noticedelta.db.models import EvalCaseRow, EvalResultRow, EvalRunRow, EvalSuiteRow
-from noticedelta.door.api import OWNER_ONLY
 from noticedelta.door.proxy import OWN, Door, Fail, oai_error
 from noticedelta.door.spec import DEFAULT_ALIAS
 from noticedelta.quality import runner, suites
@@ -20,6 +19,8 @@ from noticedelta.web.console_api import iso, json_body
 from noticedelta.web.dashboard_api import PREFIX, Guard, error
 
 RECENT = 20
+OWNER_ONLY = "질문 모음과 시험은 앱 주인만 바꾼다"
+NO_NAV: dict = {}
 MAX_UPLOAD = 2_000_000
 
 
@@ -64,8 +65,20 @@ def run_detail(s: Session, run: EvalRunRow) -> dict:
             "cases": [case_json(c) for c in cases.values()], "results": [result_json(x) for x in results]}  # fmt: skip
 
 
+def overview(s: Session, app_id: str, limit: int = 10) -> dict:
+    """앱 화면에 싣는 질문 모음과 최근 시험."""
+    rows = s.scalars(
+        sa.select(EvalSuiteRow).where(EvalSuiteRow.app_id == app_id).order_by(EvalSuiteRow.name)
+    )
+    listed = [suite_json(s, r) for r in rows]
+    names = {x["id"]: x["name"] for x in listed}
+    runs = s.scalars(sa.select(EvalRunRow).where(EvalRunRow.app_id == app_id)
+                     .order_by(EvalRunRow.created_at.desc(), EvalRunRow.id.desc()).limit(limit))  # fmt: skip
+    return {"suites": listed, "evals": [run_json(r, names.get(r.suite_id)) for r in runs]}
+
+
 def attach(app: FastAPI, factory: Callable[[], Session], guard: Guard, door: Door, *,
-           clock: Callable[[], datetime]) -> None:  # fmt: skip
+           clock: Callable[[], datetime], nav: Callable[[Session, str], dict] | None = None) -> None:  # fmt: skip
     with factory() as s:
         runner.recover(s, at=clock())  # 서버가 다시 떴다: 돌던 시험은 멈춘 것이다
         s.commit()
@@ -257,7 +270,11 @@ def attach(app: FastAPI, factory: Callable[[], Session], guard: Guard, door: Doo
             run = mine(s, EvalRunRow, run_id, app_id)
             if run is None:
                 return error(404, "없는 시험이다")
-            out = run_detail(s, run)
+            out = {
+                **run_detail(s, run),
+                "nav": nav(s, str(person)) if nav else NO_NAV,
+                "owner": app_registry.OWNER in app_registry.roles_of(s, app_id, person),
+            }
             if app_registry.OWNER not in app_registry.roles_of(s, app_id, person):
                 out["cases"] = [{"id": c["id"], "split": c["split"]} for c in out["cases"]]
                 for x in out["results"]:

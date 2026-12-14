@@ -148,3 +148,19 @@ def test_autorun_on_the_server_loop(tmp_path):
                 break
             time.sleep(0.05)
     assert got["status"] == "done" and got["progress"]["done"] == 1
+
+
+def test_app_view_carries_suites_and_recent_evals_and_eval_has_nav(f):
+    sid = _suite(f)
+    r = f.client.post(f"{BASE}/evals", headers=_h(f),
+                      json={"suite_id": sid, "targets": [{"model": "maru:default"}], "repeats": 1})  # fmt: skip
+    _drain(f)
+    view = f.client.get(BASE, headers=_h(f)).json()
+    assert [x["name"] for x in view["quality"]["suites"]] == ["반품"]
+    assert view["quality"]["evals"][0]["id"] == r.json()["id"]
+    got = f.client.get(f"{BASE}/evals/{r.json()['id']}", headers=_h(f)).json()
+    assert "nav" in got
+    call_id = got["results"][0]["call_id"]
+    f.app.state.door.writer.flush()
+    one = f.client.get(f"{BASE}/runs/{call_id}", headers=_h(f))  # 시험 칸에서 그 호출로 간다
+    assert one.status_code == 200 and [c["id"] for c in one.json()["calls"]] == [call_id]

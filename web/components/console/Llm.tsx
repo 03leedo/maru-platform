@@ -4,14 +4,15 @@
 // 키 원문은 만든 그 자리에서 한 번만 보이고, 비밀값 값과 이름 명단의 이름은 어떤 화면에도 다시 나오지 않는다.
 import { useContext, useEffect, useState, type FormEvent } from "react";
 import { comma, kst } from "../../lib/console.ts";
-import type { LlmAppList, LlmCall, LlmFlow, LlmRun, LlmRunDetail, LlmView } from "../../lib/console-types.ts";
+import type { EvalDetail, LlmAppList, LlmCall, LlmFlow, LlmRun, LlmRunDetail, LlmView } from "../../lib/console-types.ts";
 import { baseUrlLines, flowSteps, ms, outcomeLabel, rate, severityLabel, won } from "../../lib/llm.ts";
 import { API } from "../../lib/session.ts";
 import { Act, useSend } from "./Act.tsx";
 import { Bar, Tile } from "./Parts.tsx";
+import { AddToSuite, EvalsPanel, evalView } from "./Quality.tsx";
 import { BandHead, ConsoleFixture, ConsolePage, Shell } from "./Shell.tsx";
 
-type Q = { app: string | null; run: string | null };
+type Q = { app: string | null; run: string | null; eval?: string | null };
 const RECORD = { meta: "숫자와 분류만", masked: "가린 본문까지", full: "본문 그대로" } as const;
 const enc = encodeURIComponent;
 
@@ -253,7 +254,7 @@ function view(d: LlmView, reload: () => void, token: string | null, setToken: (t
         <div className="band-head">
           <div><h1>{d.title}</h1>
             <p><span className="id">{d.app_id}</span> 판 {d.version}. 기록은 {RECORD[d.record]}. 관문 {comma(d.summary.modes.gateway)}번, 옆에서 기록 {comma(d.summary.modes.side)}번(지난 {p.days}일).</p></div>
-          <div className="band-actions"><a className="btn" href="#settings">키와 설정</a><a className="btn ghost" href="#runs">실행</a><a className="btn ghost" href="/console/llm">다른 앱</a></div>
+          <div className="band-actions"><a className="btn" href="#settings">키와 설정</a><a className="btn ghost" href="#evals">시험</a><a className="btn ghost" href="#runs">실행</a><a className="btn ghost" href="/console/llm">다른 앱</a></div>
         </div>
         <div className="band-tiles">
           <Tile color="info" icon="token" label="오늘 호출" value={comma(t.calls)} unit="번" sub={`지난 ${p.days}일 ${comma(p.calls)}번, 토큰 ${comma(p.tokens)}`} />
@@ -269,7 +270,7 @@ function view(d: LlmView, reload: () => void, token: string | null, setToken: (t
     ),
     body: (
       <>
-        <nav className="toc" aria-label="이 쪽의 차례"><a href="#diagnosis">진단</a><a href="#runs">실행</a><a href="#flows">흐름</a><a href="#settings">키와 설정</a></nav>
+        <nav className="toc" aria-label="이 쪽의 차례"><a href="#diagnosis">진단</a><a href="#runs">실행</a><a href="#flows">흐름</a><a href="#evals">시험</a><a href="#settings">키와 설정</a></nav>
         <section id="diagnosis">
           <h2>진단 <small className="muted">최근 {d.diagnosis.hours}시간을 그 앞과 비교, AI를 부르지 않습니다</small></h2>
           {!d.diagnosis.judged ? <p className="muted">{d.diagnosis.reason}</p>
@@ -285,6 +286,7 @@ function view(d: LlmView, reload: () => void, token: string | null, setToken: (t
         </section>
         <section id="runs"><h2>실행 <small className="muted">세션마다, 최근 50개</small></h2><RunsTable app={d.app_id} runs={d.runs} /></section>
         <section id="flows"><h2>흐름 <small className="muted">같은 순서끼리 묶음, 최근 24시간</small></h2><FlowsTable flows={d.flows} /></section>
+        <section id="evals"><h2>시험 <small className="muted">질문 모음으로 모델·설정을 견줍니다</small></h2><EvalsPanel d={d} reload={reload} /></section>
         <section id="settings"><h2>키와 설정</h2><Settings d={d} reload={reload} token={token} setToken={setToken} /></section>
       </>
     ),
@@ -292,18 +294,19 @@ function view(d: LlmView, reload: () => void, token: string | null, setToken: (t
 }
 
 // ---- 실행 하나 ----
-function CallRow({ c }: { c: LlmCall }) {
+function CallRow({ c, app, owner }: { c: LlmCall; app: string; owner: boolean }) {
   const masked = Object.values(c.mask_counts).reduce((a, b) => a + b, 0);
   return (
     <>
-      <tr><td>{kst(c.created_at)}</td><td>{c.step ?? "unnamed"}{c.mode === "side" && <span className="id">옆에서 기록</span>}</td>
+      <tr><td>{kst(c.created_at)}</td><td>{c.step ?? "unnamed"}{c.mode === "side" && <span className="id">옆에서 기록</span>}{c.mode === "eval" && <span className="id">시험</span>}</td>
         <td><code>{c.model ?? c.alias ?? "—"}</code>{c.fallback_from && <span className="id">대체: {c.fallback_from}</span>}</td>
         <td>{comma(c.input_tokens)} / {comma(c.output_tokens)}{c.reasoning_tokens > 0 && <span className="id">추론 {comma(c.reasoning_tokens)}</span>}</td>
         <td>{won(c.cost_krw)}</td><td>{ms(c.elapsed_ms)}{c.ttft_ms !== null && <span className="id">첫 글 {ms(c.ttft_ms)}</span>}</td>
         <td>{pill(c.outcome)}{masked > 0 && <span className="id">가림 {masked}</span>}</td></tr>
       {c.body && (
         <tr className="body-row"><td colSpan={7}><details><summary>본문({c.body.level === "full" ? "그대로" : "가린 것"})</summary>
-          <pre><code>{JSON.stringify({ request: c.body.request, response: c.body.response }, null, 2)}</code></pre></details></td></tr>
+          <pre><code>{JSON.stringify({ request: c.body.request, response: c.body.response }, null, 2)}</code></pre></details>
+          {owner && c.mode !== "side" && <AddToSuite app={app} callId={c.id} />}</td></tr>
       )}
     </>
   );
@@ -331,7 +334,7 @@ function run(app: string) {
           {!d.bodies && <p className="muted">본문 기록은 앱 주인만 봅니다.</p>}
           <div className="table-wrap"><table>
             <thead><tr><th>때</th><th>단계</th><th>모델</th><th>토큰(입력/출력)</th><th>금액</th><th>시간</th><th>끝</th></tr></thead>
-            <tbody>{d.calls.map((c) => <CallRow key={c.id} c={c} />)}</tbody>
+            <tbody>{d.calls.map((c) => <CallRow key={c.id} c={c} app={app} owner={d.bodies} />)}</tbody>
           </table></div>
         </>
       ),
@@ -345,10 +348,12 @@ export function ConsoleLlm() {
   const fixture = useContext(ConsoleFixture);
   useEffect(() => {
     const s = new URLSearchParams(location.search);
-    setQ((fixture?.["?llm"] as Q | undefined) ?? { app: s.get("app")?.trim() || null, run: s.get("run")?.trim() || null });
+    setQ((fixture?.["?llm"] as Q | undefined) ?? { app: s.get("app")?.trim() || null, run: s.get("run")?.trim() || null,
+      eval: s.get("eval")?.trim() || null });
   }, [fixture]);
   if (q === undefined) return <Shell where="llm" nav={null} band={<BandHead title="에이전트 앱" />}><p className="muted">불러오는 중입니다.</p></Shell>;
   if (!q.app) return <ConsolePage<LlmAppList> where="llm" title="에이전트 앱" path="/api/console/agent-apps" ready={list} />;
+  if (q.eval) return <ConsolePage<EvalDetail> where="llm" title="시험" path={`/api/console/apps/${enc(q.app)}/llm/evals/${enc(q.eval)}`} ready={evalView(q.app)} />;
   if (q.run) return <ConsolePage<LlmRunDetail> where="llm" title="실행" path={`/api/console/apps/${enc(q.app)}/llm/runs/${enc(q.run)}`} ready={run(q.app)} />;
   return <ConsolePage<LlmView> where="llm" title="에이전트 앱" path={`/api/console/apps/${enc(q.app)}/llm`}
     ready={(d, reload) => view(d, reload, made, setMade)} />;

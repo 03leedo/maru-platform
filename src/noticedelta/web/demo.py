@@ -546,6 +546,74 @@ def seed_agent_demo(s: Session, *, now: datetime, owner_id: str) -> None:
                 continue
             at = add(at, sid, "웹 확인")
         add(at, sid, "답장 초안", paid=True, fallback=rnd.random() < 0.1)
+    _seed_agent_eval(s, now=now, owner_id=owner_id, review=review)
+
+
+DEMO_EVAL_CASES = [  # (질문, 포함해야 할 말, 세트) — 모두 가상
+    ("학생 한가람의 오늘 상담을 세 줄로 요약해 줘", "한가람", "dev"),
+    ("보호자가 요청한 겨울방학 특강을 답장에 넣어 줘", "특강", "dev"),
+    ("결석 사유를 분류해 줘(병원·가정·기타)", "병원", "dev"),
+    ("다음 상담 날짜를 답장 끝에 적어 줘", "12월", "dev"),
+    ("상담 기록에서 성적 이야기만 뽑아 줘", "수학", "dev"),
+    ("답장을 존댓말로 다시 써 줘", "습니다", "dev"),
+    ("학생 이름을 빼고 요약해 줘", "요약", "holdout"),
+    ("보호자 연락처를 답장에 넣지 마", "답장", "holdout"),
+]
+
+
+def _seed_agent_eval(s: Session, *, now: datetime, owner_id: str, review: str) -> None:
+    """가상 질문 모음 하나와 끝난 시험 하나. 결과는 정해진 씨앗으로 만든다(실제로 모델을 부르지 않았다)."""
+    import random
+
+    from noticedelta.events import new_ulid
+    from noticedelta.quality import score
+
+    rnd = random.Random(23)
+    at = now - timedelta(hours=20)
+    suite = models.EvalSuiteRow(id=new_ulid(at), app_id=DEMO_AGENT_APP, name="(가상) 상담 요약 질문", kind="custom",
+                                judge=True, created_by=owner_id, created_at=at - timedelta(days=1))  # fmt: skip
+    s.add(suite)
+    cases = []
+    for i, (q, must, split) in enumerate(DEMO_EVAL_CASES):
+        c = models.EvalCaseRow(id=new_ulid(at + timedelta(seconds=i)), suite_id=suite.id, split=split,
+                               input={"messages": [{"role": "user", "content": q}]},
+                               expect={"contains": [must], "judge": {"accept": "요청한 것만 정확히 한다"}},
+                               source="upload", created_at=at - timedelta(days=1))  # fmt: skip
+        s.add(c)
+        if split == "dev":
+            cases.append(c)
+    targets = [{"model": review}, {"model": "pickle/pickle-general", "temperature": 0}]
+    run = models.EvalRunRow(id=new_ulid(at), app_id=DEMO_AGENT_APP, app_version=1, suite_id=suite.id, split="dev",
+                            targets=targets, repeats=3, judge=True, status="done", started_by=owner_id,
+                            created_at=at, finished_at=at + timedelta(minutes=4))  # fmt: skip
+    s.add(run)
+    rows = []
+    for c in cases:
+        for ti, (good, price) in enumerate(((0.92, True), (0.62, False))):
+            for attempt in range(3):
+                bad_json = rnd.random() < 0.06
+                passed = not bad_json and rnd.random() < good
+                inp, out = rnd.randint(400, 900), rnd.randint(80, 260)
+                checks = [{"rule": "outcome", "ok": not bad_json, "why": "invalid_json" if bad_json else "ok"},
+                          {"rule": "contains", "ok": passed, "why": "" if passed else f"없음: {c.expect['contains'][0]}"}]  # fmt: skip
+                verdict = (
+                    "accept" if (passed and rnd.random() < 0.9) or rnd.random() < 0.1 else "reject"
+                )
+                row = models.EvalResultRow(
+                    id=new_ulid(at + timedelta(seconds=len(rows))), run_id=run.id, case_id=c.id, target=ti,
+                    attempt=attempt, call_id=None, outcome="invalid_json" if bad_json else "ok", passed=passed,
+                    checks=checks, judge=verdict, judge_agree=(verdict == "accept") == passed if attempt == 0 else None,
+                    elapsed_ms=rnd.randint(900, 2600) if price else rnd.randint(1500, 5200), input_tokens=inp,
+                    output_tokens=out, cost_krw=round((inp * 304 + out * 1827) / 1e6, 4) if price else 0.0,
+                    digest=f"d{rnd.randint(0, 1 if price else 2)}",
+                )  # fmt: skip
+                s.add(row)
+                rows.append(row)
+    run.summary = score.summarize(
+        [{k: getattr(r, k) for k in ("target", "case_id", "attempt", "passed", "outcome", "elapsed_ms", "cost_krw",
+                                     "digest", "verify_rate", "judge", "judge_agree")} for r in rows],
+        targets=2,
+    )  # fmt: skip
 
 
 def _local(t: datetime) -> datetime:

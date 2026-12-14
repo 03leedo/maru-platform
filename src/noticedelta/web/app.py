@@ -420,7 +420,8 @@ def create_app(
                         nav=lambda s, pid: console_api.nav_of(console_ctx(s, "", pid)))  # fmt: skip
         from noticedelta.quality import api as quality_api
 
-        quality_api.attach(app, session_factory, guard, door_app, clock=now)
+        quality_api.attach(app, session_factory, guard, door_app, clock=now,
+                           nav=lambda s, pid: console_api.nav_of(console_ctx(s, "", pid)))  # fmt: skip
     from noticedelta.web import deploy_hook
 
     deploy_hook.attach(app, secret=deploy_secret, clock=now,

@@ -165,6 +165,11 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, guard: 
             if a is None:
                 return error(404, "LLM 문을 쓰는 에이전트 앱이 아니다")
             body = view(s, a, clock(), {x["name"] for x in secrets})
+            from noticedelta.quality.api import (
+                overview,  # 품질 시험이 문을 쓰므로 여기서는 늦게 읽는다
+            )
+
+            body["quality"] = overview(s, app_id)
             return _ok({**body, "nav": nav_for(s, person), "owner": mine, "names": names,
                         "keys": [key_json(k) for k in keys.of_app(s, app_id)], "secrets": secrets,
                         "dropped": door.writer.dropped})  # fmt: skip
@@ -199,7 +204,7 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, guard: 
             mine = app_registry.OWNER in app_registry.roles_of(s, app_id, person)
             rows = list(s.scalars(sa.select(LlmCallRow).where(
                 LlmCallRow.app_id == app_id,
-                sa.or_(LlmCallRow.session == session, sa.and_(LlmCallRow.session.is_(None), LlmCallRow.id == session)),
+                sa.or_(LlmCallRow.session == session, LlmCallRow.id == session),  # 호출 id로도 연다(시험 칸에서)
             ).order_by(LlmCallRow.created_at, LlmCallRow.id)))  # fmt: skip
             if not rows:
                 return error(404, "없는 실행이다")
