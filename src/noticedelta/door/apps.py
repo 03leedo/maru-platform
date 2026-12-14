@@ -5,8 +5,11 @@
 (app_registry.current·enabled, 콘솔, 대시보드)은 이 본문을 건너뛴다. 나중 단계에서 같은 앱에 검색·기억을
 더한다.
 
-    register_agent(session, app, by=, at=)   판을 넣고 켠다. 처음이면 by가 소유자
-    load(session, app_id)                    켠 판의 문 설정(엔진 앱이면 그 앱의 llm 칸, 없으면 기본)
+    register_agent(session, app, by=, at=)   판을 넣고 켠다("enabled"). 처음이면 by가 소유자.
+                                             gate가 있고 모델 설정이 바뀌었으면 켜지 않는다("pending").
+    load(session, app_id, version=None)      켠 판(또는 그 판)의 문 설정(엔진 앱이면 llm 칸, 없으면 기본)
+    pending(session, app_id)                 켠 판보다 새, 시험을 기다리는 판(없으면 None)
+    model_fingerprint(llm)                   llm.models·llm.upstreams의 정규화 해시
 """
 
 from __future__ import annotations
@@ -26,6 +29,16 @@ from noticedelta.db.models import AppDefinitionRow
 from noticedelta.door.spec import DEFAULT, LLMSpec, llm_problems
 
 
+class Gate(BaseModel):
+    """켜기 전 시험: 모델 설정이 바뀐 판은 이 모음의 통과율이 min_score 이상이어야 켜진다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    suite: str = Field(min_length=1, max_length=80)
+    min_score: float = Field(ge=0.0, le=1.0)
+    split: Literal["dev", "holdout"] = "dev"
+
+
 class AgentApp(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -36,6 +49,7 @@ class AgentApp(BaseModel):
     owner: str
     sensitivity: Literal["public", "personal", "sensitive"]
     llm: LLMSpec
+    gate: Gate | None = None
 
     def content_hash(self) -> str:
         """appspec.AppDefinition.content_hash와 같은 방식."""
@@ -77,8 +91,34 @@ def _enabled_row(session: Session, app_id: str) -> AppDefinitionRow | None:
     ).first()
 
 
-def load(session: Session, app_id: str) -> DoorApp | None:
-    row = _enabled_row(session, app_id)
+def model_fingerprint(llm: dict | LLMSpec | None) -> str:
+    """모델 설정 지문: 별칭과 업스트림만 본다(예산·기록·가리기를 바꾼 판은 같은 지문)."""
+    spec = (
+        llm if isinstance(llm, LLMSpec) else LLMSpec.model_validate(llm or {})
+    )  # 저장 꼴과 같게 맞춘다
+    body = spec.model_dump(mode="json", by_alias=True)
+    part = {"models": body.get("models") or {}, "upstreams": body.get("upstreams") or {}}
+    canonical = json.dumps(part, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+
+
+def pending(session: Session, app_id: str) -> AppDefinitionRow | None:
+    """켠 판보다 새 판 가운데 가장 새 것(켜지 않은 것). 없으면 None."""
+    cur = _enabled_row(session, app_id)
+    q = sa.select(AppDefinitionRow).where(
+        AppDefinitionRow.app_id == app_id, AppDefinitionRow.enabled_at.is_(None)
+    )
+    if cur is not None:
+        q = q.where(AppDefinitionRow.version > cur.version)
+    return session.scalars(q.order_by(AppDefinitionRow.version.desc()).limit(1)).first()
+
+
+def load(session: Session, app_id: str, version: int | None = None) -> DoorApp | None:
+    row = (
+        _enabled_row(session, app_id)
+        if version is None
+        else session.get(AppDefinitionRow, (app_id, version))
+    )
     if row is None:
         return None
     body = row.body
@@ -92,7 +132,7 @@ def load(session: Session, app_id: str) -> DoorApp | None:
     )
 
 
-def register_agent(session: Session, app: AgentApp, *, by: str, at: datetime) -> None:
+def register_agent(session: Session, app: AgentApp, *, by: str, at: datetime) -> str:
     exists = session.scalar(
         sa.select(sa.func.count())
         .select_from(AppDefinitionRow)
@@ -106,8 +146,16 @@ def register_agent(session: Session, app: AgentApp, *, by: str, at: datetime) ->
             raise app_registry.VersionConflict(
                 f"{app.id}의 켠 판은 {cur.version}이다. version을 {cur.version + 1} 이상으로 올린다"
             )
+    wait = False
+    if exists and app.gate is not None:
+        cur = _enabled_row(session, app.id)
+        wait = cur is not None and model_fingerprint(cur.body.get("llm")) != model_fingerprint(
+            app.llm
+        )
     app_registry.register(session, app.model_copy(update={"owner": by}), at=at)
-    app_registry.enable(session, app.id, app.version, at=at)
+    if not wait:
+        app_registry.enable(session, app.id, app.version, at=at)
     if not exists:
         app_registry.add_member(session, app.id, by, app_registry.OWNER, at=at)
     session.flush()
+    return "pending" if wait else "enabled"

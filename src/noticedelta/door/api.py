@@ -141,13 +141,13 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, guard: 
             )
         with factory() as s:
             try:
-                register_agent(s, agent, by=str(person), at=clock())
+                state = register_agent(s, agent, by=str(person), at=clock())
             except PermissionError:
                 return error(403, "다른 사람의 앱이다")
             except app_registry.VersionConflict as e:
                 return error(409, str(e))
             s.commit()
-        return _ok({"app_id": agent.id, "version": agent.version})
+        return _ok({"app_id": agent.id, "version": agent.version, "status": state})
 
     @app.get(base)
     def listed(request: Request, app_id: str):

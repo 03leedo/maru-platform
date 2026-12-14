@@ -15,11 +15,12 @@ import anyio
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from noticedelta import app_registry
 from noticedelta.db.models import EvalResultRow, EvalRunRow, EvalSuiteRow
-from noticedelta.door.apps import DoorApp, load
+from noticedelta.door.apps import DoorApp, load, pending
 from noticedelta.door.budget import Blocked
 from noticedelta.door.proxy import Door
-from noticedelta.door.spec import PICKLE, LLMSpec, Target, UnknownModel, targets
+from noticedelta.door.spec import PICKLE, LLMSpec, Target, UnknownModel, aliases, targets
 from noticedelta.door.upstream import FREE
 from noticedelta.door.usage import Usage, cost_krw, estimate_input_tokens
 from noticedelta.events import new_ulid
@@ -103,7 +104,10 @@ def _check_estimate(door: Door, app: DoorApp, inputs: list[dict], chosen: list[d
 
 def start(s: Session, door: Door, app_id: str, suite_id: str, *, split: str, targets: object, repeats: int,
           judge: bool, by: str, at: datetime) -> EvalRunRow:  # fmt: skip
-    app = load(s, app_id)
+    waiting = pending(s, app_id)
+    app = load(
+        s, app_id, waiting.version if waiting else None
+    )  # 시험을 기다리는 판이 있으면 그 판으로
     if app is None:
         raise Refused(404, "켠 판이 없는 에이전트 앱이다")
     if app.sensitivity == "sensitive":
@@ -157,6 +161,53 @@ def _result_dict(r: EvalResultRow) -> dict:
                                        "cost_krw", "digest", "verify_rate", "judge", "judge_agree")}  # fmt: skip
 
 
+def gate_of(s: Session, run: EvalRunRow) -> dict | None:
+    """이 시험이 기다리는 판의 켜기 전 시험이면 {suite, split, min_score, rate, passed, version}.
+
+    센다: 판이 지금 기다리는 판이고, 모음 이름·세트가 그 판의 gate와 같고, 대상 0이 그 판의 별칭이다
+    (앱이 실제로 부를 이름. 다른 모델을 견준 시험으로 켜지 않는다)."""
+    waiting = pending(s, run.app_id)
+    if waiting is None or waiting.version != run.app_version or run.status != "done":
+        return None
+    gate = waiting.body.get("gate")
+    suite = s.get(EvalSuiteRow, run.suite_id)
+    app = load(s, run.app_id, run.app_version)
+    if (
+        not gate
+        or suite is None
+        or app is None
+        or suite.name != gate["suite"]
+        or run.split != gate.get("split", "dev")
+    ):
+        return None
+    if not run.targets or run.targets[0].get("model") not in aliases(app.llm):
+        return None
+    first = (run.summary or {}).get("targets") or [{}]
+    rate = first[0].get("rate")
+    passed = rate is not None and rate >= gate["min_score"]
+    return {"suite": gate["suite"], "split": run.split, "min_score": gate["min_score"], "rate": rate,
+            "passed": passed, "version": run.app_version}  # fmt: skip
+
+
+def override(s: Session, run_id: str, *, by: str, why: str, at: datetime) -> EvalRunRow:
+    """기준에 못 미친 켜기 전 시험의 판을 주인이 이유를 적고 켠다."""
+    run = s.get(EvalRunRow, run_id)
+    if run is None:
+        raise Refused(404, "시험이 없다")
+    why = (why or "").strip()
+    if not why or len(why) > 300:
+        raise Refused(400, "켜는 이유를 1~300자로 적는다")
+    gate = gate_of(s, run)
+    if gate is None:
+        raise Refused(
+            409, "기다리는 판의 켜기 전 시험이 아니다(판이 이미 켜졌거나 gate와 다른 시험)"
+        )
+    run.override = {"by": by[:40], "why": why, "rate": gate["rate"], "at": at.isoformat()}
+    app_registry.enable(s, run.app_id, run.app_version, at=at)
+    s.flush()
+    return run
+
+
 def finish_summary(s: Session, run: EvalRunRow) -> dict:
     rows = list(s.scalars(sa.select(EvalResultRow).where(EvalResultRow.run_id == run.id)))
     return score.summarize([_result_dict(r) for r in rows], targets=len(run.targets))
@@ -169,6 +220,7 @@ class _Run:
     targets: list
     repeats: int
     judge: bool
+    version: int
 
 
 @dataclass(frozen=True)
@@ -186,11 +238,13 @@ async def _one_run(
         with factory() as s:
             row = s.get(EvalRunRow, run_id)
             row.status = "running"
-            run = _Run(row.id, row.app_id, list(row.targets), row.repeats, row.judge)
+            run = _Run(
+                row.id, row.app_id, list(row.targets), row.repeats, row.judge, row.app_version
+            )
             cases = [
                 _Case(c.id, c.input, c.expect) for c in suites.cases_of(s, row.suite_id, row.split)
             ]
-            app = load(s, row.app_id)
+            app = load(s, row.app_id, row.app_version)
             level = app.llm.record if app else "meta"
             s.commit()
             return run, cases, level
@@ -220,6 +274,11 @@ async def _one_run(
             row = s.get(EvalRunRow, run_id)
             row.summary = finish_summary(s, row)
             row.status, row.finished_at = "done", clock()
+            gate = gate_of(s, row)
+            if gate is not None:
+                row.summary = {**row.summary, "gate": gate}
+                if gate["passed"]:
+                    app_registry.enable(s, row.app_id, row.app_version, at=clock())
             s.commit()
 
     await anyio.to_thread.run_sync(done)
@@ -234,7 +293,9 @@ async def _cell(door: Door, factory: Callable[[], Session], run: _Run, case: _Ca
                 t: dict, attempt: int, *, session: str, level: str) -> None:  # fmt: skip
     body = {**case.input, **{k: v for k, v in t.items() if k != "model"}}
     step = case.id[-8:]
-    done = await door.complete(run.app_id, body, t["model"], session=session, step=step)
+    done = await door.complete(
+        run.app_id, body, t["model"], session=session, step=step, version=run.version
+    )
     checked = score.check(case.expect, done.answer, done.call.outcome)
     verdict = None
     if run.judge and case.expect.get("judge") and done.answer is not None:
@@ -242,7 +303,7 @@ async def _cell(door: Door, factory: Callable[[], Session], run: _Run, case: _Ca
             case.input.get("messages", []), score.text_of(done.answer), case.expect["judge"]
         )
         jd = await door.complete(run.app_id, {"messages": msgs, "temperature": 0}, JUDGE_MODEL, session=session,
-                                 step="judge")  # fmt: skip
+                                 step="judge", version=run.version)  # fmt: skip
         verdict = score.read_judge(jd.answer)[0]
     c = done.call
     row = EvalResultRow(id=new_ulid(datetime.now(UTC)), run_id=run.id, case_id=case.id, target=ti, attempt=attempt,

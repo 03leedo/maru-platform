@@ -421,21 +421,24 @@ class Door:
 
     # --- 시험 호출(1단계 품질 시험) ---
 
-    def _app_parts(self, app_id: str) -> tuple[DoorApp | None, bytes, list[Person]]:
+    def _app_parts(
+        self, app_id: str, version: int | None = None
+    ) -> tuple[DoorApp | None, bytes, list[Person]]:
         with self.factory() as s:
-            app = load(s, app_id)
+            app = load(s, app_id, version)
             salt = app_secrets.user_salt(s, self.cipher, app_id, at=self.clock())
             people = parse_people(app_secrets.get_names(s, self.cipher, app_id)) if app else []
             s.commit()
             return app, salt, people
 
     async def complete(self, app_id: str, body: dict, model: str, *, session: str, step: str,
-                       mode: str = EVAL_MODE) -> Done:  # fmt: skip
+                       mode: str = EVAL_MODE, version: int | None = None) -> Done:  # fmt: skip
         """HTTP 없이 문의 길을 지나 채팅을 한 번 부른다(가리기·예산·기록이 같다).
 
         대상은 model의 첫 대상 하나다. 시험은 그 대상을 재므로 대체 모델로 넘기지 않는다.
-        실패도 기록하고 Done(call, None)을 돌려준다(예외를 던지지 않는다)."""
-        app, salt, people = await anyio.to_thread.run_sync(self._app_parts, app_id)
+        실패도 기록하고 Done(call, None)을 돌려준다(예외를 던지지 않는다).
+        version을 주면 켜지 않은 판(시험을 기다리는 판)의 설정으로 부른다."""
+        app, salt, people = await anyio.to_thread.run_sync(self._app_parts, app_id, version)
         if app is None or app.sensitivity == "sensitive":
             raise ValueError("LLM 문을 쓰는 켠 앱이 아니다(민감 앱은 시험하지 않는다)")
         ctx = Ctx(key_id=mode, app=app, salt=salt, people=people, call_id=new_ulid(self.clock()),

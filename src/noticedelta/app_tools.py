@@ -346,12 +346,14 @@ def app_tools(
             raise ValueError("; ".join(f"{p['where']}: {p['what']}" for p in problems[:3]))
         person = _person(actor)
         with factory() as s:
-            register_agent(
+            state = register_agent(
                 s, agent, by=str(person), at=now()
             )  # 남의 앱 PermissionError, 판 VersionConflict
             s.commit()
+        nxt = ("모델 설정이 바뀌어 켜기 전 시험을 기다린다. gate의 모음으로 시험을 돌리면 기준을 넘을 때 켜진다"
+               if state == "pending" else "콘솔의 에이전트 앱 화면에서 앱 키를 만들어 base_url과 함께 쓴다")  # fmt: skip
         return {"ok": True, "app_id": agent.id, "version": agent.version, "content_hash": agent.content_hash(),
-                "next": "콘솔의 에이전트 앱 화면에서 앱 키를 만들어 base_url과 함께 쓴다"}  # fmt: skip
+                "status": state, "next": nxt}  # fmt: skip
 
     def undo_save(app_id: str, version: int, owner: str | None = None) -> None:
         with factory() as s:

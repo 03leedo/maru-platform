@@ -164,3 +164,43 @@ def test_app_view_carries_suites_and_recent_evals_and_eval_has_nav(f):
     f.app.state.door.writer.flush()
     one = f.client.get(f"{BASE}/runs/{call_id}", headers=_h(f))  # 시험 칸에서 그 호출로 간다
     assert one.status_code == 200 and [c["id"] for c in one.json()["calls"]] == [call_id]
+
+
+def test_waiting_version_shows_on_the_app_and_owner_turns_it_on_from_the_eval(f):
+    import copy
+
+    from test_door_proxy import SPEC
+
+    from noticedelta.door.apps import AgentApp, register_agent
+
+    sid = _suite(f)
+    llm = copy.deepcopy(SPEC)
+    llm["models"]["maru:default"] = {"use": ["elice/gpt-5.6-luna"]}
+    with f.factory() as s:
+        register_agent(s, AgentApp.model_validate({"kind": "agent", "id": "ribbon-agent", "version": 2, "title": "리본",
+                       "owner": "x", "sensitivity": "personal", "llm": llm,
+                       "gate": {"suite": "반품", "min_score": 0.9}}), by=f.owner, at=AT)  # fmt: skip
+        s.commit()
+    view = f.client.get(BASE, headers=_h(f)).json()
+    assert view["version"] == 1 and view["quality"]["pending"] == {"version": 2, "gate": {"suite": "반품",
+                                                                   "min_score": 0.9, "split": "dev"}}  # fmt: skip
+    f.reply = lambda body, url: httpx.Response(200, json=answer("모릅니다"))
+    r = f.client.post(
+        f"{BASE}/evals",
+        headers=_h(f),
+        json={"suite_id": sid, "targets": [{"model": "maru:default"}]},
+    )
+    _drain(f)
+    rid = r.json()["id"]
+    got = f.client.get(f"{BASE}/evals/{rid}", headers=_h(f)).json()
+    assert got["gate"]["passed"] is False and got["can_override"] is True
+    ci = f.client.get(f"{OWN}/evals/{rid}", headers=f.headers()).json()
+    assert ci["gate"] == got["gate"]
+    bad = f.client.post(f"{BASE}/evals/{rid}/override", headers=_h(f), json={"why": ""})
+    assert bad.status_code == 400
+    ok = f.client.post(
+        f"{BASE}/evals/{rid}/override", headers=_h(f), json={"why": "다음 판에서 고친다"}
+    )
+    assert ok.status_code == 200 and ok.json()["override"]["why"] == "다음 판에서 고친다"
+    view = f.client.get(BASE, headers=_h(f)).json()
+    assert view["version"] == 2 and view["quality"]["pending"] is None

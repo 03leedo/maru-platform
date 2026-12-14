@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from noticedelta import app_registry
 from noticedelta.db.models import EvalCaseRow, EvalResultRow, EvalRunRow, EvalSuiteRow
+from noticedelta.door.apps import Gate, pending
 from noticedelta.door.proxy import OWN, Door, Fail, oai_error
 from noticedelta.door.spec import DEFAULT_ALIAS
 from noticedelta.quality import runner, suites
@@ -44,7 +45,7 @@ def run_json(r: EvalRunRow, suite_name: str | None = None) -> dict:
             "repeats": r.repeats, "judge": r.judge, "status": r.status, "app_version": r.app_version,
             "started_by": r.started_by, "created_at": iso(r.created_at),
             "finished_at": iso(r.finished_at) if r.finished_at else None, "error": r.error,
-            "summary": r.summary, "override": r.override}  # fmt: skip
+            "summary": r.summary, "override": r.override, "gate": (r.summary or {}).get("gate")}  # fmt: skip
 
 
 def result_json(x: EvalResultRow) -> dict:
@@ -61,7 +62,9 @@ def run_detail(s: Session, run: EvalRunRow) -> dict:
                              .order_by(EvalResultRow.case_id, EvalResultRow.target, EvalResultRow.attempt)))  # fmt: skip
     done = len(results)
     total = len(cases) * len(run.targets) * run.repeats
+    gate = runner.gate_of(s, run)  # 판이 아직 기다리면(통과했으면 켜졌다)
     return {**run_json(run, suite.name if suite else None), "progress": {"done": done, "total": total},
+            "can_override": gate is not None and not gate["passed"],
             "cases": [case_json(c) for c in cases.values()], "results": [result_json(x) for x in results]}  # fmt: skip
 
 
@@ -74,7 +77,11 @@ def overview(s: Session, app_id: str, limit: int = 10) -> dict:
     names = {x["id"]: x["name"] for x in listed}
     runs = s.scalars(sa.select(EvalRunRow).where(EvalRunRow.app_id == app_id)
                      .order_by(EvalRunRow.created_at.desc(), EvalRunRow.id.desc()).limit(limit))  # fmt: skip
-    return {"suites": listed, "evals": [run_json(r, names.get(r.suite_id)) for r in runs]}
+    waiting = pending(s, app_id)
+    raw = waiting.body.get("gate") if waiting is not None else None
+    gate = Gate.model_validate(raw).model_dump() if raw else None  # 저장 본문은 기본값을 뺀다
+    return {"suites": listed, "evals": [run_json(r, names.get(r.suite_id)) for r in runs],
+            "pending": {"version": waiting.version, "gate": gate} if waiting is not None else None}  # fmt: skip
 
 
 def attach(app: FastAPI, factory: Callable[[], Session], guard: Guard, door: Door, *,
@@ -294,6 +301,26 @@ def attach(app: FastAPI, factory: Callable[[], Session], guard: Guard, door: Doo
                 run.status, run.finished_at = "cancelled", clock()
                 run.summary = runner.finish_summary(s, run)
                 s.commit()
+            return _ok(run_json(run))
+
+    @app.post(base + "/evals/{run_id}/override")
+    async def override_gate(request: Request, app_id: str, run_id: str):
+        fail, person = member(request, app_id, write=True)
+        if fail:
+            return fail
+        got = await json_body(request)
+        if isinstance(got, JSONResponse):
+            return got
+        with factory() as s:
+            if mine(s, EvalRunRow, run_id, app_id) is None:
+                return error(404, "없는 시험이다")
+            try:
+                run = runner.override(
+                    s, run_id, by=str(person), why=str(got.get("why") or ""), at=clock()
+                )
+            except runner.Refused as e:
+                return error(e.status, str(e))
+            s.commit()
             return _ok(run_json(run))
 
     @app.post(base + "/evals/{run_id}/results/{result_id}/agree")
