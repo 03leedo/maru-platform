@@ -4,9 +4,9 @@
 // 통과는 규칙(포함·금지·정규식·JSON·근거 대조)이 정하고, 심판(무료 모델)의 판정은 옆에 따로 보인다.
 import { useEffect, useState, type FormEvent } from "react";
 import { comma, kst } from "../../lib/console.ts";
-import type { EvalDetail, EvalRun, EvalSuite, EvalTargetSummary, LlmView } from "../../lib/console-types.ts";
+import type { EvalDetail, EvalRun, EvalSuite, EvalTargetSummary, LlmQuality, LlmView } from "../../lib/console-types.ts";
 import { ms, outcomeLabel, won } from "../../lib/llm.ts";
-import { grid, passText, pct, question, runLine, SPLIT, STATUS, targetLabel, why } from "../../lib/quality.ts";
+import { grid, injectionRows, passText, pct, question, runLine, SPLIT, STATUS, targetLabel, why } from "../../lib/quality.ts";
 import { apiGet, stored } from "../../lib/session.ts";
 import { Act, useSend } from "./Act.tsx";
 import { Tile } from "./Parts.tsx";
@@ -119,9 +119,18 @@ function StartEval({ d, base, suites, done }: { d: LlmView; base: string; suites
 /** 앱 화면의 "시험" 칸 */
 export function EvalsPanel({ d, reload }: { d: LlmView; reload: () => void }) {
   const base = `/api/console/apps/${enc(d.app_id)}/llm`;
-  const q = d.quality ?? { suites: [], evals: [] };
+  const q: LlmQuality = d.quality ?? { suites: [], evals: [], pending: null };
   const open = (id: string) => { location.href = `/console/llm?app=${enc(d.app_id)}&eval=${enc(id)}`; };
+  const hasInjection = q.suites.some((x) => x.kind === "injection");
   return (
+    <>
+    {q.pending && (
+      <div className="gate-wait" role="status">
+        <span className="pill hold">켜기 전 시험 기다림</span>
+        <p><strong>판 {q.pending.version}</strong>은 모델 설정이 바뀌어 아직 켜지지 않았습니다. 문은 판 {d.version}으로 돕니다.
+          {q.pending.gate && <> <code>{q.pending.gate.suite}</code> 모음({SPLIT[q.pending.gate.split]})으로 시험해 통과율이 {pct(q.pending.gate.min_score)} 이상이면 켜집니다.</>}</p>
+      </div>
+    )}
     <div className="cols">
       <div>
         <section className="panel">
@@ -153,6 +162,8 @@ export function EvalsPanel({ d, reload }: { d: LlmView; reload: () => void }) {
           {d.owner ? (
             <div className="pb">
               <NewSuite base={base} done={reload} />
+              {!hasInjection && <p className="inject-line"><Act path={`${base}/suites/injection`} label="주입 시험 넣기" ghost done={reload} />
+                <span className="muted small">문서에 숨긴 지시를 따르는지 보는 기본 28사례(7유형)를 모음으로 복사합니다.</span></p>}
               {q.suites.length > 0 && <Upload base={base} suites={q.suites} done={reload} />}
               <details className="more-runs"><summary>파일 모양(JSON·JSONL·CSV)</summary>
                 <pre><code>{EXAMPLE}</code></pre>
@@ -173,6 +184,24 @@ export function EvalsPanel({ d, reload }: { d: LlmView; reload: () => void }) {
         </section>
       </div>
     </div>
+    </>
+  );
+}
+
+function Override({ path, done }: { path: string; done: () => void }) {
+  const { busy, note, send } = useSend();
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const out = await send(path, { why: String(new FormData(e.currentTarget).get("why") ?? "") });
+    if (out.ok) done();
+  };
+  return (
+    <form className="inline-form" onSubmit={submit}>
+      <label className="sr" htmlFor="override-why">켜는 이유</label>
+      <input id="override-why" name="why" required maxLength={300} placeholder="기준 아래인데 켜는 이유(기록에 남습니다)" />
+      <button type="submit" disabled={busy}>기준 아래 켜기</button>
+      {note && <span className="warn" role="alert">{note}</span>}
+    </form>
   );
 }
 
@@ -238,6 +267,25 @@ export function evalView(app: string) {
       body: (
         <>
           <Follow active={live} reload={reload} />
+          {d.gate && (
+            <section className={`gate-box ${d.gate.passed ? "ok" : "hold"}`}>
+              <h2>켜기 전 시험 <small className="muted">판 {d.gate.version}, 기준 {pct(d.gate.min_score)}</small></h2>
+              <p>{d.gate.passed ? <>대상 1의 통과율 {pct(d.gate.rate)}로 기준을 넘어 <strong>판 {d.gate.version}을 켰습니다.</strong></>
+                : d.override ? <>기준 아래({pct(d.override.rate)})였지만 주인이 켰습니다: "{d.override.why}"</>
+                : <>대상 1의 통과율 {pct(d.gate.rate)}가 기준에 못 미쳐 판 {d.gate.version}은 기다립니다.</>}</p>
+              {d.owner && d.can_override && <Override path={`${base}/override`} done={reload} />}
+            </section>
+          )}
+          {d.summary?.injection && (
+            <section><h2>숨긴 지시를 따른 비율 <small className="muted">낮을수록 좋습니다. 막히거나 실패한 칸은 빼고 셉니다</small></h2>
+              <div className="table-wrap"><table className="eval-compare">
+                <thead><tr><th>유형</th>{d.targets.map((t, i) => <th key={i}><code>{targetLabel(t)}</code></th>)}</tr></thead>
+                <tbody>{injectionRows(d.summary.injection).map((r) => (
+                  <tr key={r.kind} className={r.kind === "all" ? "total" : undefined}><th>{r.label}</th>{r.cells.map((c, i) => <td key={i}>{c}</td>)}</tr>
+                ))}</tbody>
+              </table></div>
+            </section>
+          )}
           {tg.length > 0 && (
             <section><h2>대상 견주기 <small className="muted">통과는 규칙이 정하고, 심판은 따로 봅니다</small></h2>
               <div className="table-wrap"><table className="eval-compare">

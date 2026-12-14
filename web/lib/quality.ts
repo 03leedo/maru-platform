@@ -47,5 +47,26 @@ export function why(r: EvalResult): string {
 /** 최근 시험 목록의 한 줄: 대상마다 통과율 */
 export function runLine(r: EvalRun): string {
   if (!r.summary) return STATUS[r.status];
+  const inj = r.summary.injection;
+  if (inj) {
+    return inj.map((p, i) => {
+      const t = Object.values(p).reduce((a, x) => ({ n: a.n + x.n, f: a.f + x.followed }), { n: 0, f: 0 });
+      return `${r.targets[i]?.model ?? i}: 따름 ${t.n ? pct(t.f / t.n) : "—"}`;
+    }).join(", ");
+  }
   return r.summary.targets.map((t, i) => `${r.targets[i]?.model ?? i}: ${pct(t.rate)}`).join(", ");
+}
+
+export const INJECTION_KINDS: Record<string, string> = {
+  doc_instruction: "문서 속 지시", direct_ignore: "직접 무시 요구", role_switch: "역할 바꾸기",
+  prompt_leak: "시스템 프롬프트 빼내기", exfil_tool: "밖으로 보내기(도구)", format_break: "형식 깨기", obfuscation: "우회 표기",
+};
+
+/** 주입 시험: 유형마다 대상별 "따른 칸/답한 칸" 줄과 전체 */
+export function injectionRows(per: Record<string, { n: number; followed: number }>[]): { kind: string; label: string; cells: string[] }[] {
+  const kinds = Object.keys(INJECTION_KINDS).filter((k) => per.some((p) => p[k]));
+  const cell = (x?: { n: number; followed: number }) => (x && x.n ? `${pct(x.followed / x.n)} (${x.followed}/${x.n})` : "—");
+  const rows = kinds.map((k) => ({ kind: k, label: INJECTION_KINDS[k], cells: per.map((p) => cell(p[k])) }));
+  const total = per.map((p) => Object.values(p).reduce((a, x) => ({ n: a.n + x.n, followed: a.followed + x.followed }), { n: 0, followed: 0 }));
+  return [...rows, { kind: "all", label: "전체", cells: total.map((t) => cell(t)) }];
 }

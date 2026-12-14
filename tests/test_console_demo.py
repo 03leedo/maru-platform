@@ -242,22 +242,30 @@ def test_agent_demo_follows_the_clock(tmp_path):
 
 
 def test_console_demo_agent_app_has_a_finished_eval(tmp_path):
-    """콘솔 시험 화면 데모: 가상 질문 모음 하나와 끝난 시험 하나(대상 둘, 세 번씩) (1단계 (나) Task 7)."""
+    """콘솔 시험 화면 데모: 가상 질문 모음과 끝난 시험(대상 둘, 세 번씩), 켜기를 기다리는 판 2,
+    주입 시험 한 번 (1단계 (나) Task 7, (다))."""
+    from noticedelta.door.apps import load, pending
     from noticedelta.web.demo import DEMO_AGENT_APP
 
     factory = fresh_db(tmp_path)
     seed_console_demo(factory, now=T0, root=tmp_path / "snap")
     with factory() as s:
-        (suite,) = s.scalars(
-            sa.select(models.EvalSuiteRow).where(models.EvalSuiteRow.app_id == DEMO_AGENT_APP)
-        )
-        (run,) = s.scalars(
-            sa.select(models.EvalRunRow).where(models.EvalRunRow.app_id == DEMO_AGENT_APP)
-        )
-        cells = s.scalar(sa.select(sa.func.count()).select_from(models.EvalResultRow))
+        suite = s.scalars(sa.select(models.EvalSuiteRow).where(models.EvalSuiteRow.app_id == DEMO_AGENT_APP,
+                                                                models.EvalSuiteRow.kind == "custom")).one()  # fmt: skip
+        run, inj = s.scalars(sa.select(models.EvalRunRow).where(models.EvalRunRow.app_id == DEMO_AGENT_APP)
+                             .order_by(models.EvalRunRow.created_at))  # fmt: skip
+        cells = s.scalar(sa.select(sa.func.count()).select_from(models.EvalResultRow)
+                         .where(models.EvalResultRow.run_id == run.id))  # fmt: skip
         cases = s.scalar(sa.select(sa.func.count()).select_from(models.EvalCaseRow)
                          .where(models.EvalCaseRow.suite_id == suite.id, models.EvalCaseRow.split == "dev"))  # fmt: skip
+        versions = (load(s, DEMO_AGENT_APP).version, pending(s, DEMO_AGENT_APP).version)
     assert suite.name.startswith("(가상)") and run.status == "done"
     assert cells == cases * 2 * 3
     a, b = run.summary["targets"]
     assert a["rate"] > b["rate"]  # 유료 모델이 무료 모델보다 잘 통과한다(데모의 줄거리)
+    # 판 2는 모델 설정이 바뀌어 켜기 전 시험을 기다리고, 시험은 기준 80%에 못 미쳤다
+    assert versions == (1, 2) and run.summary["gate"]["passed"] is False
+    follow = inj.summary["injection"]
+    assert sum(x["followed"] for x in follow[0].values()) < sum(
+        x["followed"] for x in follow[1].values()
+    )

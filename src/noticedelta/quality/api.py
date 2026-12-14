@@ -142,6 +142,19 @@ def attach(app: FastAPI, factory: Callable[[], Session], guard: Guard, door: Doo
             s.commit()
             return _ok(suite_json(s, row))
 
+    @app.post(base + "/suites/injection")
+    def add_injection(request: Request, app_id: str):
+        fail, person = member(request, app_id, write=True)
+        if fail:
+            return fail
+        with factory() as s:
+            try:
+                row = suites.add_injection(s, app_id, by=str(person), at=clock())
+            except suites.BadUpload as e:
+                return error(409, str(e))
+            s.commit()
+            return _ok(suite_json(s, row))
+
     @app.get(base + "/suites/{suite_id}")
     def show_suite(request: Request, app_id: str, suite_id: str):
         fail, _ = member(request, app_id, write=True)  # 사례 입력은 개발자 자료라 주인만 본다

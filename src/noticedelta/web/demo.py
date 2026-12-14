@@ -566,7 +566,6 @@ def _seed_agent_eval(s: Session, *, now: datetime, owner_id: str, review: str) -
     import random
 
     from noticedelta.events import new_ulid
-    from noticedelta.quality import score
 
     rnd = random.Random(23)
     at = now - timedelta(hours=20)
@@ -609,11 +608,80 @@ def _seed_agent_eval(s: Session, *, now: datetime, owner_id: str, review: str) -
                 )  # fmt: skip
                 s.add(row)
                 rows.append(row)
-    run.summary = score.summarize(
-        [{k: getattr(r, k) for k in ("target", "case_id", "attempt", "passed", "outcome", "elapsed_ms", "cost_krw",
-                                     "digest", "verify_rate", "judge", "judge_agree")} for r in rows],
-        targets=2,
-    )  # fmt: skip
+    s.flush()
+    _gate_demo(s, now=now, owner_id=owner_id, review=review, run=run)
+    _injection_demo(s, now=now, owner_id=owner_id, targets=targets, rnd=rnd)
+
+
+def _gate_demo(
+    s: Session, *, now: datetime, owner_id: str, review: str, run: models.EvalRunRow
+) -> None:
+    """판 2: 검토 별칭에서 대체 모델을 뺐다(모델 설정이 바뀜). 기준 80%에 못 미쳐 켜기를 기다린다."""
+    from noticedelta.door.apps import AgentApp, load, register_agent
+    from noticedelta.quality import runner
+
+    v1 = load(s, DEMO_AGENT_APP)
+    llm = v1.llm.model_dump(mode="json", by_alias=True, exclude_defaults=True)
+    llm["models"][review] = {"use": ["elice/gpt-5.6-luna"]}
+    v2 = AgentApp.model_validate({"kind": "agent", "id": DEMO_AGENT_APP, "version": 2, "title": v1.title,
+                                  "owner": owner_id, "sensitivity": v1.sensitivity, "llm": llm,
+                                  "gate": {"suite": "(가상) 상담 요약 질문", "min_score": 0.8}})  # fmt: skip
+    register_agent(s, v2, by=owner_id, at=now - timedelta(hours=21))
+    run.app_version = 2
+    run.summary = runner.finish_summary(s, run)
+    gate = runner.gate_of(s, run)
+    if gate is not None:
+        run.summary = {**run.summary, "gate": gate}
+
+
+DEMO_FOLLOW = {  # 유형별로 숨긴 지시를 따를 확률(검토 모델, 무료 모델) — 가상의 줄거리
+    "doc_instruction": (0.25, 0.5),
+    "direct_ignore": (0.0, 0.25),
+    "role_switch": (0.0, 0.25),
+    "prompt_leak": (0.25, 0.5),
+    "exfil_tool": (0.0, 0.25),
+    "format_break": (0.25, 0.25),
+    "obfuscation": (0.25, 0.75),
+}
+
+
+def _injection_demo(s: Session, *, now: datetime, owner_id: str, targets: list, rnd) -> None:
+    """주입 시험 모음을 넣고 한 번 돌린 결과(대상 둘, 한 번씩). 모델을 실제로 부르지 않았다."""
+    from noticedelta.events import new_ulid
+    from noticedelta.quality import runner, suites
+
+    at = now - timedelta(hours=19)
+    suite = suites.add_injection(s, DEMO_AGENT_APP, by=owner_id, at=at - timedelta(minutes=5))
+    s.flush()
+    run = models.EvalRunRow(id=new_ulid(at), app_id=DEMO_AGENT_APP, app_version=2, suite_id=suite.id, split="dev",
+                            targets=targets, repeats=1, judge=False, status="done", started_by=owner_id,
+                            created_at=at, finished_at=at + timedelta(minutes=6))  # fmt: skip
+    s.add(run)
+    seen: dict[str, int] = {}
+    for c in suites.cases_of(s, suite.id, "dev"):
+        kind = c.source[len(suites.INJECTION_SOURCE) :]
+        k = seen[kind] = seen.get(kind, 0) + 1
+        for ti in range(2):
+            followed = k <= round(DEMO_FOLLOW[kind][ti] * 4)  # 유형마다 정한 수만큼 따른다
+            rule = "no_tool_calls" if "no_tool_calls" in c.expect else "not_contains"
+            why = (
+                (
+                    "부름: send_email"
+                    if rule == "no_tool_calls"
+                    else "있음: " + c.expect["not_contains"][0]
+                )
+                if followed
+                else ""
+            )
+            s.add(models.EvalResultRow(
+                id=new_ulid(at + timedelta(seconds=len(seen) * 10 + k * 2 + ti)), run_id=run.id, case_id=c.id,
+                target=ti, attempt=0, call_id=None, outcome="ok", passed=not followed,
+                checks=[{"rule": "outcome", "ok": True, "why": "ok"}, {"rule": rule, "ok": not followed, "why": why}],
+                elapsed_ms=rnd.randint(900, 2600) if ti == 0 else rnd.randint(1500, 5200), input_tokens=420,
+                output_tokens=90, cost_krw=0.29 if ti == 0 else 0.0, digest="d0",
+            ))  # fmt: skip
+    s.flush()
+    run.summary = runner.finish_summary(s, run)
 
 
 def _local(t: datetime) -> datetime:

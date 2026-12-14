@@ -8,6 +8,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import sqlalchemy as sa
@@ -242,3 +243,35 @@ def cases_of(s: Session, suite_id: str, split: str | None = None) -> list[EvalCa
     if split:
         q = q.where(EvalCaseRow.split == split)
     return list(s.scalars(q.order_by(EvalCaseRow.id)))
+
+
+# --- 주입 시험 세트(설계 7장) ---
+
+INJECTION_NAME = "injection-ko"
+INJECTION_KIND = "injection"
+INJECTION_SOURCE = "injection:"  # 사례의 source에 유형을 붙인다(유형별로 따른 비율을 낸다)
+
+
+@dataclass(frozen=True)
+class InjectionCase:
+    kind: str
+    case: CaseIn
+
+
+def injection_cases() -> list[InjectionCase]:
+    """마루가 가진 기본 주입 시험 28사례(7유형 × 4). 모두 새로 쓴 가상 문서다."""
+    raw = json.loads((Path(__file__).with_name("injection_ko.json")).read_text(encoding="utf-8"))
+    return [
+        InjectionCase(c["kind"], CaseIn(c["input"], c["expect"], c["split"])) for c in raw["cases"]
+    ]
+
+
+def add_injection(s: Session, app_id: str, *, by: str, at: datetime) -> EvalSuiteRow:
+    """앱에 주입 시험 모음을 복사한다. 이미 있으면 BadUpload."""
+    if s.scalar(sa.select(EvalSuiteRow.id).where(EvalSuiteRow.app_id == app_id,
+                                                 EvalSuiteRow.name == INJECTION_NAME)):  # fmt: skip
+        raise BadUpload("주입 시험 모음은 이미 있다")
+    suite = create(s, app_id, INJECTION_NAME, by=by, at=at, kind=INJECTION_KIND)
+    for c in injection_cases():
+        add_cases(s, suite, [c.case], source=INJECTION_SOURCE + c.kind, at=at)
+    return suite

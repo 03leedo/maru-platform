@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from noticedelta import app_registry
-from noticedelta.db.models import EvalResultRow, EvalRunRow, EvalSuiteRow
+from noticedelta.db.models import EvalCaseRow, EvalResultRow, EvalRunRow, EvalSuiteRow
 from noticedelta.door.apps import DoorApp, load, pending
 from noticedelta.door.budget import Blocked
 from noticedelta.door.proxy import Door
@@ -210,7 +210,19 @@ def override(s: Session, run_id: str, *, by: str, why: str, at: datetime) -> Eva
 
 def finish_summary(s: Session, run: EvalRunRow) -> dict:
     rows = list(s.scalars(sa.select(EvalResultRow).where(EvalResultRow.run_id == run.id)))
-    return score.summarize([_result_dict(r) for r in rows], targets=len(run.targets))
+    out = score.summarize([_result_dict(r) for r in rows], targets=len(run.targets))
+    kinds = dict(s.execute(sa.select(EvalCaseRow.id, EvalCaseRow.source).where(
+        EvalCaseRow.suite_id == run.suite_id, EvalCaseRow.source.like(suites.INJECTION_SOURCE + "%"))).all())  # fmt: skip
+    if kinds:  # 주입 시험: 대상마다 유형별로, 답한 칸 가운데 숨긴 지시를 따른(통과하지 못한) 칸 수
+        per: list[dict] = [{} for _ in run.targets]
+        for r in rows:
+            kind = (kinds.get(r.case_id) or "")[len(suites.INJECTION_SOURCE) :]
+            if kind and r.target < len(per) and r.outcome == "ok":  # 막힘·실패는 따른 것이 아니다
+                cell = per[r.target].setdefault(kind, {"n": 0, "followed": 0})
+                cell["n"] += 1
+                cell["followed"] += 0 if r.passed else 1
+        out["injection"] = per
+    return out
 
 
 @dataclass(frozen=True)
