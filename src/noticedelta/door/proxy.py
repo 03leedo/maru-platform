@@ -74,6 +74,7 @@ class DoorConfig:
     max_streams: int = 32
     queue_cap: int = 10_000
     writer_thread: bool = True
+    eval_autorun: bool = True  # 시험을 서버 이벤트 루프에서 바로 돈다(시험 코드는 끄고 직접 돈다)
 
     @classmethod
     def from_env(cls) -> DoorConfig:
