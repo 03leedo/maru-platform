@@ -143,6 +143,25 @@
       "title": "AlertsTrendBlock",
       "type": "object"
     },
+    "Alias": {
+      "additionalProperties": false,
+      "properties": {
+        "use": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Use",
+          "type": "array"
+        }
+      },
+      "required": [
+        "use"
+      ],
+      "title": "Alias",
+      "type": "object"
+    },
     "AttributeSpec": {
       "additionalProperties": false,
       "properties": {
@@ -411,6 +430,61 @@
       "title": "DeadlinesBlock",
       "type": "object"
     },
+    "DoorBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "daily_krw": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Daily Krw"
+        },
+        "monthly_krw": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Monthly Krw"
+        },
+        "max_calls_per_session": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Calls Per Session"
+        },
+        "optional_steps": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Optional Steps",
+          "type": "array"
+        }
+      },
+      "title": "DoorBudget",
+      "type": "object"
+    },
     "Engine": {
       "additionalProperties": false,
       "properties": {
@@ -446,6 +520,24 @@
         "fields"
       ],
       "title": "Engine",
+      "type": "object"
+    },
+    "Export": {
+      "additionalProperties": false,
+      "properties": {
+        "otlp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OtlpExport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Export",
       "type": "object"
     },
     "FieldSpec": {
@@ -607,6 +699,78 @@
       "title": "ItemsBlock",
       "type": "object"
     },
+    "LLMSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "record": {
+          "default": "meta",
+          "enum": [
+            "meta",
+            "masked",
+            "full"
+          ],
+          "title": "Record",
+          "type": "string"
+        },
+        "retention_days": {
+          "default": 30,
+          "maximum": 365,
+          "minimum": 1,
+          "title": "Retention Days",
+          "type": "integer"
+        },
+        "models": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Alias"
+          },
+          "default": {},
+          "title": "Models",
+          "type": "object"
+        },
+        "upstreams": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Upstream"
+          },
+          "default": {},
+          "title": "Upstreams",
+          "type": "object"
+        },
+        "budget": {
+          "$ref": "#/$defs/DoorBudget",
+          "default": {
+            "daily_krw": null,
+            "monthly_krw": null,
+            "max_calls_per_session": null,
+            "optional_steps": []
+          }
+        },
+        "mask": {
+          "$ref": "#/$defs/MaskSpec",
+          "default": {
+            "names": true,
+            "patterns": [
+              "RRN",
+              "BIZNO",
+              "PHONE",
+              "EMAIL"
+            ]
+          }
+        },
+        "export": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Export"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "LLMSpec",
+      "type": "object"
+    },
     "Labels": {
       "additionalProperties": false,
       "properties": {
@@ -628,6 +792,37 @@
         }
       },
       "title": "Labels",
+      "type": "object"
+    },
+    "MaskSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "names": {
+          "default": true,
+          "title": "Names",
+          "type": "boolean"
+        },
+        "patterns": {
+          "default": [
+            "RRN",
+            "BIZNO",
+            "PHONE",
+            "EMAIL"
+          ],
+          "items": {
+            "enum": [
+              "RRN",
+              "BIZNO",
+              "PHONE",
+              "EMAIL"
+            ],
+            "type": "string"
+          },
+          "title": "Patterns",
+          "type": "array"
+        }
+      },
+      "title": "MaskSpec",
       "type": "object"
     },
     "MetaRef": {
@@ -692,6 +887,76 @@
         "what"
       ],
       "title": "MetricBlock",
+      "type": "object"
+    },
+    "OtlpExport": {
+      "additionalProperties": false,
+      "description": "OTLP/HTTP(JSON)로 보낼 곳. endpoint는 받는 쪽의 traces 주소 그대로(예: https://수집기/v1/traces).",
+      "properties": {
+        "endpoint": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "headers_key": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Headers Key"
+        },
+        "bodies": {
+          "default": false,
+          "title": "Bodies",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "endpoint"
+      ],
+      "title": "OtlpExport",
+      "type": "object"
+    },
+    "Price": {
+      "additionalProperties": false,
+      "description": "100만 토큰당 원. cached_input이 없으면 캐시 입력도 input 값으로 센다.",
+      "properties": {
+        "input": {
+          "minimum": 0,
+          "title": "Input",
+          "type": "number"
+        },
+        "cached_input": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cached Input"
+        },
+        "output": {
+          "minimum": 0,
+          "title": "Output",
+          "type": "number"
+        }
+      },
+      "required": [
+        "input",
+        "output"
+      ],
+      "title": "Price",
       "type": "object"
     },
     "PromptSpec": {
@@ -930,6 +1195,77 @@
       ],
       "title": "Subjects",
       "type": "object"
+    },
+    "Upstream": {
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Base Url",
+          "type": "string"
+        },
+        "models": {
+          "additionalProperties": {
+            "$ref": "#/$defs/UpstreamModel"
+          },
+          "minProperties": 1,
+          "title": "Models",
+          "type": "object"
+        }
+      },
+      "required": [
+        "base_url",
+        "models"
+      ],
+      "title": "Upstream",
+      "type": "object"
+    },
+    "UpstreamModel": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "price_krw_per_m": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Price"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "drop_params": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Drop Params",
+          "type": "array"
+        },
+        "timeout_s": {
+          "default": 120,
+          "maximum": 300,
+          "minimum": 1,
+          "title": "Timeout S",
+          "type": "number"
+        }
+      },
+      "title": "UpstreamModel",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -1021,6 +1357,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/SearchSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "llm": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LLMSpec"
         },
         {
           "type": "null"

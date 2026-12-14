@@ -81,6 +81,19 @@ def _problems(
     return app, [{"where": p.path, "what": p.message, "fix": p.fix} for p in problems]
 
 
+def _agent_problems(definition: dict) -> tuple[Any, list[dict]]:
+    """에이전트 앱(kind: agent, LLM 문을 쓰는 앱)의 검사. 문제 모양은 _problems와 같다."""
+    from noticedelta.door.apps import check_agent
+
+    agent, problems = check_agent(definition)
+    out = []
+    for p in problems:
+        where, _, rest = p.partition(": ")
+        what, _, fix = rest.rpartition(" (") if rest.endswith(")") else (rest, "", "")
+        out.append({"where": where, "what": what or rest, "fix": fix.rstrip(")")})
+    return agent, out
+
+
 def _person(actor: str | None) -> str | None:
     return actor.removeprefix("person:") if actor and actor.startswith("person:") else None
 
@@ -233,6 +246,9 @@ def app_tools(
         data = copy.deepcopy(definition)
         if isinstance(data, dict):  # 소유자 칸은 저장할 때 게이트웨이가 채운다
             data.setdefault("owner", "person:check")
+        if app_registry.is_agent(data):
+            agent, problems = _agent_problems(data)
+            return {"ok": agent is not None, "problems": problems}
         app, problems = _problems(data, mine(actor))
         if app is not None and (bad := _unknown_tools(app)):
             problems.append(bad)
@@ -259,10 +275,13 @@ def app_tools(
         if why is not None:
             return why
         data = {**copy.deepcopy(args["definition"]), "owner": "person:check"}
-        own = user_sources.sheets(db, owner=person_id) if person_id else {}
-        app, problems = _problems(data, own)
-        if app is not None and (bad := _unknown_tools(app)):
-            problems.append(bad)
+        if app_registry.is_agent(data):
+            problems = _agent_problems(data)[1]
+        else:
+            own = user_sources.sheets(db, owner=person_id) if person_id else {}
+            app, problems = _problems(data, own)
+            if app is not None and (bad := _unknown_tools(app)):
+                problems.append(bad)
         if problems:
             shown = "; ".join(f"{p['where']}: {p['what']}" for p in problems[:3])
             return f"정의에 문제 {len(problems)}개(check_app으로 자세히): {shown}"
@@ -280,6 +299,8 @@ def app_tools(
         """초안 판을 넣는다(켜지 않는다). 새 앱이면 부른 사람이 소유자가 된다."""
         data = copy.deepcopy(definition)
         data["owner"] = actor  # 정의의 소유자 칸은 게이트웨이가 넣은 사람으로
+        if app_registry.is_agent(data):
+            return save_agent(data, actor)
         app, problems = _problems(data, mine(actor))
         if app is None:  # validate를 지났으면 오지 않는다. 실패는 예외로(효과를 남기지 않게)
             raise ValueError("; ".join(f"{p['where']}: {p['what']}" for p in problems[:3]))
@@ -315,6 +336,22 @@ def app_tools(
                 "owner": person if new else None,
             }
         return out
+
+    def save_agent(data: dict, actor: str | None) -> dict:
+        """에이전트 앱은 넣자마자 LLM 문이 쓴다(켜기 단계가 없다). 그래서 되돌리기 대신 판을 올린다."""
+        from noticedelta.door.apps import register_agent
+
+        agent, problems = _agent_problems(data)
+        if agent is None:
+            raise ValueError("; ".join(f"{p['where']}: {p['what']}" for p in problems[:3]))
+        person = _person(actor)
+        with factory() as s:
+            register_agent(
+                s, agent, by=str(person), at=now()
+            )  # 남의 앱 PermissionError, 판 VersionConflict
+            s.commit()
+        return {"ok": True, "app_id": agent.id, "version": agent.version, "content_hash": agent.content_hash(),
+                "next": "콘솔의 에이전트 앱 화면에서 앱 키를 만들어 base_url과 함께 쓴다"}  # fmt: skip
 
     def undo_save(app_id: str, version: int, owner: str | None = None) -> None:
         with factory() as s:

@@ -356,3 +356,40 @@ def test_adding_a_source_to_a_public_app_warns_on_save(env):
     same = call(factory, gate, sid, "check_app", definition={**v1, "version": 2})
     assert "warnings" not in same
     assert added[0] in call(factory, gate, sid, "save_app", definition=v2)["warnings"][0]
+
+
+AGENT = {"kind": "agent", "id": "counsel-notes", "version": 1, "title": "(가상) 상담 기록 도우미",
+         "sensitivity": "personal", "llm": {"record": "masked"}}  # fmt: skip
+
+
+def test_save_app_accepts_agent_app(env):
+    """에이전트 앱(kind: agent)은 엔진 앱 검사에 걸리지 않고 에이전트 앱으로 들어간다 (LLM 문 0단계 (나) Task 3)."""
+    factory, gate, _ = env
+    sid = session(factory, gate, "p1")
+    assert call(factory, gate, sid, "check_app", definition=AGENT)["ok"] is True
+    bad = call(factory, gate, sid, "check_app", definition={**AGENT, "llm": {"record": "full"}})
+    assert bad["ok"] is False and bad["problems"][0]["where"].startswith("llm.record")
+    saved = call(factory, gate, sid, "save_app", definition=AGENT)
+    assert saved["ok"] and saved["app_id"] == "counsel-notes" and saved["version"] == 1
+    assert not saved["action"]["undo"]  # 에이전트 앱은 넣자마자 쓰이므로 되돌리기 대신 판을 올린다
+    with factory() as s:
+        assert app_registry.OWNER in app_registry.roles_of(s, "counsel-notes", "p1")
+        assert (
+            app_registry.current(s, "counsel-notes") is None
+        )  # 엔진은 에이전트 앱을 돌리지 않는다
+    other = session(factory, gate, "p2")
+    assert (
+        "소유자만"
+        in call(factory, gate, other, "save_app", definition={**AGENT, "version": 2})["blocked"][
+            "reason"
+        ]
+    )
+    with pytest.raises(app_registry.VersionConflict):
+        gate.tools["save_app"].handler(definition=AGENT, actor="person:p1")
+
+
+def test_save_app_engine_app_unchanged(env):
+    factory, gate, _ = env
+    sid = session(factory, gate, "p1")
+    saved = call(factory, gate, sid, "save_app", definition=definition())
+    assert saved["ok"] and saved["action"]["undo"]

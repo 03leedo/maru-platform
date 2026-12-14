@@ -489,7 +489,7 @@ def collect(
     out = []
     for app_id in owned_apps(session, person_id):
         vs = versions_of(session, app_id)
-        if not vs:
+        if not vs or app_registry.is_agent(vs[-1].body):  # 에이전트 앱은 LLM 탭에서 본다
             continue
         current = app_registry.current(session, app_id)
         latest = current or AppDefinition.model_validate(vs[-1].body)

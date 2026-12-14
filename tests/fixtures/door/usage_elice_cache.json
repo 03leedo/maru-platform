@@ -1,0 +1,4 @@
+{"id": "chatcmpl-2", "object": "chat.completion", "model": "gpt-5.6-luna",
+ "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "{}"}}],
+ "usage": {"prompt_tokens": 4096, "completion_tokens": 300, "total_tokens": 4396, "cache_write_tokens": 2048,
+           "prompt_tokens_details": {"cached_tokens": 1024}}}

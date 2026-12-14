@@ -783,3 +783,101 @@ class RunnerRow(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     last_seen_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     last_report: Mapped[dict | None] = mapped_column(JSONType)
+
+
+# --- LLM 문 (docs/superpowers/specs/2026-12-11-phase0-llm-door-design.md 4.3, 8.1) ---
+
+
+class AppKeyRow(Base):
+    """앱 키. 비밀 키(mk_)는 서버에서 /v1을 부르고, 공개 키(mp_)는 /v1에 받지 않는다.
+
+    러너 토큰처럼 해시로만 둔다. prefix는 원문 앞 8자(목록에서 어느 키인지 알아보는 데만).
+    """
+
+    __tablename__ = "app_key"
+    id: Mapped[str] = mapped_column(sa.String(26), primary_key=True)  # ULID
+    app_id: Mapped[str] = mapped_column(sa.String(64), index=True)
+    label: Mapped[str] = mapped_column(sa.String(50))
+    kind: Mapped[str] = mapped_column(sa.String(16))  # secret / publishable
+    token_hash: Mapped[str] = mapped_column(sa.String(64), unique=True)
+    prefix: Mapped[str] = mapped_column(sa.String(12))
+    created_by: Mapped[str] = mapped_column(sa.String(32))
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))  # 하루 단위
+    revoked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+
+class AppSecretRow(Base):
+    """앱 비밀값(업스트림 키 등). 금고 열쇠로 암호화한다. 값은 어떤 API로도 돌려주지 않는다."""
+
+    __tablename__ = "app_secret"
+    app_id: Mapped[str] = mapped_column(sa.String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(sa.String(64), primary_key=True)
+    ciphertext: Mapped[str] = mapped_column(sa.Text)
+    created_by: Mapped[str] = mapped_column(sa.String(32))
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+
+
+class AppNamesRow(Base):
+    """앱의 이름 명단(가명으로 바꿀 사람 이름). 통째로 바꿔 넣고, 금고 열쇠로 암호화한다."""
+
+    __tablename__ = "app_names"
+    app_id: Mapped[str] = mapped_column(sa.String(64), primary_key=True)
+    ciphertext: Mapped[str] = mapped_column(sa.Text)
+    count: Mapped[int] = mapped_column(sa.Integer)
+    updated_by: Mapped[str] = mapped_column(sa.String(32))
+    updated_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+
+
+class LlmCallRow(Base):
+    """LLM 문을 지난 호출 하나. 원문은 없다(본문은 기록 수준이 masked·full일 때만 llm_body에).
+
+    user_ref는 개발자가 준 사람 id를 앱별 소금으로 HMAC한 값이다(이메일일 수 있어 그대로 두지 않는다).
+    """
+
+    __tablename__ = "llm_call"
+    __table_args__ = (
+        sa.Index("ix_llm_call_app_created", "app_id", "created_at"),
+        sa.Index("ix_llm_call_app_session", "app_id", "session"),
+        sa.Index("ix_llm_call_app_step", "app_id", "step", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(sa.String(26), primary_key=True)  # ULID
+    app_id: Mapped[str] = mapped_column(sa.String(64))
+    app_version: Mapped[int] = mapped_column(sa.Integer)  # 단가표의 판이기도 하다
+    session: Mapped[str | None] = mapped_column(sa.String(128))
+    user_ref: Mapped[str | None] = mapped_column(sa.String(32))
+    step: Mapped[str | None] = mapped_column(sa.String(64))
+    prompt_name: Mapped[str | None] = mapped_column(sa.String(100))
+    prompt_fingerprint: Mapped[str | None] = mapped_column(sa.String(12))
+    alias: Mapped[str | None] = mapped_column(sa.String(100))  # 요청의 model 그대로
+    upstream: Mapped[str | None] = mapped_column(sa.String(64))
+    model: Mapped[str | None] = mapped_column(sa.String(120))
+    mode: Mapped[str] = mapped_column(sa.String(8), default="gateway")  # gateway / side
+    stream: Mapped[bool] = mapped_column(sa.Boolean, default=False)
+    input_tokens: Mapped[int] = mapped_column(sa.Integer, default=0)
+    cached_input_tokens: Mapped[int] = mapped_column(sa.Integer, default=0)
+    cache_write_tokens: Mapped[int] = mapped_column(sa.Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(sa.Integer, default=0)
+    reasoning_tokens: Mapped[int] = mapped_column(sa.Integer, default=0)
+    cost_krw: Mapped[float | None] = mapped_column(sa.Float)  # 단가를 모르면 비운다
+    outcome: Mapped[str] = mapped_column(sa.String(16))
+    http_status: Mapped[int | None] = mapped_column(sa.Integer)
+    elapsed_ms: Mapped[int] = mapped_column(sa.Integer, default=0)
+    ttft_ms: Mapped[int | None] = mapped_column(sa.Integer)
+    fallback_from: Mapped[str | None] = mapped_column(sa.String(200))
+    dropped_params: Mapped[list] = mapped_column(JSONType, default=list)
+    mask_counts: Mapped[dict] = mapped_column(JSONType, default=dict)
+    discarded: Mapped[bool] = mapped_column(sa.Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+
+
+class LlmBodyRow(Base):
+    """호출의 본문(기록 수준 masked면 가린 것, full이면 원래 것). expires_at에 지운다."""
+
+    __tablename__ = "llm_body"
+    call_id: Mapped[str] = mapped_column(sa.String(26), primary_key=True)
+    level: Mapped[str] = mapped_column(sa.String(8))
+    request: Mapped[dict] = mapped_column(JSONType)
+    response: Mapped[dict] = mapped_column(JSONType)
+    expires_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), index=True)

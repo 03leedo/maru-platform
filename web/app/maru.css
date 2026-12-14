@@ -981,3 +981,29 @@ ul.details p { grid-column: 2; margin: 0; color: var(--soft); font-size: 14px; l
 .tb-home .levels > div { border-right: 1px solid var(--line); border-bottom: 0; }
 .tb-home .levels > div:last-child { border-right: 0; }
 .tb-home { min-height: var(--vh); }
+
+/* 에이전트 앱(LLM 문) 화면 */
+.flow-steps { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.flow-steps span { display: inline-flex; gap: 3px; align-items: baseline; padding: 1px 8px; border-radius: 6px; background: var(--tint); font-size: 13px; font-weight: 600; }
+.flow-steps span + span::before { content: "→"; color: var(--soft); margin: 0 4px 0 -6px; font-weight: 400; }
+.flow-steps span.bad { background: var(--fix-tint); color: var(--fix); }
+.flow-steps b { font-weight: 700; font-size: 12px; }
+.flow-steps em { font-style: normal; font-size: 12px; }
+ul.findings { list-style: none; margin: 6px 0 14px; padding: 0; display: grid; gap: 8px; }
+ul.findings li { padding: 10px 14px; border-radius: 10px; background: var(--hold-tint); }
+ul.findings li.critical { background: var(--fix-tint); }
+ul.findings .id a { margin-left: 6px; }
+.ok-line { margin: 6px 0 14px; padding: 10px 14px; border-radius: 10px; background: var(--ok-tint); color: var(--ok); font-weight: 700; }
+.rate-cell { min-width: 140px; }
+.rate-cell span { display: block; font-weight: 700; margin-bottom: 4px; }
+.names-form { display: grid; gap: 8px; margin-top: 10px; }
+.names-form textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.names-form button { justify-self: start; }
+.muted.pad { padding: 0 18px 14px; margin: 0; }
+tr.body-row td { background: var(--tint); }
+tr.body-row pre { max-height: 360px; overflow: auto; margin: 6px 0 0; font-size: 12px; }
+.cols .panel + .panel { margin-top: 16px; }
+details.more-runs { margin-top: 10px; }
+details.more-runs summary { cursor: pointer; font-weight: 700; color: var(--primary); padding: 6px 0; }
+details.more-runs .table-wrap { margin-top: 8px; }
+.band-head h1 code { background: rgba(255, 255, 255, .16); color: inherit; padding: 0 10px; border-radius: 8px; font-size: .8em; }

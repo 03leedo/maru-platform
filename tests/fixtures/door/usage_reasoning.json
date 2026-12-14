@@ -1,0 +1,4 @@
+{"id": "chatcmpl-3", "object": "chat.completion", "model": "reasoner",
+ "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "답"}}],
+ "usage": {"prompt_tokens": 120, "completion_tokens": 900, "total_tokens": 1020,
+           "completion_tokens_details": {"reasoning_tokens": 640}}}

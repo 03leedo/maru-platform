@@ -9,7 +9,7 @@ import { API, apiGet, store } from "../../lib/session.ts";
 import { Icon } from "../Icon.tsx";
 
 export type Nav = { attention: number; approvals: number };
-export type Where = "home" | "apps" | "sources" | "approvals" | "manage" | "managers" | "me";
+export type Where = "home" | "apps" | "llm" | "sources" | "approvals" | "manage" | "managers" | "me";
 
 type Load<T> =
   | { kind: "loading" }
@@ -76,6 +76,7 @@ function SideNav({ where, nav }: { where: Where; nav: Nav | null }) {
       <a className="wordmark" href="/console"><span className="glyph" aria-hidden="true" />마루<small>콘솔</small></a>
       {item("home", "/console", "alert", "주의할 일", nav?.attention)}
       {item("apps", "/console/apps", "apps", "내 앱")}
+      {item("llm", "/console/llm", "engine", "에이전트 앱")}
       {item("sources", "/console/sources", "source", "출처")}
       {item("approvals", "/console/approvals", "inbox", "승인함", nav?.approvals)}
       <a className="item app-link" href="/me" aria-current={where === "me" ? "page" : undefined}><Icon name="home" /><span>내 지원사업(지원사업 알림)</span></a>
