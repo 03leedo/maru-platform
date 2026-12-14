@@ -881,3 +881,80 @@ class LlmBodyRow(Base):
     request: Mapped[dict] = mapped_column(JSONType)
     response: Mapped[dict] = mapped_column(JSONType)
     expires_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), index=True)
+
+
+class EvalSuiteRow(Base):
+    """앱의 질문 모음(1단계 5.1). kind: custom / injection."""
+
+    __tablename__ = "eval_suite"
+    __table_args__ = (sa.UniqueConstraint("app_id", "name"),)
+    id: Mapped[str] = mapped_column(sa.String(26), primary_key=True)
+    app_id: Mapped[str] = mapped_column(sa.String(64), index=True)
+    name: Mapped[str] = mapped_column(sa.String(80))
+    kind: Mapped[str] = mapped_column(sa.String(16), default="custom")
+    judge: Mapped[bool] = mapped_column(sa.Boolean, default=False)
+    created_by: Mapped[str] = mapped_column(sa.String(32))
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    holdout_used_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+
+class EvalCaseRow(Base):
+    """사례 하나: 보낼 입력(messages 등)과 기대(expect). split: dev / holdout."""
+
+    __tablename__ = "eval_case"
+    id: Mapped[str] = mapped_column(sa.String(26), primary_key=True)
+    suite_id: Mapped[str] = mapped_column(sa.String(26), index=True)
+    split: Mapped[str] = mapped_column(sa.String(8), default="dev")
+    input: Mapped[dict] = mapped_column(JSONType)
+    expect: Mapped[dict] = mapped_column(JSONType, default=dict)
+    source: Mapped[str] = mapped_column(sa.String(48))  # upload / record:<call id> / builtin
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+
+
+class EvalRunRow(Base):
+    """시험 한 번: 대상(모델·설정)마다 사례를 repeats번 돌린다."""
+
+    __tablename__ = "eval_run"
+    __table_args__ = (sa.Index("ix_eval_run_app_created", "app_id", "created_at"),)
+    id: Mapped[str] = mapped_column(sa.String(26), primary_key=True)
+    app_id: Mapped[str] = mapped_column(sa.String(64))
+    app_version: Mapped[int] = mapped_column(sa.Integer)
+    suite_id: Mapped[str] = mapped_column(sa.String(26))
+    split: Mapped[str] = mapped_column(sa.String(8))
+    targets: Mapped[list] = mapped_column(JSONType)
+    repeats: Mapped[int] = mapped_column(sa.Integer)
+    judge: Mapped[bool] = mapped_column(sa.Boolean, default=False)
+    status: Mapped[str] = mapped_column(
+        sa.String(12)
+    )  # queued / running / done / failed / cancelled
+    started_by: Mapped[str] = mapped_column(sa.String(40))  # 사람 id 또는 key:<앱 키 id>
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(sa.String(300))
+    summary: Mapped[dict | None] = mapped_column(JSONType)
+    override: Mapped[dict | None] = mapped_column(JSONType)  # 기준 아래 켜기: 누가·왜·점수
+
+
+class EvalResultRow(Base):
+    """(사례, 대상, 반복) 한 칸의 결과."""
+
+    __tablename__ = "eval_result"
+    __table_args__ = (sa.Index("ix_eval_result_run", "run_id", "case_id"),)
+    id: Mapped[str] = mapped_column(sa.String(26), primary_key=True)
+    run_id: Mapped[str] = mapped_column(sa.String(26))
+    case_id: Mapped[str] = mapped_column(sa.String(26))
+    target: Mapped[int] = mapped_column(sa.Integer)  # run.targets의 순번
+    attempt: Mapped[int] = mapped_column(sa.Integer)
+    call_id: Mapped[str | None] = mapped_column(sa.String(26))
+    outcome: Mapped[str] = mapped_column(sa.String(16))
+    passed: Mapped[bool] = mapped_column(sa.Boolean)
+    checks: Mapped[list] = mapped_column(JSONType, default=list)
+    verify_rate: Mapped[float | None] = mapped_column(sa.Float)
+    judge: Mapped[str | None] = mapped_column(sa.String(10))  # accept / reject / ambiguous
+    judge_agree: Mapped[bool | None] = mapped_column(sa.Boolean)  # 사람이 심판에 동의하는가
+    elapsed_ms: Mapped[int] = mapped_column(sa.Integer, default=0)
+    input_tokens: Mapped[int] = mapped_column(sa.Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(sa.Integer, default=0)
+    cost_krw: Mapped[float | None] = mapped_column(sa.Float)
+    digest: Mapped[str | None] = mapped_column(sa.String(12))  # 출력 정규화 지문(반복끼리 바뀌었나)
+    output: Mapped[dict | None] = mapped_column(JSONType)  # 기록 수준 masked·full일 때만

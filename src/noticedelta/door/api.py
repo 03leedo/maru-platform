@@ -31,6 +31,7 @@ from noticedelta.door.apps import DoorApp, check_agent, load, register_agent
 from noticedelta.door.names import parse_people
 from noticedelta.door.proxy import Door
 from noticedelta.door.spec import aliases
+from noticedelta.quality import EVAL_MODE
 from noticedelta.vault import Cipher
 from noticedelta.web.console_api import iso, json_body
 from noticedelta.web.dashboard_api import PREFIX, Guard, error
@@ -74,7 +75,8 @@ def run_json(r: insight.Run) -> dict:
 
 
 def rows_since(s: Session, app_id: str, since: datetime) -> list[LlmCallRow]:
-    return list(s.scalars(sa.select(LlmCallRow).where(LlmCallRow.app_id == app_id, LlmCallRow.created_at >= since)
+    return list(s.scalars(sa.select(LlmCallRow).where(LlmCallRow.app_id == app_id, LlmCallRow.created_at >= since,
+                                                      LlmCallRow.mode != EVAL_MODE)  # 시험 호출은 뺀다
                           .order_by(LlmCallRow.created_at, LlmCallRow.id)))  # fmt: skip
 
 
