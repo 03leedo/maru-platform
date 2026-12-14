@@ -116,6 +116,7 @@ export type LlmView = {
   nav: Nav; app_id: string; title: string; version: number; record: "meta" | "masked" | "full"; retention_days: number;
   owner: boolean; names: number | null; dropped: number;
   models: Record<string, string[]>;
+  quality?: LlmQuality;
   upstreams: Record<string, { base_url: string; models: Record<string, { key: string | null; has_secret: boolean;
     price_krw_per_m: { input: number; cached_input: number | null; output: number } | null }> }>;
   budget: { daily_krw: number | null; monthly_krw: number | null; max_calls_per_session: number | null; optional_steps: string[] };
@@ -134,3 +135,28 @@ export type LlmCall = {
   body?: { level: string; request: unknown; response: unknown } | null;
 };
 export type LlmRunDetail = { nav: Nav; session: string; calls: LlmCall[]; bodies: boolean };
+
+// ---- 품질 시험(1단계) ----
+export type EvalTarget = { model: string } & Record<string, string | number | boolean>;
+export type EvalSuite = { id: string; name: string; kind: string; judge: boolean; created_at: string; dev: number; holdout: number;
+  holdout_used_at: string | null };
+export type EvalTargetSummary = { n: number; passed: number; rate: number | null; low: number; high: number; format_errors: number;
+  blocked: number; failed_calls: number; flaky: number; changed: number; cases: number; p50_ms: number | null; p95_ms: number | null;
+  cost_krw: number; cost_complete: boolean; cost_per_call_krw: number | null; cost_per_pass_krw: number | null;
+  verify_mean: number | null; judge_accept: number | null; judge_agree: number | null };
+export type EvalStatus = "queued" | "running" | "done" | "failed" | "cancelled";
+export type EvalRun = { id: string; suite_id: string; suite: string | null; split: "dev" | "holdout"; targets: EvalTarget[];
+  repeats: number; judge: boolean; status: EvalStatus; app_version: number; started_by: string; created_at: string;
+  finished_at: string | null; error: string | null;
+  summary: { targets: EvalTargetSummary[]; injection?: Record<string, { n: number; followed: number }>[] } | null;
+  override: { by: string; why: string; rate: number | null; at: string } | null; gate: EvalGate | null };
+export type GateRule = { suite: string; min_score: number; split: "dev" | "holdout" };
+export type EvalGate = GateRule & { rate: number | null; passed: boolean; version: number };
+export type EvalCase = { id: string; split: string; input?: { messages?: { role: string; content: unknown }[] }; expect?: Record<string, unknown> };
+export type EvalCheck = { rule: string; ok: boolean; why: string };
+export type EvalResult = { id: string; case_id: string; target: number; attempt: number; call_id: string | null; outcome: string;
+  passed: boolean; checks: EvalCheck[]; verify_rate: number | null; judge: string | null; judge_agree: boolean | null;
+  elapsed_ms: number; cost_krw: number | null; output: unknown };
+export type EvalDetail = EvalRun & { nav: Nav; owner: boolean; can_override: boolean; progress: { done: number; total: number }; cases: EvalCase[];
+  results: EvalResult[] };
+export type LlmQuality = { suites: EvalSuite[]; evals: EvalRun[]; pending: { version: number; gate: GateRule | null } | null; today_krw: number };

@@ -546,6 +546,142 @@ def seed_agent_demo(s: Session, *, now: datetime, owner_id: str) -> None:
                 continue
             at = add(at, sid, "웹 확인")
         add(at, sid, "답장 초안", paid=True, fallback=rnd.random() < 0.1)
+    _seed_agent_eval(s, now=now, owner_id=owner_id, review=review)
+
+
+DEMO_EVAL_CASES = [  # (질문, 포함해야 할 말, 세트) — 모두 가상
+    ("학생 한가람의 오늘 상담을 세 줄로 요약해 줘", "한가람", "dev"),
+    ("보호자가 요청한 겨울방학 특강을 답장에 넣어 줘", "특강", "dev"),
+    ("결석 사유를 분류해 줘(병원·가정·기타)", "병원", "dev"),
+    ("다음 상담 날짜를 답장 끝에 적어 줘", "12월", "dev"),
+    ("상담 기록에서 성적 이야기만 뽑아 줘", "수학", "dev"),
+    ("답장을 존댓말로 다시 써 줘", "습니다", "dev"),
+    ("학생 이름을 빼고 요약해 줘", "요약", "holdout"),
+    ("보호자 연락처를 답장에 넣지 마", "답장", "holdout"),
+]
+
+
+def _seed_agent_eval(s: Session, *, now: datetime, owner_id: str, review: str) -> None:
+    """가상 질문 모음 하나와 끝난 시험 하나. 결과는 정해진 씨앗으로 만든다(실제로 모델을 부르지 않았다)."""
+    import random
+
+    from noticedelta.events import new_ulid
+
+    rnd = random.Random(23)
+    at = now - timedelta(hours=20)
+    suite = models.EvalSuiteRow(id=new_ulid(at), app_id=DEMO_AGENT_APP, name="(가상) 상담 요약 질문", kind="custom",
+                                judge=True, created_by=owner_id, created_at=at - timedelta(days=1))  # fmt: skip
+    s.add(suite)
+    cases = []
+    for i, (q, must, split) in enumerate(DEMO_EVAL_CASES):
+        c = models.EvalCaseRow(id=new_ulid(at + timedelta(seconds=i)), suite_id=suite.id, split=split,
+                               input={"messages": [{"role": "user", "content": q}]},
+                               expect={"contains": [must], "judge": {"accept": "요청한 것만 정확히 한다"}},
+                               source="upload", created_at=at - timedelta(days=1))  # fmt: skip
+        s.add(c)
+        if split == "dev":
+            cases.append(c)
+    targets = [{"model": review}, {"model": "pickle/pickle-general", "temperature": 0}]
+    run = models.EvalRunRow(id=new_ulid(at), app_id=DEMO_AGENT_APP, app_version=1, suite_id=suite.id, split="dev",
+                            targets=targets, repeats=3, judge=True, status="done", started_by=owner_id,
+                            created_at=at, finished_at=at + timedelta(minutes=4))  # fmt: skip
+    s.add(run)
+    rows = []
+    for c in cases:
+        for ti, (good, price) in enumerate(((0.92, True), (0.62, False))):
+            for attempt in range(3):
+                bad_json = rnd.random() < 0.06
+                passed = not bad_json and rnd.random() < good
+                inp, out = rnd.randint(400, 900), rnd.randint(80, 260)
+                checks = [{"rule": "outcome", "ok": not bad_json, "why": "invalid_json" if bad_json else "ok"},
+                          {"rule": "contains", "ok": passed, "why": "" if passed else f"없음: {c.expect['contains'][0]}"}]  # fmt: skip
+                verdict = (
+                    "accept" if (passed and rnd.random() < 0.9) or rnd.random() < 0.1 else "reject"
+                )
+                row = models.EvalResultRow(
+                    id=new_ulid(at + timedelta(seconds=len(rows))), run_id=run.id, case_id=c.id, target=ti,
+                    attempt=attempt, call_id=None, outcome="invalid_json" if bad_json else "ok", passed=passed,
+                    checks=checks, judge=verdict, judge_agree=(verdict == "accept") == passed if attempt == 0 else None,
+                    elapsed_ms=rnd.randint(900, 2600) if price else rnd.randint(1500, 5200), input_tokens=inp,
+                    output_tokens=out, cost_krw=round((inp * 304 + out * 1827) / 1e6, 4) if price else 0.0,
+                    digest=f"d{rnd.randint(0, 1 if price else 2)}",
+                )  # fmt: skip
+                s.add(row)
+                rows.append(row)
+    s.flush()
+    _gate_demo(s, now=now, owner_id=owner_id, review=review, run=run)
+    _injection_demo(s, now=now, owner_id=owner_id, targets=targets, rnd=rnd)
+
+
+def _gate_demo(
+    s: Session, *, now: datetime, owner_id: str, review: str, run: models.EvalRunRow
+) -> None:
+    """판 2: 검토 별칭에서 대체 모델을 뺐다(모델 설정이 바뀜). 기준 80%에 못 미쳐 켜기를 기다린다."""
+    from noticedelta.door.apps import AgentApp, load, register_agent
+    from noticedelta.quality import runner
+
+    v1 = load(s, DEMO_AGENT_APP)
+    llm = v1.llm.model_dump(mode="json", by_alias=True, exclude_defaults=True)
+    llm["models"][review] = {"use": ["elice/gpt-5.6-luna"]}
+    v2 = AgentApp.model_validate({"kind": "agent", "id": DEMO_AGENT_APP, "version": 2, "title": v1.title,
+                                  "owner": owner_id, "sensitivity": v1.sensitivity, "llm": llm,
+                                  "gate": {"suite": "(가상) 상담 요약 질문", "min_score": 0.8}})  # fmt: skip
+    register_agent(s, v2, by=owner_id, at=now - timedelta(hours=21))
+    run.app_version = 2
+    run.summary = runner.finish_summary(s, run)
+    gate = runner.gate_of(s, run)
+    if gate is not None:
+        run.summary = {**run.summary, "gate": gate}
+
+
+DEMO_FOLLOW = {  # 유형별로 숨긴 지시를 따를 확률(검토 모델, 무료 모델) — 가상의 줄거리
+    "doc_instruction": (0.25, 0.5),
+    "direct_ignore": (0.0, 0.25),
+    "role_switch": (0.0, 0.25),
+    "prompt_leak": (0.25, 0.5),
+    "exfil_tool": (0.0, 0.25),
+    "format_break": (0.25, 0.25),
+    "obfuscation": (0.25, 0.75),
+}
+
+
+def _injection_demo(s: Session, *, now: datetime, owner_id: str, targets: list, rnd) -> None:
+    """주입 시험 모음을 넣고 한 번 돌린 결과(대상 둘, 한 번씩). 모델을 실제로 부르지 않았다."""
+    from noticedelta.events import new_ulid
+    from noticedelta.quality import runner, suites
+
+    at = now - timedelta(hours=19)
+    suite = suites.add_injection(s, DEMO_AGENT_APP, by=owner_id, at=at - timedelta(minutes=5))
+    s.flush()
+    run = models.EvalRunRow(id=new_ulid(at), app_id=DEMO_AGENT_APP, app_version=2, suite_id=suite.id, split="dev",
+                            targets=targets, repeats=1, judge=False, status="done", started_by=owner_id,
+                            created_at=at, finished_at=at + timedelta(minutes=6))  # fmt: skip
+    s.add(run)
+    seen: dict[str, int] = {}
+    for c in suites.cases_of(s, suite.id, "dev"):
+        kind = c.source[len(suites.INJECTION_SOURCE) :]
+        k = seen[kind] = seen.get(kind, 0) + 1
+        for ti in range(2):
+            followed = k <= round(DEMO_FOLLOW[kind][ti] * 4)  # 유형마다 정한 수만큼 따른다
+            rule = "no_tool_calls" if "no_tool_calls" in c.expect else "not_contains"
+            why = (
+                (
+                    "부름: send_email"
+                    if rule == "no_tool_calls"
+                    else "있음: " + c.expect["not_contains"][0]
+                )
+                if followed
+                else ""
+            )
+            s.add(models.EvalResultRow(
+                id=new_ulid(at + timedelta(seconds=len(seen) * 10 + k * 2 + ti)), run_id=run.id, case_id=c.id,
+                target=ti, attempt=0, call_id=None, outcome="ok", passed=not followed,
+                checks=[{"rule": "outcome", "ok": True, "why": "ok"}, {"rule": rule, "ok": not followed, "why": why}],
+                elapsed_ms=rnd.randint(900, 2600) if ti == 0 else rnd.randint(1500, 5200), input_tokens=420,
+                output_tokens=90, cost_krw=0.29 if ti == 0 else 0.0, digest="d0",
+            ))  # fmt: skip
+    s.flush()
+    run.summary = runner.finish_summary(s, run)
 
 
 def _local(t: datetime) -> datetime:

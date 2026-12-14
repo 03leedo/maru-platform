@@ -31,6 +31,7 @@ from noticedelta.door.apps import DoorApp, check_agent, load, register_agent
 from noticedelta.door.names import parse_people
 from noticedelta.door.proxy import Door
 from noticedelta.door.spec import aliases
+from noticedelta.quality import EVAL_MODE
 from noticedelta.vault import Cipher
 from noticedelta.web.console_api import iso, json_body
 from noticedelta.web.dashboard_api import PREFIX, Guard, error
@@ -74,7 +75,8 @@ def run_json(r: insight.Run) -> dict:
 
 
 def rows_since(s: Session, app_id: str, since: datetime) -> list[LlmCallRow]:
-    return list(s.scalars(sa.select(LlmCallRow).where(LlmCallRow.app_id == app_id, LlmCallRow.created_at >= since)
+    return list(s.scalars(sa.select(LlmCallRow).where(LlmCallRow.app_id == app_id, LlmCallRow.created_at >= since,
+                                                      LlmCallRow.mode != EVAL_MODE)  # 시험 호출은 뺀다
                           .order_by(LlmCallRow.created_at, LlmCallRow.id)))  # fmt: skip
 
 
@@ -139,13 +141,13 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, guard: 
             )
         with factory() as s:
             try:
-                register_agent(s, agent, by=str(person), at=clock())
+                state = register_agent(s, agent, by=str(person), at=clock())
             except PermissionError:
                 return error(403, "다른 사람의 앱이다")
             except app_registry.VersionConflict as e:
                 return error(409, str(e))
             s.commit()
-        return _ok({"app_id": agent.id, "version": agent.version})
+        return _ok({"app_id": agent.id, "version": agent.version, "status": state})
 
     @app.get(base)
     def listed(request: Request, app_id: str):
@@ -163,6 +165,11 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, guard: 
             if a is None:
                 return error(404, "LLM 문을 쓰는 에이전트 앱이 아니다")
             body = view(s, a, clock(), {x["name"] for x in secrets})
+            from noticedelta.quality.api import (
+                overview,  # 품질 시험이 문을 쓰므로 여기서는 늦게 읽는다
+            )
+
+            body["quality"] = overview(s, app_id, clock())
             return _ok({**body, "nav": nav_for(s, person), "owner": mine, "names": names,
                         "keys": [key_json(k) for k in keys.of_app(s, app_id)], "secrets": secrets,
                         "dropped": door.writer.dropped})  # fmt: skip
@@ -197,7 +204,7 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, guard: 
             mine = app_registry.OWNER in app_registry.roles_of(s, app_id, person)
             rows = list(s.scalars(sa.select(LlmCallRow).where(
                 LlmCallRow.app_id == app_id,
-                sa.or_(LlmCallRow.session == session, sa.and_(LlmCallRow.session.is_(None), LlmCallRow.id == session)),
+                sa.or_(LlmCallRow.session == session, LlmCallRow.id == session),  # 호출 id로도 연다(시험 칸에서)
             ).order_by(LlmCallRow.created_at, LlmCallRow.id)))  # fmt: skip
             if not rows:
                 return error(404, "없는 실행이다")

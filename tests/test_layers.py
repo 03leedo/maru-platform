@@ -102,6 +102,7 @@ LAYERS: dict[str, list[str]] = {
         "talk_demo",  # 발표용 서버 데모(쇼핑몰·사내 문서 앱과 데모 소유자)
         "gateway_pilot",
         "pipeline",
+        "quality",  # 품질 시험: 질문 모음, 실행기, 채점, 켜기 전 시험(문을 지나 부른다)
         "replay",
         "retention",  # 보관 기한 정리
         "runner",  # 기관 안 러너: 폴더 지켜보기, 판 비교, 러너 안 검색

@@ -94,6 +94,16 @@ def _to_datetime(m: re.Match, default_year: int | None) -> datetime | None:
         return None
 
 
+def date_spans(text: str) -> list[tuple[int, int]]:
+    """날짜·시각이 차지한 자리(근거 대조가 숫자를 셀 때 뺀다)."""
+    return [m.span() for m in _DATE.finditer(text) if m.group(0).strip()]
+
+
+def amount_spans(text: str) -> list[tuple[int, int, int]]:
+    """금액이 차지한 자리와 값(원)."""
+    return [(m.start(), m.end(), _amount_value(m.group(0))) for m in _AMOUNT.finditer(text)]
+
+
 def find_datetimes(text: str, *, default_year: int | None = None) -> list[datetime]:
     """문장 안의 날짜(시각)를 모두 찾는다. 시각이 없으면 23:59(그날 마감)로 둔다."""
     found = []

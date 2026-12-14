@@ -34,7 +34,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
-from noticedelta.door import app_secrets, keys, otel, record
+from noticedelta.door import app_secrets, keys, otel, record, verify
 from noticedelta.door.apps import DoorApp, load
 from noticedelta.door.budget import Blocked, Spend
 from noticedelta.door.mask import Masker, mask_messages, unmask_value
@@ -44,6 +44,7 @@ from noticedelta.door.upstream import Endpoint, MissingSecret, Sent, endpoint, s
 from noticedelta.door.usage import Usage, cost_krw, estimate_input_tokens, fingerprint, read_usage
 from noticedelta.events import new_ulid
 from noticedelta.llm.openai_compat import PICKLE_BASE_URL
+from noticedelta.quality import EVAL_MODE
 from noticedelta.vault import Cipher
 from noticedelta.web.brand import PLATFORM_LATIN
 from noticedelta.web.dashboard_api import Limiter
@@ -73,6 +74,7 @@ class DoorConfig:
     max_streams: int = 32
     queue_cap: int = 10_000
     writer_thread: bool = True
+    eval_autorun: bool = True  # 시험을 서버 이벤트 루프에서 바로 돈다(시험 코드는 끄고 직접 돈다)
 
     @classmethod
     def from_env(cls) -> DoorConfig:
@@ -119,6 +121,14 @@ class Ctx:
                            step=self.step, prompt_name=self.prompt_name, prompt_fingerprint=self.fingerprint,
                            alias=self.alias, elapsed_ms=int((time.monotonic() - self.started) * 1000),
                            retention_days=self.app.llm.retention_days, **kw)  # fmt: skip
+
+
+@dataclass
+class Done:
+    """시험 호출 하나의 결과: 기록한 호출과 (성공했으면) 가린 것을 되돌린 답."""
+
+    call: record.Call
+    answer: dict | None
 
 
 def _merge_people(*groups: list[Person]) -> list[Person]:
@@ -409,6 +419,95 @@ class Door:
         self.record(ctx, call)
         return call
 
+    # --- 시험 호출(1단계 품질 시험) ---
+
+    def _app_parts(
+        self, app_id: str, version: int | None = None
+    ) -> tuple[DoorApp | None, bytes, list[Person]]:
+        with self.factory() as s:
+            app = load(s, app_id, version)
+            salt = app_secrets.user_salt(s, self.cipher, app_id, at=self.clock())
+            people = parse_people(app_secrets.get_names(s, self.cipher, app_id)) if app else []
+            s.commit()
+            return app, salt, people
+
+    async def complete(self, app_id: str, body: dict, model: str, *, session: str, step: str,
+                       mode: str = EVAL_MODE, version: int | None = None) -> Done:  # fmt: skip
+        """HTTP 없이 문의 길을 지나 채팅을 한 번 부른다(가리기·예산·기록이 같다).
+
+        대상은 model의 첫 대상 하나다. 시험은 그 대상을 재므로 대체 모델로 넘기지 않는다.
+        실패도 기록하고 Done(call, None)을 돌려준다(예외를 던지지 않는다).
+        version을 주면 켜지 않은 판(시험을 기다리는 판)의 설정으로 부른다."""
+        app, salt, people = await anyio.to_thread.run_sync(self._app_parts, app_id, version)
+        if app is None or app.sensitivity == "sensitive":
+            raise ValueError("LLM 문을 쓰는 켠 앱이 아니다(민감 앱은 시험하지 않는다)")
+        ctx = Ctx(key_id=mode, app=app, salt=salt, people=people, call_id=new_ulid(self.clock()),
+                  started=time.monotonic(), at=self.clock(), session=session, step=step, alias=model[:100],
+                  fingerprint=fingerprint(body))  # fmt: skip
+        body = {**body, "model": model}
+        body.pop("stream", None)
+        masker = None
+        try:
+            try:
+                first = targets(app.llm, model)[0]
+            except UnknownModel as e:
+                raise Fail(404, "model_not_found", str(e), outcome="rejected") from e
+            try:
+                ep = await anyio.to_thread.run_sync(self._endpoint, ctx, first)
+            except MissingSecret as e:
+                raise Fail(502, "upstream_error", str(e), outcome="upstream_error") from e
+            self.acquire(ctx)
+            try:
+                await anyio.to_thread.run_sync(self.check_budget, ctx, ep, body)
+                original, sending = body, body
+                try:
+                    masker = self.masker(ctx, [], body["messages"])
+                    if masker is not None:
+                        sending = {**body, "messages": mask_messages(masker, body["messages"])}
+                except MaskBlocked as e:
+                    raise Fail(422, "blocked_mask", str(e), outcome="blocked_mask") from e
+                sent = await send(self.client, [ep], "/chat/completions", sending,
+                                  resolve=self.cfg.resolve, stream=False, trusted={PICKLE})  # fmt: skip
+            finally:
+                self.release(ctx)
+        except Fail as e:
+            mask = masker.counts if masker is not None else {}
+            call = ctx.call(
+                e.outcome or "rejected", http_status=e.status, mask_counts=mask, mode=mode
+            )
+            self.record(ctx, call)
+            return Done(call, None)
+        mask = masker.counts if masker is not None else {}
+        if sent.response is None:
+            failed = _failed(sent)
+            call = ctx.call(failed.outcome or "upstream_error", http_status=failed.status, mode=mode,
+                            upstream=ep.target.upstream, model=ep.target.model, mask_counts=mask)  # fmt: skip
+            self.record(ctx, call)
+            return Done(call, None)
+        resp = sent.response
+        if resp.status_code >= 300:
+            outcome = "rejected" if resp.status_code < 500 else "upstream_error"
+            call = self.finish(ctx, sent, Usage(), outcome, http_status=resp.status_code, mask_counts=mask,
+                               mode=mode)  # fmt: skip
+            return Done(call, None)
+        try:
+            data = resp.json()
+        except ValueError:
+            call = self.finish(
+                ctx, sent, Usage(), "upstream_error", http_status=resp.status_code, mode=mode
+            )
+            return Done(call, None)
+        answer = unmask_value(masker, data) if masker is not None else data
+        level = self.record_level(ctx)
+        saved = None
+        if level == "masked":
+            saved = (level, sending, data)
+        elif level == "full":
+            saved = (level, original, answer)
+        call = self.finish(ctx, sent, read_usage(data), classify(answer, original), http_status=resp.status_code,
+                           mask_counts=mask, body=saved, mode=mode)  # fmt: skip
+        return Done(call, answer)
+
     HEADERS_TTL_S = 60
 
     def headers_for(self, app_id: str, key: str | None) -> dict[str, str]:
@@ -428,7 +527,7 @@ class Door:
         """기록 큐에 넣고, 앱이 OpenTelemetry 내보내기를 켰으면 span도 넣는다. 둘 다 호출을 막지 않는다."""
         self.writer.put(call)
         otlp = ctx.app.llm.export.otlp if ctx.app.llm.export else None
-        if otlp is None:
+        if otlp is None or call.mode == EVAL_MODE:  # 시험 호출은 앱의 추적 도구로 내보내지 않는다
             return
         try:
             headers = self.headers_for(ctx.app.app_id, otlp.headers_key)
@@ -594,6 +693,22 @@ def attach(app: FastAPI, factory: Callable[[], Session], cipher: Cipher, cfg: Do
                     return n
 
             return JSONResponse({"forgotten": await anyio.to_thread.run_sync(go)})
+
+        return await guarded(request, run)
+
+    @app.post(OWN + "/verify")
+    async def verify_text(request: Request):
+        async def run(ctx: Ctx) -> Response:
+            got = await door.read_body_any(request)
+            try:
+                text, evidence, sentences = verify.parse_request(got)
+            except verify.BadInput as e:
+                raise Fail(400, "invalid_request", str(e)) from e
+            names = [n for p in ctx.people for n in (p.full, *p.aliases)]
+            out = await anyio.to_thread.run_sync(
+                lambda: verify.verify(text, evidence, sentences=sentences, names=names)
+            )
+            return JSONResponse(out)
 
         return await guarded(request, run)
 

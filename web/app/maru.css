@@ -1007,3 +1007,35 @@ details.more-runs { margin-top: 10px; }
 details.more-runs summary { cursor: pointer; font-weight: 700; color: var(--primary); padding: 6px 0; }
 details.more-runs .table-wrap { margin-top: 8px; }
 .band-head h1 code { background: rgba(255, 255, 255, .16); color: inherit; padding: 0 10px; border-radius: 8px; font-size: .8em; }
+
+/* ---- 품질 시험(1단계) ---- */
+.inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.inline-form input:not([type="checkbox"]), .inline-form select { min-width: 0; flex: 1 1 160px; }
+.check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
+.eval-form { display: grid; gap: 10px; }
+.eval-form .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
+.eval-form label:not(.check) { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--soft); flex: 1 1 140px; min-width: 0; }
+.eval-form .row label:has(input[name^="temp"]) { flex: 0 1 110px; }
+.small { font-size: 12px; }
+table.eval-compare tbody th { text-align: left; font-weight: 600; color: var(--soft); white-space: nowrap; }
+table.eval-compare td { font-variant-numeric: tabular-nums; }
+.eval-grid td { vertical-align: top; }
+.marks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.mark { display: inline-block; border-radius: 6px; padding: 1px 7px; font-size: 12px; font-weight: 700; text-decoration: none; }
+.mark.ok { background: var(--ok-tint); color: var(--ok); }
+.mark.no { background: var(--fix-tint); color: var(--fix); }
+.judge { display: flex; gap: 6px; align-items: center; margin-top: 4px; font-size: 12px; color: var(--soft); }
+.agree { display: inline-flex; gap: 4px; }
+.agree button { padding: 1px 8px; font-size: 12px; }
+details.add-suite { margin-top: 6px; }
+details.add-suite summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--primary); }
+.mark.small { padding: 0 5px; font-size: 11px; }
+.judge { flex-wrap: wrap; }
+.gate-wait { display: flex; gap: 12px; align-items: center; padding: 12px 16px; margin-bottom: 12px; border-radius: 12px; background: var(--hold-tint); }
+.gate-wait p { margin: 0; font-size: 14px; }
+.gate-box { padding: 14px 18px; border-radius: 12px; margin-bottom: 8px; }
+.gate-box.ok { background: var(--ok-tint); }
+.gate-box.hold { background: var(--hold-tint); }
+.gate-box h2 { margin-top: 0; }
+.inject-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0 10px; }
+table.eval-compare tr.total th, table.eval-compare tr.total td { font-weight: 700; }
